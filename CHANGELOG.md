@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-18
+
+### Added
+
+- WP-CLI commands `analyze`, `list`, `preview`, `convert`, `classes`, `shortcodes`, `markup`, `site` and `reset` inspect Divi 4 content, convert it to blocks, and restore converted posts.
+- `convert` converts a whole site, or the post IDs passed, on the server. It backs up each post first, keeps its status, dates and terms, and skips posts edited after their conversion unless `--force` is passed. `--dry-run` reports without saving.
+- `convert --classic` converts classic editor content, such as blog posts.
+- `reset` restores the original content from the backup.
+- One rule per Divi module converts sections, rows, columns, text, images, buttons, code, menus, sliders, blurbs, calls to action, testimonials, counters, video, post titles, blog lists, sidebars, accordions, toggles and contact forms. A module without a rule becomes a fallback block that keeps its attributes.
+- Divi's tablet and phone settings become per-viewport block styles, and global Library modules, Global Presets and dynamic content resolve.
+- Static blocks get the markup their `save()` writes in the editor, so converted posts open without block validation errors.
+- Raw HTML from text modules and classic content goes through a port of the editor's raw handler, which follows the running WordPress version (7.1 or 7.2).
+- A migration map (`--map`, JSON) holds the project decisions: layout class names, presets, targets, menus, modules and shortcodes to skip or replace, and class name translations.
+- Targets convert sliders, accordions, tables and forms to core blocks or to block plugins: Outstand Carousel and Outstand Accordion, Flexible Table Block and WS Form. Each falls back to a core block or keeps the module.
+- `site` sets the site logo from Divi's logo, carries menus to the block theme, and prints Divi's integration code to move by hand.
+- `markup` prints block markup for Theme Builder layouts, Library items, widget areas and Divi content in a file, and `--portable` makes it ready for theme files.
+- `analyze` and `shortcodes` inventory the site: module counts, settings, builder versions and the shortcode tags in use with the code that registers each one.
+- The commands warn when the installed Divi version or the content differs from the tested version, Divi 4.9.11. With the tested version installed, the warning names the content version and does not say that the versions differ.
+- An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
+- The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
+
+[1.0.0]: https://github.com/s3rgiosan/divi-migration/releases/tag/1.0.0
