@@ -7,7 +7,7 @@
  * Requires at least: 7.1
  * Requires PHP:      8.2
  * Divi tested up to: 4.9.11
- * Version:           1.0.0
+ * Version:           1.0.1
  * Author:            Sérgio Santos
  * Author URI:        https://s3rgiosan.dev/?utm_source=wp-plugins&utm_medium=divi-migration&utm_campaign=author-uri
  * License:           GPL-3.0-or-later
@@ -27,7 +27,7 @@ if ( ! defined( 'WPINC' ) ) {
 	die;
 }
 
-define( 'S3S_DIVI_MIGRATION_VERSION', '1.0.0' );
+define( 'S3S_DIVI_MIGRATION_VERSION', '1.0.1' );
 define( 'S3S_DIVI_MIGRATION_BASENAME', plugin_basename( __FILE__ ) );
 define( 'S3S_DIVI_MIGRATION_PATH', plugin_dir_path( __FILE__ ) );
 
