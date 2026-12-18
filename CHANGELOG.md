@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The skill's cutover notes save the JSON output of each `convert` pass in the cutover log folder, because its `fallback` and `notes` columns are the only record of what needs a manual check.
+- The skill notes that WooCommerce filters the shop page's `_wp_page_template` in a block theme, and reads the stored value with SQL.
+
 ## [1.0.0] - 2026-12-18
 
 ### Added
@@ -26,4 +33,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.0.0...HEAD
 [1.0.0]: https://github.com/s3rgiosan/divi-migration/releases/tag/1.0.0
