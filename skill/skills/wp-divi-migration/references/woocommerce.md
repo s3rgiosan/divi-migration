@@ -25,7 +25,7 @@ Each classic override in `woocommerce/` (emails, cart and checkout parts, shop a
 
 Suggest the hook when one covers the change. Otherwise, suggest that the file stays.
 
-The shop page reports a template that it does not store. In a block theme, WooCommerce filters `get_post_metadata`: for `_wp_page_template` on the shop page, `ProductCatalogTemplate::handle_get_post_metadata` returns `archive-product` (the Product Catalog template), or `array( 'archive-product' )` when the call is not `single`. The stored value stays as it is. So `wp post meta get <shop page id> _wp_page_template` and `get_post_meta()` show `archive-product` whatever the page stores (WooCommerce 11.4.1; the 11.2.1 source has no such filter). Read the stored value with SQL:
+The shop page reports a template that it does not store. In a block theme, WooCommerce filters `get_post_metadata`: for `_wp_page_template` on the shop page, `ProductCatalogTemplate::handle_get_post_metadata` returns `archive-product` (the Product Catalog template), or `array( 'archive-product' )` when the call is not `single`. The stored value stays as it is. So `wp post meta get <shop page id> _wp_page_template` and `get_post_meta()` show `archive-product` whatever the page stores (WooCommerce 11.3.2 and 11.4.1; the 11.2.1 source has no such filter). Read the stored value with SQL:
 
 ```bash
 wp db query "SELECT meta_value FROM <prefix>postmeta WHERE post_id=<shop page id> AND meta_key='_wp_page_template'" --skip-column-names
