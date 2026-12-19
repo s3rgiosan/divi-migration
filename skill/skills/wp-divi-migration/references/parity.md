@@ -92,6 +92,7 @@ Hand over the steps production needs, in order:
 12. Deactivate Divi, the child theme, the Divi-only plugins (inventory.md, "Plugins tied to Divi") and the editor switches (inventory.md, "Editor switches"). Production gets the replacements the owner chose on the copy.
 13. Run `wp media regenerate --only-missing --skip-delete --yes` once, so existing uploads record the theme's image sizes (site-parts.md).
 14. Run the parity checks against production URLs. Read the shop page's `_wp_page_template` with SQL, not `wp post meta get`: WooCommerce filters the value in a block theme (woocommerce.md, "Templates").
-15. Deactivate Divi Migration only after the owner accepts the result.
+15. After the owner accepts the result, remove the Divi leftovers (converter.md, "Leftovers"): `wp divi-migration leftovers` with the site plugins as paths, then `cleanup --dry-run`, then `cleanup --export=<file outside the web root>`. Delete or change the code that the scan finds first: the site's migration plugin is one such place, so remove it before the real run.
+16. Deactivate Divi Migration only after the cleanup.
 
-Deactivating or deleting the plugin keeps its data: the `_s3s_divi_migration_*` post meta (the backups) and the `s3s_divi_migration_forms` option. `reset` is a command of the plugin, so it needs the plugin active: keep it active until the owner accepts. Delete the meta and the option by hand once the migration is final.
+Deactivating or deleting the plugin keeps its data: the `_s3s_divi_migration_*` post meta (the backups) and the `s3s_divi_migration_forms` option. `reset` is a command of the plugin, so it needs the plugin active: keep it active until the owner accepts. `cleanup --include-backup` deletes this data once the migration is final.

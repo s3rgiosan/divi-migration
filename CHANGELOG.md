@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `wp divi-migration leftovers` reports the data that Divi, Bloom, Monarch and the Elegant Themes core leave on a site, in groups by product, and scans the theme and given paths for code that still uses it.
+- `wp divi-migration cleanup` deletes those leftovers, with a dry run, a database export or `--skip-export`, and a typed confirmation. It keeps the data of an active product and the `reset` backups, and stops when the code scan finds a hit.
+- The `s3s_divi_migration_leftovers`, `s3s_divi_migration_leftovers_scan_paths` and `s3s_divi_migration_leftovers_code_patterns` filters extend the groups, the scanned paths and the code patterns.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
