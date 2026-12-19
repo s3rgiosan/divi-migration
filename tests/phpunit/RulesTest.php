@@ -590,7 +590,8 @@ class RulesTest extends WP_UnitTestCase {
 
 	/**
 	 * A blurb's content is centred and at most 550px wide, as in Divi, or the
-	 * blurb's content width per viewport. A bare number is in pixels.
+	 * blurb's content width per viewport. A bare number is in pixels, and a
+	 * tablet width without a phone width applies to phones too.
 	 *
 	 * @return void
 	 */
@@ -610,7 +611,7 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertSame( '400px', $custom['attributes']['layout']['contentSize'] );
 		$this->assertSame( [ 'contentSize' => '80%' ], $custom['attributes']['style']['@tablet']['layout'] );
-		$this->assertArrayNotHasKey( '@mobile', $custom['attributes']['style'] );
+		$this->assertSame( [ 'contentSize' => '80%' ], $custom['attributes']['style']['@mobile']['layout'] );
 
 		$this->assertSame( '400px', $fixed['attributes']['layout']['contentSize'] );
 		$this->assertArrayNotHasKey( '@tablet', $fixed['attributes']['style'] ?? [] );

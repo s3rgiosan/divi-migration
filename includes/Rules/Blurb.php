@@ -166,18 +166,21 @@ class Blurb extends Module {
 
 		return [ Spec::block( 'core/image', $attributes ) ];
 	}
+
 	/**
 	 * Returns the layout that limits the blurb content to its width.
 	 *
 	 * The width is `content_max_width`, with its tablet and phone values when
 	 * responsive values are on, or Divi's 550px. A bare number is in pixels.
+	 * The tablet and phone states apply at separate widths, so each one that
+	 * differs from the desktop width is written, even when both are equal.
 	 *
 	 * @param Node $node Blurb node.
 	 * @return array Group attributes: the layout, and the viewport layouts in the style.
 	 */
 	private function content_layout( Node $node ): array {
 		$widths = array_map(
-			fn( string $width ) => is_numeric( $width ) ? $width . 'px' : $width,
+			fn( string $width ) => Values::css_length( $width ),
 			Values::responsive( $node, 'content_max_width' )
 		);
 
@@ -190,20 +193,17 @@ class Blurb extends Module {
 			],
 		];
 
-		$current = $desktop;
-
 		foreach ( [
 			'tablet' => '@tablet',
 			'phone'  => '@mobile',
 		] as $viewport => $state ) {
 			$width = $widths[ $viewport ];
 
-			if ( ! Values::is_length( $width ) || 'auto' === $width || $width === $current ) {
+			if ( ! Values::is_length( $width ) || 'auto' === $width || $width === $desktop ) {
 				continue;
 			}
 
 			$attributes['style'][ $state ]['layout'] = [ 'contentSize' => $width ];
-			$current                                 = $width;
 		}
 
 		return $attributes;
