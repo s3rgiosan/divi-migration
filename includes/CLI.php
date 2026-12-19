@@ -885,6 +885,128 @@ class CLI extends BaseModule {
 	}
 
 	/**
+	 * Moves the site from Divi to the block theme in 13 steps.
+	 *
+	 * A site plugin sets the site values with the `s3s_divi_migration_cutover_config`
+	 * filter, and hooks its content fixes to `s3s_divi_migration_cutover_fixes`
+	 * (step 13). Each step runs its WP-CLI calls in new processes. Each process
+	 * gets the global parameters of the command line, and the `url`, `path` and
+	 * `user` values that the command runs with, also when an alias sets them.
+	 *
+	 * Steps: 1 export the database, 2 clear the Divi static CSS cache, 3 activate
+	 * the plugins, 4 check the deploy, 5 activate the new theme, 6 deactivate
+	 * Classic Editor, 7 set the page template, 8 convert the content, 9 create the
+	 * form markup, 10 set the site verification option, 11 deactivate Bloom and
+	 * check the theme, 12 regenerate the missing image sizes, 13 run the site fixes.
+	 *
+	 * A real run asks for the site URL before it changes anything. The log
+	 * directory holds the log, the database export, the converter reports and
+	 * the state file. It must be outside the web root, the WordPress directory
+	 * and wp-content. A new directory gets mode 700 and every file mode 600. A
+	 * directory that exists already must belong to the user and give no access
+	 * to other users.
+	 *
+	 * Pass the administrator with the global `--user` parameter.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--from=<step>]
+	 * : Start at this step.
+	 * ---
+	 * default: 1
+	 * ---
+	 *
+	 * [--dry-run]
+	 * : Print every step and command. Run only read-only checks and the converter's own dry run.
+	 *
+	 * [--yes]
+	 * : Skip the typed confirmation.
+	 *
+	 * [--skip-export]
+	 * : Skip step 1 (database export).
+	 *
+	 * [--skip-media]
+	 * : Skip step 12 (image regeneration).
+	 *
+	 * [--log-dir=<dir>]
+	 * : Log directory. Default: $HOME/divi-cutover-<home host>.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp divi-migration cutover --user=admin --dry-run
+	 *     wp divi-migration cutover --user=admin
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function cutover( array $args, array $assoc_args ): void {
+		$user = wp_get_current_user();
+		if ( ! $user->exists() ) {
+			WP_CLI::error( 'Pass the administrator with --user=<login>.' );
+		}
+		if ( ! in_array( 'administrator', (array) $user->roles, true ) ) {
+			WP_CLI::error( 'The user does not have the administrator role.' );
+		}
+
+		$from_value = (string) ( $assoc_args['from'] ?? '1' );
+		$from       = ctype_digit( $from_value ) ? (int) $from_value : 0;
+		if ( $from < 1 || $from > Cutover\Cutover::LAST_STEP ) {
+			WP_CLI::error( '--from must be a number from 1 to ' . Cutover\Cutover::LAST_STEP . '.' );
+		}
+
+		try {
+			$config = Cutover\Config::from_filter();
+		} catch ( \InvalidArgumentException $e ) {
+			WP_CLI::error( 'The cutover site values are not valid: ' . $e->getMessage() . ' Set them with the s3s_divi_migration_cutover_config filter.' );
+		}
+
+		$cutover = new Cutover\Cutover(
+			$config,
+			[
+				'dry_run'     => self::flag( $assoc_args, 'dry-run' ),
+				'from'        => $from,
+				'yes'         => self::flag( $assoc_args, 'yes' ),
+				'skip_export' => self::flag( $assoc_args, 'skip-export' ),
+				'skip_media'  => self::flag( $assoc_args, 'skip-media' ),
+				'log_dir'     => (string) ( $assoc_args['log-dir'] ?? '' ),
+			],
+			$user->user_login,
+			$user->ID
+		);
+		$cutover->run();
+	}
+
+	/**
+	 * Runs the site fixes that a site plugin hooks to `s3s_divi_migration_cutover_fixes`.
+	 *
+	 * Step 13 of `cutover` runs this command. Each fix gets the dry-run flag,
+	 * logs with `WP_CLI::log()`, and stops the run with `WP_CLI::error()`.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Print what the fixes would change. Save nothing.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function fixes( array $args, array $assoc_args ): void {
+		if ( ! has_action( Cutover\Cutover::FIXES_HOOK ) ) {
+			WP_CLI::log( 'No site fixes are hooked. Nothing to do.' );
+			return;
+		}
+
+		/**
+		 * Runs the site content fixes after the cutover conversion.
+		 *
+		 * @param bool $dry_run Whether to print the changes without saving them.
+		 */
+		do_action( Cutover\Cutover::FIXES_HOOK, self::flag( $assoc_args, 'dry-run' ) );
+	}
+
+	/**
 	 * Returns a post's block markup.
 	 *
 	 * @param WP_Post               $post       Post.
