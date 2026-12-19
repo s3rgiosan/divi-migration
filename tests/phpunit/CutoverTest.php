@@ -104,7 +104,12 @@ class CutoverTest extends TestCase {
 	 */
 	public function test_config_rejects_bad_page_ids(): void {
 		$this->expectException( InvalidArgumentException::class );
-		Config::normalize( self::MINIMAL + [ 'page_template_ids' => [ 'abc' ], 'page_template' => 'x' ] );
+		Config::normalize(
+			self::MINIMAL + [
+				'page_template_ids' => [ 'abc' ],
+				'page_template'     => 'x',
+			]
+		);
 	}
 
 	/**

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `wp divi-migration cutover` moves a live site from Divi to the block theme in 13 steps, with a dry run, a typed confirmation, `--from` to resume, and a private log directory.
+- The `s3s_divi_migration_cutover_config` filter sets the site values of the cutover.
+- `wp divi-migration fixes` fires the `s3s_divi_migration_cutover_fixes` action, where a site plugin hooks its content fixes. Step 13 of the cutover runs it.
+
 ## [1.0.3] - 2026-12-19
 
 ### Added

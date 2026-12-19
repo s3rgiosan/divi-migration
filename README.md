@@ -105,6 +105,8 @@ The [migration map](#migration-map) is optional. Pass it with `--map=<file>` to 
 | `wp divi-migration markup [<id>] [--content=<file>] [--widget-area=<id>] [--specs=<file>] [--portable] [--map=<file>]` | Prints block markup without saving: a post (`<id>`), Theme Builder layout or Library item; `--content=<file>` for Divi content in a file; `--widget-area=<id>` for a widget area (an error when the area is unknown or has no widgets); `--specs=<file>` for a JSON list of block specs, which prints a JSON list with the markup of each spec. `--portable` drops attachment IDs from media blocks and makes upload URLs root-relative, for theme files; it applies to every source, `--specs` included. With a form target it creates forms: run it with `--user=<admin>`. |
 | `wp divi-migration site [--theme=<theme>] [--map=<file>] [--menus=<mode>] [--force]` | Sets the Site Logo from Divi's logo and carries the menus over (see [Menus](#menus)). It also prints Divi's integration code (the head, body, single post top and single post bottom fields) to move by hand. It keeps a logo and menu locations that are already set and reports them; `--force` replaces the logo and, with classic menus, the menus of locations already set. `--theme` is required when the active theme is not Divi: the command stops with an error without it. `--menus` is `classic` or `navigation` and defaults to the map's `menus` setting. |
 | `wp divi-migration reset [<id>...] [--all] [--force]` | Restores the original content of converted posts. It needs IDs or `--all`, which restores every post with a backup. Posts keep their status, dates and modified dates. A post edited after conversion is skipped; `--force` restores it and discards the edits. The backup stays when the restored content does not match it. |
+| `wp divi-migration cutover --user=<admin> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--log-dir=<dir>]` | Moves a live site from Divi to the block theme in 13 steps. See [Cutover](#cutover). |
+| `wp divi-migration fixes [--dry-run]` | Runs the site fixes hooked to `s3s_divi_migration_cutover_fixes`. Step 13 of `cutover` runs it. |
 
 Run `wp help divi-migration <command>` for the options.
 
@@ -257,6 +259,91 @@ add_filter(
 	}
 );
 ```
+
+## Cutover
+
+`wp divi-migration cutover` moves a live site from Divi to the block theme in 13 steps:
+
+1. Export the database to the log directory.
+2. Clear the Divi static CSS cache.
+3. Check that the site plugins are installed, then activate them.
+4. Check the deploy: the new theme, the required files and the map.
+5. Activate the new theme. Stop if the sidebar widgets change.
+6. Deactivate Classic Editor.
+7. Set the page template of the listed pages.
+8. Convert the site settings and the content: builder dry run, builder pass, classic pass.
+9. Create the form markup from the form shortcode.
+10. Copy the site verification token from Divi's integration code to an option.
+11. Deactivate Bloom and check the active theme.
+12. Regenerate the missing image sizes.
+13. Run the site fixes (`wp divi-migration fixes`).
+
+Each WP-CLI call runs in a new process with the same global parameters (`--path`, `--url`, `--user`, alias), so the conversion runs with the new theme loaded.
+
+Install and activate Divi Migration before the cutover: the command runs inside it. It registers only WP-CLI commands, so the front end does not change.
+
+```sh
+wp divi-migration cutover --user=<admin> --dry-run
+wp divi-migration cutover --user=<admin>
+```
+
+- `--user` must be an administrator. The log shows its ID only.
+- A real run asks for the site URL before it changes anything. `--yes` skips the question.
+- The log directory defaults to `$HOME/divi-cutover-<home host>` and must be outside the web root. It holds the log, the database export, the converter reports, the full `site` output, the form markup and the state file. Files get mode 600, the directory 700.
+- The log hides every `content="…"` value and the administrator login. The full `site` output, with the verification token, goes only to its file.
+- The command stops at the first failure with the step number. Run it again with `--from=<step>`.
+- A dry run changes no content, theme, plugin or setting. It runs the converter's own dry runs. Classic Editor is still active then, so their counts are lower than in a real run.
+- A real run that wrote the export ends with a reminder: move the export to the backup store, then delete it from the log directory.
+
+### Site values
+
+A site plugin sets the site values with the `s3s_divi_migration_cutover_config` filter. The command stops before step 1 when a required value is missing or has the wrong type.
+
+```php
+add_filter(
+	's3s_divi_migration_cutover_config',
+	fn() => [
+		'old_theme'           => 'old-theme',
+		'new_theme'           => 'new-theme',
+		'map'                 => WP_CONTENT_DIR . '/divi-migration.json',
+		'plugins'             => [ 'ws-form', 'outstand-carousel', 'outstand-accordion', 'divi-migration' ],
+		'required_files'      => [ 'wp-content/mu-plugins/site-support/plugin.php' ],
+		'page_template_ids'   => [ 12, 34 ],
+		'page_template'       => 'page-with-title',
+		'classic_types'       => [ 'post', 'page' ],
+		'form_shortcode'      => '[et_bloom_inline optin_id="optin_1"]',
+		'verification_option' => 'site_google_site_verification',
+	]
+);
+```
+
+| Key | Required | Use |
+|---|---|---|
+| `old_theme` | yes | Theme active before the cutover. A child theme of it also passes. |
+| `new_theme` | yes | Theme that step 5 activates. |
+| `map` | yes | Absolute path of the migration map. |
+| `plugins` | no | Plugins that step 3 activates. Each must be installed. |
+| `required_files` | no | Files that step 4 checks, relative to `ABSPATH`. |
+| `page_template_ids`, `page_template` | no | Pages that get the template in step 7. |
+| `builder_types` | no | Post types of the builder pass. Default: `post,page,product,et_pb_layout,et_header_layout,et_body_layout,et_footer_layout`. |
+| `classic_types` | no | Post types of the classic pass. Empty skips it. |
+| `form_shortcode` | no | Shortcode for step 9. Empty skips the step. |
+| `verification_option` | no | Option for step 10. Empty skips the step. |
+
+### Site fixes
+
+Content fixes that the conversion cannot do go on the `s3s_divi_migration_cutover_fixes` action. Step 13 fires it in a new process, after the conversion. The callback gets `$dry_run`: with `true`, print the changes and save nothing. Log with `WP_CLI::log()`, and stop the run with `WP_CLI::error()`. Make each fix safe to run twice.
+
+```php
+add_action(
+	's3s_divi_migration_cutover_fixes',
+	function ( bool $dry_run ): void {
+		// Fix the content, or print what would change when $dry_run is true.
+	}
+);
+```
+
+`wp divi-migration fixes --dry-run` runs the fixes alone without saving.
 
 ## Customization
 
