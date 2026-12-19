@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-19
+
 ### Added
 
 - `wp divi-migration leftovers` reports the data that Divi, Bloom, Monarch and the Elegant Themes core leave on a site, in groups by product, and scans the theme and given paths for code that still uses it.
@@ -63,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/s3rgiosan/divi-migration/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/s3rgiosan/divi-migration/compare/1.0.3...1.1.0
 [1.0.3]: https://github.com/s3rgiosan/divi-migration/compare/1.0.2...1.0.3
 [1.0.2]: https://github.com/s3rgiosan/divi-migration/compare/1.0.1...1.0.2
