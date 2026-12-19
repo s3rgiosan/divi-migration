@@ -284,6 +284,26 @@ class Catalog {
 	}
 
 	/**
+	 * Returns why the cleanup keeps an item, or an empty string when it may
+	 * delete it. On a multisite network, user meta stays: the users table is
+	 * shared by every site, and the active products are those of one site.
+	 *
+	 * @param array    $item           Item from Inventory::find().
+	 * @param array    $group          Group of the item, from groups().
+	 * @param string[] $active         Products from active_products().
+	 * @param bool     $include_backup Whether the cleanup may delete the backup group.
+	 * @param bool     $network        Whether the site is part of a multisite network.
+	 * @return string Reason, or an empty string.
+	 */
+	public static function item_keep_reason( array $item, array $group, array $active, bool $include_backup, bool $network ): string {
+		if ( $network && 'user_meta' === ( $item['kind'] ?? '' ) ) {
+			return 'user meta is shared by every site of the network';
+		}
+
+		return self::keep_reason( $group, $active, $include_backup );
+	}
+
+	/**
 	 * Returns the stylesheets of the installed themes whose parent is Divi or Extra.
 	 *
 	 * @return string[]

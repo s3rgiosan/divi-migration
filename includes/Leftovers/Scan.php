@@ -91,8 +91,16 @@ class Scan {
 			return [];
 		}
 
-		$directory = new \RecursiveDirectoryIterator( $path, \FilesystemIterator::SKIP_DOTS );
-		$filter    = new \RecursiveCallbackFilterIterator( $directory, fn( \SplFileInfo $file ) => ! $file->isDir() || self::enters( $file ) );
+		// Symlinked folders are read once each. The real path of every folder is
+		// kept, so a link back to a folder above does not loop.
+		$seen      = [ (string) realpath( $path ) => '' ];
+		$directory = new \RecursiveDirectoryIterator( $path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::FOLLOW_SYMLINKS );
+		$filter    = new \RecursiveCallbackFilterIterator(
+			$directory,
+			function ( \SplFileInfo $file ) use ( &$seen ): bool {
+				return ! $file->isDir() || ( self::enters( $file ) && self::first_visit( $file, $seen ) );
+			}
+		);
 		$files     = [];
 
 		foreach ( new \RecursiveIteratorIterator( $filter, \RecursiveIteratorIterator::LEAVES_ONLY, \RecursiveIteratorIterator::CATCH_GET_CHILD ) as $file ) {
@@ -119,6 +127,25 @@ class Scan {
 		$name = $dir->getFilename();
 
 		return $dir->isReadable() && ! str_starts_with( $name, '.' ) && ! in_array( $name, self::SKIP_DIRS, true );
+	}
+
+	/**
+	 * Tells if a folder is the first one seen with its real path.
+	 *
+	 * @param \SplFileInfo          $dir  Folder.
+	 * @param array<string, string> $seen Real paths seen, with the path that reached each one first.
+	 * @return bool
+	 */
+	private static function first_visit( \SplFileInfo $dir, array &$seen ): bool {
+		$real = realpath( $dir->getPathname() );
+
+		if ( false === $real ) {
+			return false;
+		}
+
+		$seen[ $real ] ??= $dir->getPathname();
+
+		return $seen[ $real ] === $dir->getPathname();
 	}
 
 	/**

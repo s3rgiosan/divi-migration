@@ -34,7 +34,7 @@ class Cleaner {
 			case 'user_meta':
 				return self::delete_meta( 'user', $name );
 			case 'option':
-				return delete_option( $name ) ? 1 : 0;
+				return self::remove_option( $name );
 			case 'cron':
 				return self::delete_cron( $name );
 			case 'table':
@@ -120,23 +120,71 @@ class Cleaner {
 	}
 
 	/**
-	 * Deletes a meta key from every object.
+	 * Deletes a meta key from every object, and checks in the table that no
+	 * row is left: `delete_metadata()` can return without a deletion when its
+	 * query fails or a filter stops it.
 	 *
 	 * @param string $meta_type Meta type: `post` or `user`.
 	 * @param string $key       Meta key.
 	 * @return int Rows deleted.
+	 * @throws \RuntimeException When rows of the key are left.
 	 */
 	private static function delete_meta( string $meta_type, string $key ): int {
-		global $wpdb;
+		$before = self::count_meta( $meta_type, $key );
 
-		$table = 'post' === $meta_type ? $wpdb->postmeta : $wpdb->usermeta;
-		$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE meta_key = %s", $key ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The table is a wpdb property.
-
-		if ( 0 === $count ) {
+		if ( 0 === $before ) {
 			return 0;
 		}
 
-		return delete_metadata( $meta_type, 0, $key, '', true ) ? $count : 0;
+		delete_metadata( $meta_type, 0, $key, '', true );
+
+		$after = self::count_meta( $meta_type, $key );
+
+		if ( $after > 0 ) {
+			throw new \RuntimeException( esc_html( "{$after} of {$before} rows were not deleted" ) );
+		}
+
+		return $before;
+	}
+
+	/**
+	 * Returns the number of rows of a meta key.
+	 *
+	 * @param string $meta_type Meta type: `post` or `user`.
+	 * @param string $key       Meta key.
+	 * @return int
+	 */
+	private static function count_meta( string $meta_type, string $key ): int {
+		global $wpdb;
+
+		$table = 'post' === $meta_type ? $wpdb->postmeta : $wpdb->usermeta;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE meta_key = %s", $key ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The table is a wpdb property.
+	}
+
+	/**
+	 * Deletes an option, and checks in the table that it is gone.
+	 *
+	 * @param string $name Option name.
+	 * @return int 1 when the option was deleted, 0 when it was gone already.
+	 * @throws \RuntimeException When the option is still in the table.
+	 */
+	private static function remove_option( string $name ): int {
+		global $wpdb;
+
+		$exists = fn() => null !== $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		if ( ! $exists() ) {
+			return 0;
+		}
+
+		delete_option( $name );
+
+		if ( $exists() ) {
+			throw new \RuntimeException( 'the option was not deleted' );
+		}
+
+		return 1;
 	}
 
 	/**

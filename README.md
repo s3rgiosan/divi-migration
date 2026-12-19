@@ -384,14 +384,16 @@ add_filter(
 );
 ```
 
-The code scan finds code that still reads Divi data or styles Divi markup: quoted `et_` names, Divi functions, Divi taxonomy names, Divi CSS classes and Divi layout IDs such as `#main-content`. It reads the active theme and its parent, the paths that the `s3s_divi_migration_leftovers_scan_paths` filter adds, and the paths given to the command. It skips `node_modules`, `vendor` and hidden folders, folders it cannot read, source maps and files over 2 MB. Add more patterns with the `s3s_divi_migration_leftovers_code_patterns` filter.
+The code scan finds code that still reads Divi data or styles Divi markup: quoted `et_` names, Divi functions, Divi taxonomy names, Divi CSS classes and Divi layout IDs such as `#main-content`. It reads the active theme and its parent, the paths that the `s3s_divi_migration_leftovers_scan_paths` filter adds, and the paths given to the command. It follows symlinked folders and reads each folder once. It skips `node_modules`, `vendor` and hidden folders, folders it cannot read, source maps and files over 2 MB. Add more patterns with the `s3s_divi_migration_leftovers_code_patterns` filter.
 
 `cleanup`:
 
 - Stops before it deletes anything when the code scan finds a hit. Change that code first; a dry run lists the hits and goes on.
-- Needs `--export=<file>`, which exports the database to a new file with mode 600 outside the WordPress and content directories, or `--skip-export` when a backup of the site exists.
+- Needs `--export=<file>`, which exports the database to a new file with mode 600 outside the WordPress and content directories, or `--skip-export` when a backup of the site exists. The folder of the file must exist; symlinks and `..` in it are resolved before the check.
 - Asks for the site URL before it deletes. `--yes` skips the question.
 - Deletes in this order: Divi posts (with their meta and terms), Divi terms, post meta, user meta, options, cron events, tables and folders. A Divi taxonomy is registered for the time of the deletion, because `wp_delete_term()` needs it.
+- Checks after each meta key and option that no row is left. A row that is left counts as a failure, and the command ends with exit code 1.
+- Keeps user meta on a multisite network, because every site of the network shares it.
 - `--group` limits the run to some groups. `--include-backup` also deletes the backups and the form map. After that, `reset` cannot restore a post, and `convert` creates new forms.
 
 ## Customization

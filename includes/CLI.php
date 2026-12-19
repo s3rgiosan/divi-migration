@@ -1859,7 +1859,7 @@ class CLI extends BaseModule {
 		$rows = [];
 
 		foreach ( $items as $item ) {
-			$reason = Leftovers\Catalog::keep_reason( $groups[ $item['group'] ] ?? [], $active, $include_backup );
+			$reason = Leftovers\Catalog::item_keep_reason( $item, $groups[ $item['group'] ] ?? [], $active, $include_backup, is_multisite() );
 			$rows[] = [
 				'group'    => $item['group'],
 				'kind'     => $item['kind'],
@@ -1977,7 +1977,16 @@ class CLI extends BaseModule {
 			$file = getcwd() . '/' . $file;
 		}
 
-		if ( file_exists( $file ) ) {
+		// The folder is resolved, so a symlink or `..` cannot hide that the file is inside a root.
+		$dir = realpath( dirname( $file ) );
+
+		if ( false === $dir || ! is_dir( $dir ) ) {
+			WP_CLI::error( 'The folder of the export file does not exist: ' . dirname( $file ) );
+		}
+
+		$file = rtrim( $dir, '/' ) . '/' . basename( $file );
+
+		if ( file_exists( $file ) || is_link( $file ) ) {
 			WP_CLI::error( "The export file exists already: {$file}" );
 		}
 

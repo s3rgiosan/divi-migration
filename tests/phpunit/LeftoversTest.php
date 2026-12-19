@@ -391,6 +391,95 @@ class LeftoversTest extends TestCase {
 	}
 
 	/**
+	 * A meta key whose rows stay after the delete counts as a failure, and
+	 * the command ends with exit code 1.
+	 *
+	 * @return void
+	 */
+	public function test_meta_left_after_delete_is_a_failure(): void {
+		$keep = fn( $check, $object_id, $meta_key ) => '_et_pb_use_builder' === $meta_key ? false : $check;
+		add_filter( 'delete_post_metadata', $keep, 10, 3 );
+
+		$this->command(
+			'cleanup',
+			[],
+			[
+				'skip-export' => true,
+				'yes'         => true,
+			]
+		);
+
+		remove_filter( 'delete_post_metadata', $keep, 10 );
+
+		$this->assertSame( 1, $this->halted );
+		$this->assertStringContainsString( 'Failed: post_meta _et_pb_use_builder: 1 of 1 rows were not deleted', implode( "\n", $this->messages( 'warning' ) ) );
+		$this->assertSame( 'on', get_post_meta( $this->post_id, '_et_pb_use_builder', true ) );
+		$this->assertFalse( get_option( 'et_divi' ) );
+	}
+
+	/**
+	 * On a multisite network, user meta stays, because every site shares it.
+	 *
+	 * @return void
+	 */
+	public function test_network_keeps_user_meta(): void {
+		$group = Catalog::groups()['et-core'];
+		$item  = [ 'kind' => 'user_meta' ];
+
+		$this->assertSame( 'user meta is shared by every site of the network', Catalog::item_keep_reason( $item, $group, [], false, true ) );
+		$this->assertSame( '', Catalog::item_keep_reason( $item, $group, [], false, false ) );
+		$this->assertSame( '', Catalog::item_keep_reason( [ 'kind' => 'option' ], $group, [], false, true ) );
+	}
+
+	/**
+	 * The scan reads symlinked folders once, and a link back to a folder
+	 * above does not loop.
+	 *
+	 * @return void
+	 */
+	public function test_scan_follows_symlinked_folders(): void {
+		$outside = $this->scan_dir . '-linked';
+		wp_mkdir_p( $outside );
+		file_put_contents( "{$outside}/style.css", '.et_pb_row {}' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary test file.
+		symlink( $outside, "{$this->scan_dir}/linked" );
+		symlink( $this->scan_dir, "{$this->scan_dir}/loop" );
+
+		try {
+			$this->assertSame( [ "{$this->scan_dir}/linked/style.css" ], Scan::files( $this->scan_dir ) );
+		} finally {
+			$this->delete_dir( $outside );
+		}
+	}
+
+	/**
+	 * The export file check resolves the folder, so `..` or a symlink cannot
+	 * place the export inside the WordPress directory.
+	 *
+	 * @return void
+	 */
+	public function test_export_inside_wordpress_is_refused(): void {
+		$link = $this->scan_dir . '-export';
+		symlink( untrailingslashit( ABSPATH ), $link );
+
+		try {
+			foreach ( [ '/..' . untrailingslashit( ABSPATH ) . '/leftovers.sql', "{$link}/leftovers.sql" ] as $file ) {
+				$this->assert_error(
+					'where the web server can serve it',
+					[
+						'export' => $file,
+						'yes'    => true,
+					]
+				);
+			}
+		} finally {
+			unlink( $link ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Temporary test link.
+		}
+
+		$this->assertFileDoesNotExist( ABSPATH . 'leftovers.sql' );
+		$this->assertNotFalse( get_option( 'et_divi' ) );
+	}
+
+	/**
 	 * Runs the report as JSON and returns its items by `kind:name`.
 	 *
 	 * @return array<string, array>
@@ -473,7 +562,7 @@ class LeftoversTest extends TestCase {
 
 		foreach ( $files as $file ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir, WordPress.WP.AlternativeFunctions.unlink_unlink -- Temporary test files.
-			$file->isDir() ? rmdir( $file->getPathname() ) : unlink( $file->getPathname() );
+			$file->isDir() && ! $file->isLink() ? rmdir( $file->getPathname() ) : unlink( $file->getPathname() );
 		}
 
 		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Temporary test folder.
