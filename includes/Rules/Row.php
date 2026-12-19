@@ -29,6 +29,11 @@ class Row extends Module {
 	const STACKED_GAP = '30px';
 
 	/**
+	 * Alignment of a row with its own width.
+	 */
+	const SIZED_ALIGN = 'wide';
+
+	/**
 	 * Divi column types, mapped to their share of the row.
 	 *
 	 * The keys are strings; the sniff reads them as numbers with underscore separators.
@@ -99,7 +104,15 @@ class Row extends Module {
 		// A row with its own width wraps its columns in a Group that holds the size.
 		$sized['style'] = array_replace_recursive( $style->to_style(), $sized['style'] ?? [] );
 
-		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
+		// The Columns block keeps the row class, so the theme's module spacing reaches its columns.
+		$columns_attributes = [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ];
+		$role_class         = $converter->settings->class_name( $role );
+
+		if ( '' !== $role_class ) {
+			$columns_attributes['className'] = $role_class;
+		}
+
+		$columns_block = Spec::block( 'core/columns', $columns_attributes, $columns );
 
 		return [ Spec::block( 'core/group', $sized, [ $columns_block ] ) ];
 	}
@@ -204,9 +217,12 @@ class Row extends Module {
 	/**
 	 * Adds a row's own width to its attributes.
 	 *
-	 * The row spans its section and holds the width as its content size, so
-	 * its columns or modules take that width per viewport. Without a width,
-	 * the row keeps the section's content size and the attributes are unchanged.
+	 * The row is wide-aligned and spans the content box of its section, which
+	 * sets its wide size to 100% (see Section). A full-aligned row would also
+	 * cover the section's own side padding. The row holds the width as its
+	 * content size, so its columns or modules take that width per viewport.
+	 * Without a width, the row keeps the section's content size and the
+	 * attributes are unchanged.
 	 *
 	 * @param Node  $node       Row node.
 	 * @param array $attributes Row attributes.
@@ -219,7 +235,7 @@ class Row extends Module {
 			return $attributes;
 		}
 
-		$attributes['align']  = 'full';
+		$attributes['align']  = self::SIZED_ALIGN;
 		$attributes['layout'] = $layout['base'];
 
 		foreach ( $layout['viewports'] as $state => $viewport_layout ) {

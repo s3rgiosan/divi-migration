@@ -15,7 +15,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * With the image on the left (`icon_placement="left"`), the image and the
  * text sit side by side in a row. Divi icon fonts have no block counterpart;
- * a blurb with an icon and no image keeps its heading and text.
+ * a blurb with an icon and no image keeps its heading and text. The content
+ * is centred and at most 550px wide, or the blurb's content width.
  */
 class Blurb extends Module {
 
@@ -23,6 +24,11 @@ class Blurb extends Module {
 	 * Divi's space below a blurb image placed above the text.
 	 */
 	const IMAGE_GAP = '30px';
+
+	/**
+	 * Divi's maximum width of a blurb's content (`.et_pb_blurb_content`).
+	 */
+	const CONTENT_WIDTH = '550px';
 
 	/**
 	 * {@inheritDoc}
@@ -111,7 +117,7 @@ class Blurb extends Module {
 				),
 			];
 
-		$attributes = $this->group_attributes( $node, $style );
+		$attributes = array_replace_recursive( $this->group_attributes( $node, $style ), $this->content_layout( $node ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
 	}
@@ -159,5 +165,47 @@ class Blurb extends Module {
 		}
 
 		return [ Spec::block( 'core/image', $attributes ) ];
+	}
+	/**
+	 * Returns the layout that limits the blurb content to its width.
+	 *
+	 * The width is `content_max_width`, with its tablet and phone values when
+	 * responsive values are on, or Divi's 550px. A bare number is in pixels.
+	 *
+	 * @param Node $node Blurb node.
+	 * @return array Group attributes: the layout, and the viewport layouts in the style.
+	 */
+	private function content_layout( Node $node ): array {
+		$widths = array_map(
+			fn( string $width ) => is_numeric( $width ) ? $width . 'px' : $width,
+			Values::responsive( $node, 'content_max_width' )
+		);
+
+		$desktop = Values::is_length( $widths['desktop'] ) && 'auto' !== $widths['desktop'] ? $widths['desktop'] : self::CONTENT_WIDTH;
+
+		$attributes = [
+			'layout' => [
+				'type'        => 'constrained',
+				'contentSize' => $desktop,
+			],
+		];
+
+		$current = $desktop;
+
+		foreach ( [
+			'tablet' => '@tablet',
+			'phone'  => '@mobile',
+		] as $viewport => $state ) {
+			$width = $widths[ $viewport ];
+
+			if ( ! Values::is_length( $width ) || 'auto' === $width || $width === $current ) {
+				continue;
+			}
+
+			$attributes['style'][ $state ]['layout'] = [ 'contentSize' => $width ];
+			$current                                 = $width;
+		}
+
+		return $attributes;
 	}
 }

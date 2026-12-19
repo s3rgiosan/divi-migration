@@ -16,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
  * content width. A full-width section lets its modules span the page. A
  * specialty section holds columns directly; they become a Columns block.
  * A section with a width, a maximum width or an alignment keeps them through
- * a full-width wrapper Group.
+ * a full-width wrapper Group. A section that holds a row with its own width
+ * sets its wide size to 100%, so that row spans the section's content box.
  */
 class Section extends Module {
 
@@ -42,6 +43,12 @@ class Section extends Module {
 				'style'  => $style->to_style(),
 			]
 		);
+
+		$has_sized_row = [] !== array_filter( $inner, fn( array $spec ) => Row::SIZED_ALIGN === ( $spec['attributes']['align'] ?? '' ) );
+
+		if ( ! $is_fullwidth && $has_sized_row ) {
+			$attributes['layout']['wideSize'] = '100%';
+		}
 
 		$layout = $this->sized_layout( $node );
 
