@@ -35,6 +35,11 @@ class CLI extends BaseModule {
 	const NO_FORM_PLUGIN = 'no form plugin';
 
 	/**
+	 * Columns of the `leftovers` and `cleanup` tables.
+	 */
+	const LEFTOVER_FIELDS = [ 'group', 'kind', 'name', 'count', 'size', 'autoload', 'action' ];
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function can_register(): bool {
@@ -1007,6 +1012,223 @@ class CLI extends BaseModule {
 	}
 
 	/**
+	 * Reports the data that Divi and the other Elegant Themes products leave
+	 * on the site, and the code that still uses it.
+	 *
+	 * The report lists post meta keys, options, user meta keys, posts of the
+	 * Divi post types, terms of the Divi taxonomies, tables, cron events and
+	 * cache folders, in groups by product. The `action` column tells if
+	 * `cleanup` deletes the item, or why it keeps it. The `other` group holds
+	 * `et_` names that no product group lists: check them before a cleanup.
+	 * Add names or groups with the `s3s_divi_migration_leftovers` filter.
+	 *
+	 * The code scan reads the active theme and its parent, the paths that the
+	 * `s3s_divi_migration_leftovers_scan_paths` filter adds, and the paths
+	 * given here. Each hit is code that reads Divi data or styles Divi markup.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<path>...]
+	 * : More folders or files to scan.
+	 *
+	 * [--skip-scan]
+	 * : Report the stored data only.
+	 *
+	 * [--format=<format>]
+	 * : Output format. The JSON output is one object with `items` and `hits`.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 *   - csv
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp divi-migration leftovers
+	 *     wp divi-migration leftovers wp-content/mu-plugins --format=json
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function leftovers( array $args, array $assoc_args ): void {
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
+		$groups = Leftovers\Catalog::groups();
+		$items  = Leftovers\Inventory::find( $groups );
+		$rows   = $this->leftover_rows( $items, $groups, Leftovers\Catalog::active_products(), false );
+		$hits   = self::flag( $assoc_args, 'skip-scan' ) ? [] : Leftovers\Scan::run( $this->scan_paths( $args ), Leftovers\Catalog::code_patterns() );
+
+		if ( 'json' === $format ) {
+			WP_CLI::line(
+				(string) wp_json_encode(
+					[
+						'items' => $rows,
+						'hits'  => $hits,
+					],
+					JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+				)
+			);
+			return;
+		}
+
+		WP_CLI\Utils\format_items( $format, $rows, self::LEFTOVER_FIELDS );
+
+		if ( 'table' !== $format ) {
+			if ( [] !== $hits ) {
+				WP_CLI::warning( sprintf( 'The code scan found %d places that use Divi data or markup. Use --format=table or json to list them.', count( $hits ) ) );
+			}
+			return;
+		}
+
+		foreach ( $this->group_totals( $rows, $groups ) as $line ) {
+			WP_CLI::log( $line );
+		}
+
+		$this->report_hits( $hits, self::flag( $assoc_args, 'skip-scan' ) );
+	}
+
+	/**
+	 * Deletes the data that Divi and the other Elegant Themes products leave on the site.
+	 *
+	 * Run it after the owner accepts the migration. It deletes the items that
+	 * `leftovers` marks `delete`, in this order: posts of the Divi post types,
+	 * terms of the Divi taxonomies, post meta, user meta, options, cron
+	 * events, tables and cache folders. It keeps the data of an active
+	 * product: the Divi or Extra theme, or the Divi Builder, Bloom or Monarch
+	 * plugin. It keeps the backups that `reset` needs and the form map,
+	 * unless `--include-backup` is passed.
+	 *
+	 * The command stops before it deletes anything when the code scan finds
+	 * code that still uses Divi data or markup (see `leftovers`). A real run
+	 * needs `--export=<file>`, which exports the database first, or
+	 * `--skip-export` when a backup exists. It asks for the site URL before it
+	 * deletes, unless `--yes` is passed.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<path>...]
+	 * : More folders or files to scan.
+	 *
+	 * [--dry-run]
+	 * : List what a real run would delete. Delete nothing.
+	 *
+	 * [--group=<groups>]
+	 * : Comma-separated groups to clean: monarch, bloom, divi, et-core, other, backup, or a group that a filter adds. Default: all.
+	 *
+	 * [--include-backup]
+	 * : Also delete the original content that `convert` keeps for `reset`, and the form map. After this, `reset` cannot restore a post.
+	 *
+	 * [--export=<file>]
+	 * : Export the database to this file first. The file must not exist, and must be outside the WordPress and content directories.
+	 *
+	 * [--skip-export]
+	 * : Run without an export. Use it only when a backup of the site exists.
+	 *
+	 * [--yes]
+	 * : Skip the typed confirmation.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp divi-migration cleanup --dry-run
+	 *     wp divi-migration cleanup --export=$HOME/pre-cleanup.sql
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function cleanup( array $args, array $assoc_args ): void {
+		$dry_run        = self::flag( $assoc_args, 'dry-run' );
+		$include_backup = self::flag( $assoc_args, 'include-backup' );
+		$groups         = Leftovers\Catalog::groups();
+		$selected       = isset( $assoc_args['group'] ) ? $this->list_option( $assoc_args, 'group' ) : array_keys( $groups );
+		$unknown        = array_diff( $selected, array_keys( $groups ) );
+
+		if ( [] !== $unknown ) {
+			WP_CLI::error( sprintf( 'Unknown group: %s. Groups: %s.', implode( ', ', $unknown ), implode( ', ', array_keys( $groups ) ) ) );
+		}
+
+		$items  = array_values( array_filter( Leftovers\Inventory::find( $groups ), fn( array $item ) => in_array( $item['group'], $selected, true ) ) );
+		$rows   = $this->leftover_rows( $items, $groups, Leftovers\Catalog::active_products(), $include_backup );
+		$delete = [];
+
+		foreach ( $rows as $index => $row ) {
+			if ( 'delete' === $row['action'] ) {
+				$delete[] = $items[ $index ];
+			}
+		}
+
+		if ( [] === $delete ) {
+			WP_CLI::success( 'Nothing to delete.' );
+			return;
+		}
+
+		$hits = Leftovers\Scan::run( $this->scan_paths( $args ), Leftovers\Catalog::code_patterns() );
+
+		if ( [] !== $hits ) {
+			$this->report_hits( $hits, false );
+
+			$message = sprintf( 'The code still uses Divi data or markup in %d places. Change that code, then run the cleanup again.', count( $hits ) );
+
+			if ( ! $dry_run ) {
+				WP_CLI::error( "{$message} Nothing was deleted." );
+			}
+
+			WP_CLI::warning( "{$message} A real run stops here." );
+		}
+
+		$bytes = array_sum( array_column( $delete, 'bytes' ) );
+
+		if ( $dry_run ) {
+			WP_CLI\Utils\format_items( 'table', $rows, self::LEFTOVER_FIELDS );
+			WP_CLI::success( sprintf( 'Would delete %d items (%s). Nothing was deleted.', count( $delete ), size_format( $bytes ) ) );
+			return;
+		}
+
+		$export = (string) ( $assoc_args['export'] ?? '' );
+		$skip   = self::flag( $assoc_args, 'skip-export' );
+
+		if ( '' === $export && ! $skip ) {
+			WP_CLI::error( 'Pass --export=<file> to export the database first, or --skip-export when a backup of the site exists.' );
+		}
+
+		if ( '' !== $export && $skip ) {
+			WP_CLI::error( 'Pass --export or --skip-export, not both.' );
+		}
+
+		if ( ! self::flag( $assoc_args, 'yes' ) ) {
+			$this->confirm_site( count( $delete ) );
+		}
+
+		if ( '' !== $export ) {
+			$this->export_database( $export );
+		}
+
+		$failed = 0;
+
+		foreach ( $delete as $item ) {
+			try {
+				$count = Leftovers\Cleaner::delete( $item );
+				WP_CLI::log( sprintf( 'Deleted %s %s (%d).', $item['kind'], $item['name'], $count ) );
+			} catch ( \RuntimeException $error ) {
+				WP_CLI::warning( sprintf( 'Failed: %s %s: %s', $item['kind'], $item['name'], $error->getMessage() ) );
+				++$failed;
+			}
+		}
+
+		$deleted = count( $delete ) - $failed;
+		$summary = sprintf( 'Deleted %d of %d items.', $deleted, count( $delete ) );
+
+		if ( $failed > 0 ) {
+			WP_CLI::warning( $summary );
+			WP_CLI::halt( 1 );
+		}
+
+		WP_CLI::success( $summary );
+	}
+
+	/**
 	 * Returns a post's block markup.
 	 *
 	 * @param WP_Post               $post       Post.
@@ -1621,5 +1843,173 @@ class CLI extends BaseModule {
 			'fallback' => array_keys( array_filter( $report, fn( array $outcomes ) => isset( $outcomes['fallback'] ) ) ),
 			'notes'    => [ ...array_values( array_unique( $serializer->notes ) ), ...self::report_notes( $report ) ],
 		];
+	}
+
+	/**
+	 * Returns the table rows of leftover items, each with its size and the
+	 * action that `cleanup` takes: `delete`, or `keep:` and the reason.
+	 *
+	 * @param array[]              $items          Items from Leftovers\Inventory::find().
+	 * @param array<string, array> $groups         Groups from Leftovers\Catalog::groups().
+	 * @param string[]             $active         Active products.
+	 * @param bool                 $include_backup Whether the cleanup deletes the backup group.
+	 * @return array[] Rows, in the order of the items.
+	 */
+	private function leftover_rows( array $items, array $groups, array $active, bool $include_backup ): array {
+		$rows = [];
+
+		foreach ( $items as $item ) {
+			$reason = Leftovers\Catalog::item_keep_reason( $item, $groups[ $item['group'] ] ?? [], $active, $include_backup, is_multisite() );
+			$rows[] = [
+				'group'    => $item['group'],
+				'kind'     => $item['kind'],
+				'name'     => $item['name'],
+				'count'    => $item['count'],
+				'size'     => size_format( $item['bytes'] ),
+				'bytes'    => $item['bytes'],
+				'autoload' => $item['autoload'],
+				'action'   => '' === $reason ? 'delete' : "keep: {$reason}",
+			];
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Returns one line per group with its item count and size.
+	 *
+	 * @param array[]              $rows   Rows from leftover_rows().
+	 * @param array<string, array> $groups Groups from Leftovers\Catalog::groups().
+	 * @return string[]
+	 */
+	private function group_totals( array $rows, array $groups ): array {
+		$totals = [];
+
+		foreach ( $rows as $row ) {
+			$totals[ $row['group'] ]['items'] = ( $totals[ $row['group'] ]['items'] ?? 0 ) + 1;
+			$totals[ $row['group'] ]['bytes'] = ( $totals[ $row['group'] ]['bytes'] ?? 0 ) + $row['bytes'];
+		}
+
+		$lines = [];
+
+		foreach ( $totals as $group => $total ) {
+			$label   = $groups[ $group ]['label'] ?? $group;
+			$lines[] = sprintf( '%s (%s): %d items, %s.', $label, $group, $total['items'], size_format( $total['bytes'] ) );
+		}
+
+		return $lines;
+	}
+
+	/**
+	 * Prints the code scan hits as a table, or a line when there are none.
+	 *
+	 * @param array[] $hits    Hits from Leftovers\Scan::run().
+	 * @param bool    $skipped Whether the scan did not run.
+	 * @return void
+	 */
+	private function report_hits( array $hits, bool $skipped ): void {
+		if ( $skipped ) {
+			WP_CLI::log( 'Code scan: skipped (--skip-scan).' );
+			return;
+		}
+
+		if ( [] === $hits ) {
+			WP_CLI::log( 'Code scan: no code uses Divi data or markup.' );
+			return;
+		}
+
+		$rows = array_map(
+			fn( array $hit ) => [
+				'place'   => "{$hit['file']}:{$hit['line']}",
+				'pattern' => $hit['pattern'],
+				'match'   => $hit['match'],
+			],
+			$hits
+		);
+
+		WP_CLI::warning( sprintf( 'Code scan: %d places use Divi data or markup.', count( $hits ) ) );
+		WP_CLI\Utils\format_items( 'table', $rows, [ 'place', 'pattern', 'match' ] );
+	}
+
+	/**
+	 * Returns the paths that the code scan reads: the default paths and the
+	 * paths given to the command. A path that does not exist stops the command.
+	 *
+	 * @param string[] $args Paths given to the command.
+	 * @return string[]
+	 */
+	private function scan_paths( array $args ): array {
+		foreach ( $args as $path ) {
+			if ( ! file_exists( $path ) ) {
+				WP_CLI::error( "The path to scan does not exist: {$path}" );
+			}
+		}
+
+		return array_values( array_unique( [ ...Leftovers\Scan::default_paths(), ...$args ] ) );
+	}
+
+	/**
+	 * Asks for the site URL, and stops when the typed text does not match.
+	 *
+	 * @param int $count Number of items to delete.
+	 * @return void
+	 */
+	private function confirm_site( int $count ): void {
+		$home = home_url();
+
+		fwrite( STDOUT, "\nThe cleanup deletes {$count} items from {$home}.\nType the site URL to continue: " ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		$typed = trim( (string) fgets( STDIN ) );
+
+		if ( $typed !== $home ) {
+			WP_CLI::error( 'The typed text does not match the site URL. Nothing was deleted.' );
+		}
+	}
+
+	/**
+	 * Exports the database to a new file with mode 600, and stops when the
+	 * export fails.
+	 *
+	 * @param string $file Export file. It must not exist, and must be outside the WordPress and content directories.
+	 * @return void
+	 */
+	private function export_database( string $file ): void {
+		if ( ! str_starts_with( $file, '/' ) ) {
+			$file = getcwd() . '/' . $file;
+		}
+
+		// The folder is resolved, so a symlink or `..` cannot hide that the file is inside a root.
+		$dir = realpath( dirname( $file ) );
+
+		if ( false === $dir || ! is_dir( $dir ) ) {
+			WP_CLI::error( 'The folder of the export file does not exist: ' . dirname( $file ) );
+		}
+
+		$file = rtrim( $dir, '/' ) . '/' . basename( $file );
+
+		if ( file_exists( $file ) || is_link( $file ) ) {
+			WP_CLI::error( "The export file exists already: {$file}" );
+		}
+
+		$root = Cutover\Cutover::inside_root( $file, [ ABSPATH, WP_CONTENT_DIR ] );
+
+		if ( null !== $root ) {
+			WP_CLI::error( "The export file is inside {$root}, where the web server can serve it. Pick a file outside it." );
+		}
+
+		$result = WP_CLI::runcommand(
+			'db export ' . escapeshellarg( $file ) . ' --porcelain',
+			[
+				'launch'     => true,
+				'return'     => 'all',
+				'exit_error' => false,
+			]
+		);
+
+		if ( 0 !== (int) $result->return_code || ! is_file( $file ) ) {
+			WP_CLI::error( 'The database export failed. Nothing was deleted. ' . trim( (string) $result->stderr ) );
+		}
+
+		Cutover\Log::lock_file( $file );
+		WP_CLI::log( "Exported the database to {$file}." );
 	}
 }

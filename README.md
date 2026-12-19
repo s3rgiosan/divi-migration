@@ -107,6 +107,8 @@ The [migration map](#migration-map) is optional. Pass it with `--map=<file>` to 
 | `wp divi-migration reset [<id>...] [--all] [--force]` | Restores the original content of converted posts. It needs IDs or `--all`, which restores every post with a backup. Posts keep their status, dates and modified dates. A post edited after conversion is skipped; `--force` restores it and discards the edits. The backup stays when the restored content does not match it. |
 | `wp divi-migration cutover --user=<admin> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--log-dir=<dir>]` | Moves a live site from Divi to the block theme in 13 steps. See [Cutover](#cutover). |
 | `wp divi-migration fixes [--dry-run]` | Runs the site fixes hooked to `s3s_divi_migration_cutover_fixes`. Step 13 of `cutover` runs it. |
+| `wp divi-migration leftovers [<path>...] [--skip-scan] [--format=<format>]` | Reports the data that Divi and the other Elegant Themes products leave on the site, and the code that still uses it. See [Leftovers](#leftovers). |
+| `wp divi-migration cleanup [<path>...] [--dry-run] [--group=<groups>] [--include-backup] [--export=<file>] [--skip-export] [--yes]` | Deletes those leftovers after the owner accepts the migration. See [Leftovers](#leftovers). |
 
 Run `wp help divi-migration <command>` for the options.
 
@@ -347,6 +349,52 @@ add_action(
 ```
 
 `wp divi-migration fixes --dry-run` runs the fixes alone without saving.
+
+## Leftovers
+
+A converted site still holds the data of Divi and of the other Elegant Themes products: post meta, options, user meta, the Divi Library and Theme Builder posts, their taxonomies, tables, cron events and the `et-cache` folder. `leftovers` reports it, and `cleanup` deletes it once the owner accepts the migration.
+
+```sh
+wp divi-migration leftovers
+wp divi-migration cleanup --dry-run
+wp divi-migration cleanup --export=$HOME/pre-cleanup.sql
+```
+
+The report puts each stored name in a group:
+
+| Group | Holds | Kept while |
+|---|---|---|
+| `monarch` | Monarch options, share counts and its stats table | the Monarch plugin is active |
+| `bloom` | Bloom options, among them the email provider accounts, and its stats table | the Bloom plugin is active |
+| `divi` | Builder and theme meta, options, theme mods (also of child themes), Library and Theme Builder posts and terms, the split test table, cron events, `et-cache` and `uploads/et_temp` | the Divi or Extra theme, or the Divi Builder plugin, is active |
+| `et-core` | Elegant Themes account, update, support center and safe mode data, and `et_` transients | any Elegant Themes product is active |
+| `other` | `et_` names that no other group lists | any Elegant Themes product is active |
+| `backup` | The original content that `convert` keeps for `reset`, and the form map that lets `convert` reuse its forms (`s3s_divi_migration_forms`) | always, unless `--include-backup` |
+
+Each row of the report has the action that `cleanup` takes: `delete`, or `keep:` and the reason. Read the `other` group before a cleanup: a site can hold `et_` names that the list does not know. Add them, or a group of your own, with the `s3s_divi_migration_leftovers` filter. A name with a trailing `*` matches a prefix (post meta, user meta and options only). A group that comes before another one wins the names both match.
+
+```php
+add_filter(
+	's3s_divi_migration_leftovers',
+	function ( array $groups ): array {
+		$groups['divi']['option'][] = 'et_custom_setting';
+
+		return $groups;
+	}
+);
+```
+
+The code scan finds code that still reads Divi data or styles Divi markup: quoted `et_` names, Divi functions, Divi taxonomy names, Divi CSS classes and Divi layout IDs such as `#main-content`. It reads the active theme and its parent, the paths that the `s3s_divi_migration_leftovers_scan_paths` filter adds, and the paths given to the command. It follows symlinked folders and reads each folder once. It skips `node_modules`, `vendor` and hidden folders, folders it cannot read, source maps and files over 2 MB. Add more patterns with the `s3s_divi_migration_leftovers_code_patterns` filter.
+
+`cleanup`:
+
+- Stops before it deletes anything when the code scan finds a hit. Change that code first; a dry run lists the hits and goes on.
+- Needs `--export=<file>`, which exports the database to a new file with mode 600 outside the WordPress and content directories, or `--skip-export` when a backup of the site exists. The folder of the file must exist; symlinks and `..` in it are resolved before the check.
+- Asks for the site URL before it deletes. `--yes` skips the question.
+- Deletes in this order: Divi posts (with their meta and terms), Divi terms, post meta, user meta, options, cron events, tables and folders. A Divi taxonomy is registered for the time of the deletion, because `wp_delete_term()` needs it.
+- Checks after each meta key and option that no row is left. A row that is left counts as a failure, and the command ends with exit code 1.
+- Keeps user meta on a multisite network, because every site of the network shares it.
+- `--group` limits the run to some groups. `--include-backup` also deletes the backups and the form map. After that, `reset` cannot restore a post, and `convert` creates new forms.
 
 ## Customization
 

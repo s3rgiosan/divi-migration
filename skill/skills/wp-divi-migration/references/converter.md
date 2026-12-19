@@ -19,6 +19,8 @@ Run `wp help divi-migration <command>` for the full options of each command.
 | `wp divi-migration shortcodes [--post_type=<types>] [--status=<statuses>] [--format=table\|json\|csv]` | Shortcode census: each tag in post content (the Library included by default) and in text, HTML and block widgets, without `et_pb_*` tags, with its uses, its places (post IDs and `widget:<id>`) and the code that registers it on the running site (`core`, `plugin:<slug>`, `mu-plugin:<file>`, `theme:<slug>`, or empty when nothing does). Run it on the Divi site, or on the copy before the theme switch, to see the tags Divi and its plugins register. A tag that nothing registers is listed when it has a `name=value` attribute, when the text closes it (`[/tag]`), or when its name has two or more lowercase letters, digits, underscores or hyphens (`[some-feed]`); a tag right after a letter, digit or underscore (`items[i]`, `a[href]`) is not. The table format names the other bracketed text (`[i]`, `[Note]`) in one line after the table. Creates nothing. |
 | `wp divi-migration site --theme=<divi stylesheet or child> [--menus=classic\|navigation] [--map=<file>] [--force]` | Sets the Site Logo from Divi's logo, carries the menus over (site-parts.md), prints a table of the menu locations (status `assigned`, or `kept` when the location already had a menu), and prints Divi's integration code to move by hand. Always pass `--theme`: the Divi child theme's stylesheet, or `Divi` when there is no child theme. It is required when the active theme is not Divi-based. `--menus` defaults to the map's `menus`. Without `--force`, it keeps a logo already set. `--force` replaces the logo and, with classic menus only, the locations that already have a menu. |
 | `wp divi-migration reset <id>...` / `--all` `[--force]` | Restores the Divi or classic content of converted posts from their backups, with their modified dates kept. It fails without IDs or `--all`. A post edited after conversion is skipped; `--force` restores it and discards the edits. It exits with code 1 when a post is not found or fails to restore. |
+| `wp divi-migration leftovers [<path>...] [--skip-scan] [--format=table\|json\|csv]` | Reports the data that Divi, Bloom, Monarch and the Elegant Themes core leave on the site, in groups by product, with the action `cleanup` takes for each name, and scans the active theme and the given paths for code that still uses Divi data or markup. Changes nothing. |
+| `wp divi-migration cleanup [<path>...] [--dry-run] [--group=<groups>] [--include-backup] [--export=<file>] [--skip-export] [--yes]` | Deletes those leftovers after the owner accepts ("Leftovers"). |
 
 `convert`:
 
@@ -141,6 +143,15 @@ Targets per kind, in order of preference. The map's `targets` key names one; wit
 `convert` saves without a browser. Check the result in one: open each converted page in the editor, or parse every converted post's content with `wp.blocks.parse()` in an editor page and list the blocks whose `isValid` is false. Expect none; an invalid block means a save that no longer matches its block (a new WordPress or block plugin version).
 
 Check that code-module output survives for non-admin authors: look for `filtered on save` notes in the `convert` report. For each such post, compare the saved content with the converted markup (`wp divi-migration markup <id>`). When a script or iframe is gone, decide with the site owner: convert with a different post author, or move the code to a site plugin or a template.
+
+## Leftovers
+
+After the owner accepts, the site still holds Divi data. On one site it was 33 MB, 29 MB of it the `_et_builder_module_features_cache` post meta. `leftovers` reports it in groups: `monarch`, `bloom`, `divi`, `et-core`, `other` (unlisted `et_` names) and `backup` (this plugin's backups and form map). `cleanup` deletes it.
+
+- Read the `other` group first. Each site can have `et_` names that the list does not know. Add them to a group with the `s3s_divi_migration_leftovers` filter in the site plugin, or leave them in `other`.
+- Pass the site plugins and must-use plugins as paths, so the scan covers them: `wp divi-migration leftovers wp-content/mu-plugins wp-content/plugins/<site plugin>`. A hit is code that reads Divi data or styles Divi markup. Change it before the cleanup; a real run stops on any hit.
+- The data of an active product stays: an active Divi or Extra theme, or an active Divi Builder, Bloom or Monarch plugin. On a multisite network, user meta stays too, because every site shares it. Bloom's options hold the email provider accounts: confirm that the forms that replace the opt-ins send to the list before a cleanup deletes them.
+- A real run needs `--export=<file outside the web root>`, or `--skip-export` when the host has a backup. Keep `backup` until the owner says `reset` is no longer needed, then run `cleanup --group=backup --include-backup`.
 
 ## Pitfalls (WordPress 7.1)
 
