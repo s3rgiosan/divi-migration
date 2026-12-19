@@ -1,0 +1,937 @@
+<?php
+
+namespace S3S\WP\DiviMigration\Cutover;
+
+use WP_CLI;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Moves a live site from Divi to a block theme in 13 steps.
+ *
+ * Every WP-CLI call runs in a new process with the same global parameters,
+ * so each step sees the state that the steps before it left. After step 5 that
+ * includes the new theme, which the conversion in step 8 needs.
+ */
+class Cutover {
+
+	/**
+	 * Number of the last step.
+	 */
+	const LAST_STEP = 13;
+
+	/**
+	 * Step titles, by step number.
+	 */
+	const STEPS = [
+		1  => 'Export the database',
+		2  => 'Clear the Divi static CSS cache',
+		3  => 'Activate the plugins',
+		4  => 'Check the deploy',
+		5  => 'Activate the new theme',
+		6  => 'Deactivate the Classic Editor plugin',
+		7  => 'Set the page template',
+		8  => 'Convert the content',
+		9  => 'Create the form markup',
+		10 => 'Set the site verification option',
+		11 => 'Deactivate Bloom and check the theme',
+		12 => 'Regenerate the missing image sizes',
+		13 => 'Run the site fixes',
+	];
+
+	/**
+	 * Action that the site fixes hook to.
+	 */
+	const FIXES_HOOK = 's3s_divi_migration_cutover_fixes';
+
+	/**
+	 * Site values, see Config::normalize().
+	 *
+	 * @var array
+	 */
+	private array $config;
+
+	/**
+	 * Screen and file log.
+	 *
+	 * @var Log
+	 */
+	private Log $log;
+
+	/**
+	 * Whether this is a dry run.
+	 *
+	 * @var bool
+	 */
+	private bool $dry_run;
+
+	/**
+	 * First step to run.
+	 *
+	 * @var int
+	 */
+	private int $from;
+
+	/**
+	 * Whether to skip the typed confirmation.
+	 *
+	 * @var bool
+	 */
+	private bool $assume_yes;
+
+	/**
+	 * Whether to skip step 1.
+	 *
+	 * @var bool
+	 */
+	private bool $skip_export;
+
+	/**
+	 * Whether to skip step 12.
+	 *
+	 * @var bool
+	 */
+	private bool $skip_media;
+
+	/**
+	 * Log directory. The `--log-dir` value until the preconditions resolve it.
+	 *
+	 * @var string
+	 */
+	private string $log_dir;
+
+	/**
+	 * ID of the administrator that runs the cutover.
+	 *
+	 * @var int
+	 */
+	private int $admin_id;
+
+	/**
+	 * Time stamp in the names of the files that this run writes.
+	 *
+	 * @var string
+	 */
+	private string $ts = '';
+
+	/**
+	 * Home URL of the site.
+	 *
+	 * @var string
+	 */
+	private string $home_url = '';
+
+	/**
+	 * Step that runs now. 0 before step 1.
+	 *
+	 * @var int
+	 */
+	private int $step = 0;
+
+	/**
+	 * Start time of the current step.
+	 *
+	 * @var int
+	 */
+	private int $step_start = 0;
+
+	/**
+	 * Start time of the run.
+	 *
+	 * @var int
+	 */
+	private int $run_start = 0;
+
+	/**
+	 * Database export that step 1 wrote in this run. Empty if none.
+	 *
+	 * @var string
+	 */
+	private string $export_file = '';
+
+	/**
+	 * STDOUT of the last WP-CLI call.
+	 *
+	 * @var string
+	 */
+	private string $out = '';
+
+	/**
+	 * STDERR of the last WP-CLI call.
+	 *
+	 * @var string
+	 */
+	private string $err = '';
+
+	/**
+	 * Sets up a run.
+	 *
+	 * @param array  $config   Site values, see Config::normalize().
+	 * @param array  $options  Options: dry_run, from, yes, skip_export, skip_media, log_dir.
+	 * @param string $login    Administrator login, hidden in the log.
+	 * @param int    $admin_id Administrator ID.
+	 */
+	public function __construct( array $config, array $options, string $login, int $admin_id ) {
+		$this->config      = $config;
+		$this->log         = new Log( $login );
+		$this->admin_id    = $admin_id;
+		$this->dry_run     = ! empty( $options['dry_run'] );
+		$this->from        = (int) ( $options['from'] ?? 1 );
+		$this->assume_yes  = ! empty( $options['yes'] );
+		$this->skip_export = ! empty( $options['skip_export'] );
+		$this->skip_media  = ! empty( $options['skip_media'] );
+		$this->log_dir     = (string) ( $options['log_dir'] ?? '' );
+	}
+
+	/**
+	 * Runs the cutover from the first step that the options name.
+	 *
+	 * @return void
+	 */
+	public function run(): void {
+		$this->run_start = time();
+		$this->ts        = wp_date( 'Ymd-His' );
+
+		$this->preconditions();
+		$this->confirm();
+
+		if ( $this->from > 1 && ! $this->dry_run ) {
+			$this->log->line( "Starting at step {$this->from}. Last finished step: {$this->last_done()}." );
+		}
+		if ( 1 === $this->from && ! $this->dry_run ) {
+			file_put_contents( $this->state_file(), '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			Log::lock_file( $this->state_file() );
+		}
+
+		for ( $n = $this->from; $n <= self::LAST_STEP; $n++ ) {
+			$this->step       = $n;
+			$this->step_start = time();
+			$this->log->line( '' );
+			$this->log->line( "== Step {$n}: " . self::STEPS[ $n ] . ' == started ' . wp_date( 'Y-m-d H:i:s' ) );
+			$this->{"step_{$n}"}();
+			$this->log->line( "Step {$n} took " . ( time() - $this->step_start ) . ' seconds.' );
+			$this->mark_done( $n );
+		}
+
+		$this->step = 0;
+		$this->log->line( '' );
+		$this->log->line( 'Total time: ' . ( time() - $this->run_start ) . ' seconds.' );
+
+		if ( $this->dry_run ) {
+			$this->log->line( 'Dry run finished. No content, theme, plugin or setting was changed by the command.' );
+			return;
+		}
+
+		$this->log->line( 'Cutover finished. Run the parity checks now.' );
+		if ( '' !== $this->export_file && is_file( $this->export_file ) ) {
+			$this->log->line( "Move the database export in {$this->log_dir} to the backup store, then delete it from the log folder." );
+		}
+	}
+
+	/**
+	 * Counts the rows of a `convert --format=json` report by outcome.
+	 *
+	 * @param array $rows Report rows.
+	 * @return array{converted:int, skipped:int, failed:int, fallback:int} Counts.
+	 */
+	public static function count_rows( array $rows ): array {
+		$counts = [
+			'converted' => 0,
+			'skipped'   => 0,
+			'failed'    => 0,
+			'fallback'  => 0,
+		];
+
+		foreach ( $rows as $row ) {
+			$status   = is_array( $row ) ? (string) ( $row['status'] ?? '' ) : '';
+			$fallback = is_array( $row ) ? (string) ( $row['fallback'] ?? '' ) : '';
+
+			if ( 'converted' === $status ) {
+				++$counts['converted'];
+			} elseif ( str_starts_with( $status, 'skipped' ) ) {
+				++$counts['skipped'];
+			} elseif ( str_starts_with( $status, 'failed' ) ) {
+				++$counts['failed'];
+			}
+
+			if ( '' !== $fallback ) {
+				++$counts['fallback'];
+			}
+		}
+
+		return $counts;
+	}
+
+	/**
+	 * Returns whether a path is inside a directory or is the directory.
+	 *
+	 * @param string $path      Absolute path.
+	 * @param string $directory Absolute directory path.
+	 * @return bool True when the path is inside the directory.
+	 */
+	public static function is_inside( string $path, string $directory ): bool {
+		return str_starts_with( rtrim( $path, '/' ) . '/', rtrim( $directory, '/' ) . '/' );
+	}
+
+	/**
+	 * Exports the database into the log directory.
+	 *
+	 * @return void
+	 */
+	private function step_1(): void {
+		if ( $this->skip_export ) {
+			$this->log->line( 'Skipped (--skip-export).' );
+			return;
+		}
+
+		$file = "{$this->log_dir}/pre-cutover-{$this->ts}.sql";
+		$this->mut( [ 'db', 'export', $file ] );
+
+		if ( $this->dry_run ) {
+			return;
+		}
+
+		if ( ! is_file( $file ) ) {
+			$this->stop( "The database export is missing: {$file}" );
+		}
+
+		Log::lock_file( $file );
+		$this->export_file = $file;
+	}
+
+	/**
+	 * Clears the Divi static CSS cache.
+	 *
+	 * @return void
+	 */
+	private function step_2(): void {
+		$this->wpx( [ 'eval', 'echo class_exists( "ET_Core_PageResource" ) ? "yes" : "no";' ] );
+
+		if ( 'yes' !== $this->out ) {
+			$this->log->line( 'WARNING: class ET_Core_PageResource not found. Divi is not loaded. The cache is not cleared.' );
+			return;
+		}
+
+		$this->mut( [ 'eval', 'ET_Core_PageResource::remove_static_resources( "all", "all", true );' ] );
+	}
+
+	/**
+	 * Checks that the site plugins are installed, then activates them.
+	 *
+	 * @return void
+	 */
+	private function step_3(): void {
+		$this->log->line( 'Divi Migration version: ' . S3S_DIVI_MIGRATION_VERSION );
+
+		$plugins = $this->config['plugins'];
+		if ( empty( $plugins ) ) {
+			$this->log->line( 'No plugins are set. Nothing to do.' );
+			return;
+		}
+
+		$missing = [];
+		foreach ( $plugins as $plugin ) {
+			$code = $this->wp( [ 'plugin', 'is-installed', $plugin ] );
+			if ( 0 !== $code ) {
+				$missing[] = $plugin;
+			}
+		}
+
+		if ( $missing ) {
+			$this->stop( 'These plugins are not installed: ' . implode( ' ', $missing ) . '. Install them as part of the deploy, then run again with --from=3.' );
+		}
+
+		$this->mut( array_merge( [ 'plugin', 'activate' ], $plugins ) );
+	}
+
+	/**
+	 * Checks the deploy: the new theme, the required files, the map and the site fixes.
+	 *
+	 * @return void
+	 */
+	private function step_4(): void {
+		$theme = $this->config['new_theme'];
+		$code  = $this->wp( [ 'theme', 'is-installed', $theme ] );
+		if ( 0 !== $code ) {
+			$this->stop( "Theme '{$theme}' is not installed." );
+		}
+
+		foreach ( $this->config['required_files'] as $file ) {
+			$path = ABSPATH . ltrim( $file, '/' );
+			if ( ! is_file( $path ) ) {
+				$this->stop( "A required file is missing: {$path}" );
+			}
+		}
+		if ( $this->config['required_files'] ) {
+			$this->log->line( 'Required files exist: ' . implode( ', ', $this->config['required_files'] ) );
+		}
+
+		$map = $this->config['map'];
+		if ( ! is_file( $map ) ) {
+			$this->stop( "The map file does not exist: {$map}" );
+		}
+		json_decode( (string) file_get_contents( $map ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$json_error = json_last_error();
+		if ( JSON_ERROR_NONE !== $json_error ) {
+			$this->stop( "The map file is not valid JSON: {$map}" );
+		}
+		$this->log->line( "Map file is valid JSON: {$map}" );
+
+		$this->log->line( has_action( self::FIXES_HOOK ) ? 'Site fixes are hooked for step 13.' : 'No site fixes are hooked. Step 13 does nothing.' );
+	}
+
+	/**
+	 * Activates the new theme. Stops when the sidebar widgets change.
+	 *
+	 * @return void
+	 */
+	private function step_5(): void {
+		$theme  = $this->config['new_theme'];
+		$before = "{$this->log_dir}/sidebars-widgets-before-{$this->ts}.json";
+		$after  = "{$this->log_dir}/sidebars-widgets-after-{$this->ts}.json";
+
+		if ( $this->dry_run ) {
+			$this->log->line( "[dry-run] would save sidebars_widgets, run: wp theme activate {$theme}, read sidebars_widgets again and compare." );
+			return;
+		}
+
+		$this->wpx( [ 'option', 'get', 'sidebars_widgets', '--format=json' ], true );
+		$old = $this->out;
+		$this->write_file( $before, $old . "\n" );
+
+		$this->wpx( [ 'theme', 'activate', $theme ] );
+
+		$this->wpx( [ 'option', 'get', 'sidebars_widgets', '--format=json' ], true );
+		$new = $this->out;
+		$this->write_file( $after, $new . "\n" );
+
+		if ( $old !== $new ) {
+			$this->stop( "sidebars_widgets changed when '{$theme}' was activated. Compare {$before} and {$after}." );
+		}
+
+		$this->log->line( 'sidebars_widgets is the same after the switch.' );
+	}
+
+	/**
+	 * Deactivates the Classic Editor plugin.
+	 *
+	 * @return void
+	 */
+	private function step_6(): void {
+		$this->deactivate_if_active( 'classic-editor' );
+	}
+
+	/**
+	 * Sets the page template of the listed pages.
+	 *
+	 * @return void
+	 */
+	private function step_7(): void {
+		global $wpdb;
+
+		$template = $this->config['page_template'];
+		if ( empty( $this->config['page_template_ids'] ) ) {
+			$this->log->line( 'No pages are set. Nothing to do.' );
+			return;
+		}
+
+		foreach ( $this->config['page_template_ids'] as $id ) {
+			$this->mut( [ 'post', 'meta', 'update', (string) $id, '_wp_page_template', $template ] );
+
+			if ( $this->dry_run ) {
+				continue;
+			}
+
+			// Read the stored value with SQL. A plugin can filter the meta value
+			// (WooCommerce does this for the shop page when a block theme is active).
+			$stored = trim( (string) $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_wp_page_template'", $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			if ( $stored !== $template ) {
+				$this->stop( "Page {$id} has stored template '{$stored}', not '{$template}'." );
+			}
+		}
+	}
+
+	/**
+	 * Converts the site settings and the content.
+	 *
+	 * @return void
+	 */
+	private function step_8(): void {
+		$map     = '--map=' . $this->config['map'];
+		$builder = '--post_type=' . implode( ',', $this->config['builder_types'] );
+		$classic = '--post_type=' . implode( ',', $this->config['classic_types'] );
+
+		$this->log->line( '-- 8a: site settings' );
+		$this->convert_site( $map );
+
+		$this->log->line( '-- 8b: builder content, dry run' );
+		$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, $map, '--format=json' ] );
+
+		$this->log->line( '-- 8c: builder content' );
+		if ( $this->dry_run ) {
+			$this->log->line( "[dry-run] would run: wp divi-migration convert {$builder} {$map} --format=json" );
+		} else {
+			$this->convert_pass( 'builder', false, [ $builder, $map, '--format=json' ] );
+		}
+
+		$this->log->line( '-- 8d: classic content' );
+		if ( empty( $this->config['classic_types'] ) ) {
+			$this->log->line( 'No classic post types are set. Nothing to do.' );
+		} elseif ( $this->dry_run ) {
+			$this->convert_pass( 'classic dry run', true, [ '--classic', '--dry-run', $classic, $map, '--format=json' ] );
+		} else {
+			$this->convert_pass( 'classic', false, [ '--classic', $classic, $map, '--format=json' ] );
+		}
+	}
+
+	/**
+	 * Creates the form markup from the form shortcode.
+	 *
+	 * @return void
+	 */
+	private function step_9(): void {
+		$shortcode = $this->config['form_shortcode'];
+		if ( '' === $shortcode ) {
+			$this->log->line( 'No form shortcode is set. Nothing to do.' );
+			return;
+		}
+
+		if ( $this->dry_run ) {
+			$this->log->line( '[dry-run] would write the shortcode to a temporary file and run: wp divi-migration markup --content=<file> --map=' . $this->config['map'] . ' --portable' );
+			return;
+		}
+
+		$tmp = (string) tempnam( sys_get_temp_dir(), 'divi-cutover-form' );
+		file_put_contents( $tmp, $shortcode ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		// Keep the full markup out of the log. It goes to the markup file.
+		$code = $this->wp( [ 'divi-migration', 'markup', '--content=' . $tmp, '--map=' . $this->config['map'], '--portable' ], true );
+		wp_delete_file( $tmp );
+
+		$warnings = preg_grep( '/^Warning:/', explode( "\n", $this->err ) );
+		if ( $warnings ) {
+			$this->log->line( implode( "\n", $warnings ) );
+		}
+
+		preg_match_all( '/"form_id":"?(\d+)|form_id="(\d+)/', $this->out, $matches );
+		$ids = array_unique( array_map( 'intval', array_filter( array_merge( $matches[1], $matches[2] ) ) ) );
+		sort( $ids );
+		$this->log->line( 'form_id values in the markup: ' . ( $ids ? implode( ',', $ids ) : 'none' ) );
+
+		$file = "{$this->log_dir}/markup-{$this->ts}.txt";
+		$this->write_file( $file, trim( $this->out . "\n" . $this->err ) . "\n" );
+		$this->log->line( "Markup output: {$file}" );
+
+		if ( 0 !== $code ) {
+			$this->stop( "The markup command failed with exit code {$code}." );
+		}
+	}
+
+	/**
+	 * Copies the site verification token from the Divi integration code to an option.
+	 *
+	 * @return void
+	 */
+	private function step_10(): void {
+		$option = $this->config['verification_option'];
+		if ( '' === $option ) {
+			$this->log->line( 'No verification option is set. Nothing to do.' );
+			return;
+		}
+
+		if ( $this->dry_run ) {
+			$this->log->line( "[dry-run] would run: wp eval <PHP that copies the verification token to option {$option} and prints set or not found>" );
+			return;
+		}
+
+		// The token never reaches the output: the code prints only "set" or "not found".
+		$php = '$o = get_option( "et_divi" );
+$h = ( is_array( $o ) && isset( $o["divi_integration_head"] ) ) ? (string) $o["divi_integration_head"] : "";
+$t = "";
+if ( preg_match_all( "/<meta\\s[^>]*>/i", $h, $tags ) ) {
+	foreach ( $tags[0] as $tag ) {
+		if ( preg_match( "/name\\s*=\\s*[\"\']google-site-verification[\"\']/i", $tag ) && preg_match( "/content\\s*=\\s*[\"\']([^\"\']+)[\"\']/i", $tag, $m ) ) { $t = $m[1]; break; }
+	}
+}
+if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); echo "set"; } else { echo "not found"; }'; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
+
+		$this->wpx( [ 'eval', $php ] );
+
+		switch ( $this->out ) {
+			case 'set':
+				$this->log->line( "Option {$option} is set." );
+				break;
+			case 'not found':
+				$this->log->line( "WARNING: no google-site-verification meta tag in et_divi divi_integration_head. The option {$option} is not set." );
+				break;
+			default:
+				$this->stop( 'Unexpected output from the verification step.' );
+		}
+	}
+
+	/**
+	 * Deactivates Bloom and checks the active theme.
+	 *
+	 * @return void
+	 */
+	private function step_11(): void {
+		$this->deactivate_if_active( 'bloom' );
+
+		$theme = $this->config['new_theme'];
+		if ( $this->dry_run ) {
+			$this->log->line( "[dry-run] would check that the active theme is {$theme}." );
+			return;
+		}
+
+		$this->wpx( [ 'theme', 'list', '--status=active', '--field=name' ] );
+		if ( $this->out !== $theme ) {
+			$this->stop( "The active theme is '{$this->out}', not '{$theme}'." );
+		}
+	}
+
+	/**
+	 * Regenerates the missing image sizes.
+	 *
+	 * @return void
+	 */
+	private function step_12(): void {
+		if ( $this->skip_media ) {
+			$this->log->line( 'Skipped (--skip-media).' );
+			return;
+		}
+
+		$this->mut( [ 'media', 'regenerate', '--only-missing', '--skip-delete', '--yes' ] );
+	}
+
+	/**
+	 * Runs the site fixes in a new process, so that they see the converted content.
+	 *
+	 * @return void
+	 */
+	private function step_13(): void {
+		$this->mut( [ 'divi-migration', 'fixes' ] );
+	}
+
+	/**
+	 * Runs the `site` command and keeps its full output in a file.
+	 *
+	 * The screen and the log get the output without the lines that can hold
+	 * integration code.
+	 *
+	 * @param string $map `--map` argument.
+	 * @return void
+	 */
+	private function convert_site( string $map ): void {
+		$theme = '--theme=' . $this->config['old_theme'];
+
+		if ( $this->dry_run ) {
+			$this->log->line( "[dry-run] would run: wp divi-migration site {$theme} {$map}" );
+			return;
+		}
+
+		$code = $this->wp( [ 'divi-migration', 'site', $theme, $map ], true );
+		$file = "{$this->log_dir}/site-output-{$this->ts}.txt";
+		$this->write_file( $file, trim( $this->out . "\n" . $this->err ) . "\n" );
+
+		$marker = "[integration code line hidden: see site-output-{$this->ts}.txt]";
+		foreach ( explode( "\n", trim( $this->out . "\n" . $this->err ) ) as $line ) {
+			$this->log->line( preg_match( '/verification|<meta|<script|integration/i', $line ) ? $marker : $line );
+		}
+
+		if ( 0 !== $code ) {
+			$this->stop( "The site command failed with exit code {$code}. The full output is in {$file}." );
+		}
+		$this->log->line( "The full output (with the verification token) is in {$file}." );
+	}
+
+	/**
+	 * Runs one converter pass and checks its counts.
+	 *
+	 * @param string $label    Pass name for the log and the report file.
+	 * @param bool   $dry_pass Whether the pass is the converter's own dry run.
+	 * @param array  $args     `convert` arguments.
+	 * @return void
+	 */
+	private function convert_pass( string $label, bool $dry_pass, array $args ): void {
+		$code = $this->wp( array_merge( [ 'divi-migration', 'convert' ], $args ), true );
+		if ( '' !== $this->err ) {
+			$this->log->line( $this->err );
+		}
+
+		$json = '';
+		foreach ( explode( "\n", $this->out ) as $line ) {
+			if ( str_starts_with( $line, '[' ) ) {
+				$json = $line;
+			}
+		}
+
+		$rows = json_decode( $json, true );
+		if ( ! is_array( $rows ) ) {
+			if ( '' !== $this->out ) {
+				$this->log->line( $this->out );
+			}
+			$this->stop( "{$label}: the converter printed no JSON result (exit code {$code})." );
+		}
+
+		$report = "{$this->log_dir}/convert-" . str_replace( ' ', '-', $label ) . "-{$this->ts}.json";
+		$this->write_file( $report, $json . "\n" );
+		$this->log->line( "{$label}: full report in {$report}" );
+
+		$counts = self::count_rows( $rows );
+		$this->log->line( "{$label}: converted={$counts['converted']} skipped={$counts['skipped']} failed={$counts['failed']} fallback={$counts['fallback']}" );
+
+		if ( $counts['failed'] > 0 ) {
+			$this->log->line( 'Rows with a failure:' );
+			foreach ( $rows as $row ) {
+				$status = is_array( $row ) ? (string) ( $row['status'] ?? '' ) : '';
+				if ( str_starts_with( $status, 'failed' ) ) {
+					$this->log->line( (string) wp_json_encode( $row ) );
+				}
+			}
+
+			if ( $dry_pass ) {
+				$this->log->line( "WARNING: {$label} reports failures. The theme is not switched yet, so a real run can differ." );
+				return;
+			}
+			$this->stop( "{$label}: {$counts['failed']} posts failed." );
+		}
+
+		if ( 0 !== $code ) {
+			$this->stop( "{$label}: the converter exited with code {$code}." );
+		}
+	}
+
+	/**
+	 * Deactivates a plugin when it is active.
+	 *
+	 * @param string $plugin Plugin slug.
+	 * @return void
+	 */
+	private function deactivate_if_active( string $plugin ): void {
+		$code = $this->wp( [ 'plugin', 'is-active', $plugin ] );
+		if ( 0 !== $code ) {
+			$this->log->line( "{$plugin} is not active. Nothing to do." );
+			return;
+		}
+
+		$this->mut( [ 'plugin', 'deactivate', $plugin ] );
+	}
+
+	/**
+	 * Checks the site and the user, and sets up the log directory.
+	 *
+	 * @return void
+	 */
+	private function preconditions(): void {
+		$this->home_url = (string) get_option( 'home' );
+		$host           = (string) wp_parse_url( $this->home_url, PHP_URL_HOST );
+		$web_root       = self::abs_path( ABSPATH );
+
+		if ( '' === $this->log_dir ) {
+			$home = (string) getenv( 'HOME' );
+			if ( '' === $home ) {
+				$this->stop( 'HOME is not set. Use --log-dir to pick the log directory.' );
+			}
+			$this->log_dir = rtrim( $home, '/' ) . "/divi-cutover-{$host}";
+		}
+
+		$this->log_dir = self::abs_path( $this->log_dir );
+		if ( self::is_inside( $this->log_dir, $web_root ) ) {
+			$this->stop( "The log directory is inside the web root ({$web_root}). Use --log-dir to pick another directory." );
+		}
+
+		if ( ! is_dir( $this->log_dir ) && ! mkdir( $this->log_dir, 0700, true ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+			$this->stop( "Cannot create the log directory {$this->log_dir}." );
+		}
+		Log::lock_dir( $this->log_dir );
+
+		// Resolve links again, now that the directory exists.
+		$this->log_dir = self::abs_path( $this->log_dir );
+		if ( self::is_inside( $this->log_dir, $web_root ) ) {
+			$this->stop( "The log directory is inside the web root ({$web_root}). Use --log-dir to pick another directory." );
+		}
+
+		$name = $this->dry_run ? 'cutover-dry-run' : 'cutover';
+		$this->log->open( "{$this->log_dir}/{$name}-{$this->ts}.log" );
+
+		$this->log->line( "Divi cutover for {$this->home_url}" );
+		$this->log->line( 'Mode: ' . ( $this->dry_run ? 'dry-run' : 'real run' ) . ", starting at step {$this->from}" );
+		$this->log->line( "Log directory: {$this->log_dir}" );
+		$this->log->line( "Last finished step: {$this->last_done()}" );
+		$this->log->line( '' );
+		$this->log->line( '== Preconditions ==' );
+		$this->log->line( "Administrator user ok (ID {$this->admin_id})" );
+
+		if ( 1 !== $this->from ) {
+			return;
+		}
+
+		$old    = $this->config['old_theme'];
+		$active = get_stylesheet();
+		$parent = get_template();
+		if ( $active !== $old && $parent !== $old ) {
+			$this->stop( "The active theme is '{$active}', not '{$old}' or a child of it." );
+		}
+		$this->log->line( "Active theme: {$active}" );
+	}
+
+	/**
+	 * Asks for the site URL before a real run changes anything.
+	 *
+	 * @return void
+	 */
+	private function confirm(): void {
+		if ( $this->dry_run || $this->assume_yes ) {
+			return;
+		}
+
+		fwrite( STDOUT, "\nThis run changes {$this->home_url}.\nType the site URL to continue: " ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		$typed = trim( (string) fgets( STDIN ) );
+
+		if ( $typed !== $this->home_url ) {
+			$this->stop( 'The typed text does not match the site URL. Nothing changed.' );
+		}
+	}
+
+	/**
+	 * Runs a WP-CLI command in a new process and logs it.
+	 *
+	 * STDERR goes to a temporary file: WP-CLI reads STDOUT to the end before
+	 * STDERR, so a long STDERR in a pipe could block the process.
+	 *
+	 * @param string[] $args  Command and arguments, without `wp`.
+	 * @param bool     $quiet Whether to keep the output off the screen and out of the log.
+	 * @return int Exit code. STDOUT is in $out, STDERR in $err.
+	 */
+	private function wp( array $args, bool $quiet = false ): int {
+		$this->log->line( '$ wp ' . implode( ' ', $args ) );
+
+		$err_file = (string) tempnam( sys_get_temp_dir(), 'divi-cutover-err' );
+		$command  = implode( ' ', array_map( 'escapeshellarg', $args ) ) . ' 2>' . escapeshellarg( $err_file );
+		$result   = WP_CLI::runcommand(
+			$command,
+			[
+				'launch'     => true,
+				'return'     => 'all',
+				'exit_error' => false,
+			]
+		);
+
+		$this->out = trim( (string) $result->stdout );
+		$this->err = trim( (string) file_get_contents( $err_file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		wp_delete_file( $err_file );
+
+		$output = trim( $this->out . "\n" . $this->err );
+		if ( '' !== $output ) {
+			$this->log->line( $quiet ? '(output hidden, ' . strlen( $output ) . ' characters)' : $output );
+		}
+
+		return (int) $result->return_code;
+	}
+
+	/**
+	 * Runs a WP-CLI command and stops when it fails.
+	 *
+	 * @param string[] $args  Command and arguments, without `wp`.
+	 * @param bool     $quiet Whether to keep the output off the screen and out of the log.
+	 * @return void
+	 */
+	private function wpx( array $args, bool $quiet = false ): void {
+		$code = $this->wp( $args, $quiet );
+		if ( 0 !== $code ) {
+			$this->stop( "command failed with exit code {$code}: wp " . implode( ' ', $args ) );
+		}
+	}
+
+	/**
+	 * Runs a WP-CLI command that changes the site. A dry run only prints it.
+	 *
+	 * @param string[] $args Command and arguments, without `wp`.
+	 * @return void
+	 */
+	private function mut( array $args ): void {
+		if ( $this->dry_run ) {
+			$this->log->line( '[dry-run] would run: wp ' . implode( ' ', $args ) );
+			return;
+		}
+
+		$this->wpx( $args );
+	}
+
+	/**
+	 * Logs the reason and the step, then ends the run with exit code 1.
+	 *
+	 * @param string $message Reason.
+	 * @return never
+	 */
+	private function stop( string $message ): never {
+		$where = $this->step > 0 ? "step {$this->step}" : 'before step 1';
+		$this->log->error_line( "STOP ({$where}): {$message}" );
+		WP_CLI::halt( 1 );
+	}
+
+	/**
+	 * Writes a file in the log directory with mode 600.
+	 *
+	 * @param string $file    Path.
+	 * @param string $content Content.
+	 * @return void
+	 */
+	private function write_file( string $file, string $content ): void {
+		file_put_contents( $file, $content ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		Log::lock_file( $file );
+	}
+
+	/**
+	 * Returns the path of the state file.
+	 *
+	 * @return string Path.
+	 */
+	private function state_file(): string {
+		return "{$this->log_dir}/state";
+	}
+
+	/**
+	 * Records a finished step in the state file. A dry run records nothing.
+	 *
+	 * @param int $step Step number.
+	 * @return void
+	 */
+	private function mark_done( int $step ): void {
+		if ( $this->dry_run ) {
+			return;
+		}
+
+		file_put_contents( $this->state_file(), "{$step}\n", FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		Log::lock_file( $this->state_file() );
+	}
+
+	/**
+	 * Returns the last step that the state file records.
+	 *
+	 * @return string Step number, or "none".
+	 */
+	private function last_done(): string {
+		$file  = $this->state_file();
+		$lines = is_file( $file ) ? file( $file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) : [];
+
+		return $lines ? (string) end( $lines ) : 'none';
+	}
+
+	/**
+	 * Returns an absolute path without a trailing slash. Resolves links when
+	 * the directory exists.
+	 *
+	 * @param string $path Path.
+	 * @return string Absolute path.
+	 */
+	private static function abs_path( string $path ): string {
+		if ( ! str_starts_with( $path, '/' ) ) {
+			$path = getcwd() . '/' . $path;
+		}
+
+		$real = is_dir( $path ) ? realpath( $path ) : false;
+
+		return false !== $real ? $real : rtrim( $path, '/' );
+	}
+}
