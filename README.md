@@ -278,7 +278,7 @@ add_filter(
 12. Regenerate the missing image sizes.
 13. Run the site fixes (`wp divi-migration fixes`).
 
-Each WP-CLI call runs in a new process with the same global parameters (`--path`, `--url`, `--user`, alias), so the conversion runs with the new theme loaded.
+Each WP-CLI call runs in a new process, so the conversion runs with the new theme loaded. Each process gets the global parameters of the command line, plus `--url`, `--path` and `--user` with the values that the command runs with. These values can come from the command line, a WP-CLI config file or an alias such as `wp @prod divi-migration cutover`.
 
 Install and activate Divi Migration before the cutover: the command runs inside it. It registers only WP-CLI commands, so the front end does not change.
 
@@ -289,9 +289,11 @@ wp divi-migration cutover --user=<admin>
 
 - `--user` must be an administrator. The log shows its ID only.
 - A real run asks for the site URL before it changes anything. `--yes` skips the question.
-- The log directory defaults to `$HOME/divi-cutover-<home host>` and must be outside the web root. It holds the log, the database export, the converter reports, the full `site` output, the form markup and the state file. Files get mode 600, the directory 700.
+- The log directory defaults to `$HOME/divi-cutover-<home host>` and must be outside the web root, the WordPress directory and wp-content. When WordPress has its own directory, the web root is the directory above it. The log directory holds the log, the database export, the converter reports, the full `site` output, the form markup and the state file. Files get mode 600.
+- The command creates a missing log directory with mode 700. It does not change a directory that exists already: that directory must belong to the user that runs the command and give no access to other users (`chmod 700`). A directory from an earlier run passes, so `--from` works.
 - The log hides every `content="…"` value and the administrator login. The full `site` output, with the verification token, goes only to its file.
 - The command stops at the first failure with the step number. Run it again with `--from=<step>`.
+- When step 5 starts and the new theme is active already, an earlier run activated it. The step then compares `sidebars_widgets` with the newest `sidebars-widgets-before-*.json` snapshot in the log directory and logs a warning when they differ or when no snapshot exists. The run continues.
 - A dry run changes no content, theme, plugin or setting. It runs the converter's own dry runs. Classic Editor is still active then, so their counts are lower than in a real run.
 - A real run that wrote the export ends with a reminder: move the export to the backup store, then delete it from the log directory.
 
@@ -327,6 +329,7 @@ add_filter(
 | `page_template_ids`, `page_template` | no | Pages that get the template in step 7. |
 | `builder_types` | no | Post types of the builder pass. Default: `post,page,product,et_pb_layout,et_header_layout,et_body_layout,et_footer_layout`. |
 | `classic_types` | no | Post types of the classic pass. Empty skips it. |
+| `include_classic_editor_types` | no | `true` passes `--include-classic-editor-types` to every `convert` pass of step 8, so posts whose post type does not use the block editor, such as WooCommerce products, also convert. Default: `false`, which skips them with the status `skipped: no block editor`. |
 | `form_shortcode` | no | Shortcode for step 9. Empty skips the step. |
 | `verification_option` | no | Option for step 10. Empty skips the step. |
 

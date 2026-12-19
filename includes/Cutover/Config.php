@@ -38,6 +38,7 @@ class Config {
 		 *     @type string   $page_template       Page template slug for step 7.
 		 *     @type string[] $builder_types       Post types of the builder pass (step 8).
 		 *     @type string[] $classic_types       Post types of the classic pass (step 8). Empty skips the pass.
+		 *     @type bool     $include_classic_editor_types Whether the convert passes of step 8 get `--include-classic-editor-types`, so they also convert post types that do not use the block editor. Default false.
 		 *     @type string   $form_shortcode      Shortcode that step 9 converts into form markup. Empty skips step 9.
 		 *     @type string   $verification_option Option that receives the site verification token in step 10. Empty skips step 10.
 		 * }
@@ -97,6 +98,13 @@ class Config {
 				$items[] = trim( $item );
 			}
 			$out[ $key ] = $items;
+		}
+
+		$include = $config['include_classic_editor_types'] ?? false;
+		if ( ! is_bool( $include ) ) {
+			$errors[] = 'include_classic_editor_types must be true or false';
+		} else {
+			$out['include_classic_editor_types'] = $include;
 		}
 
 		$ids = $config['page_template_ids'] ?? [];

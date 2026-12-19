@@ -146,7 +146,8 @@ class Log {
 	/**
 	 * Sets mode 700 on a directory, after it removes its access control lists.
 	 *
-	 * The mode also clears the setgid bit that the directory can inherit.
+	 * The mode also clears the setgid bit that the directory can inherit. Call
+	 * it only on a directory that the cutover created.
 	 *
 	 * @param string $path Directory path.
 	 * @return void

@@ -9,9 +9,13 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Moves a live site from Divi to a block theme in 13 steps.
  *
- * Every WP-CLI call runs in a new process with the same global parameters,
- * so each step sees the state that the steps before it left. After step 5 that
- * includes the new theme, which the conversion in step 8 needs.
+ * Every WP-CLI call runs in a new process, so each step sees the state that
+ * the steps before it left. After step 5 that includes the new theme, which
+ * the conversion in step 8 needs.
+ *
+ * WP-CLI gives each process the global parameters of the command line. The
+ * cutover also gives it the `url`, `path` and `user` values that the command
+ * runs with, which can come from the command line, a config file or an alias.
  */
 class Cutover {
 
@@ -19,6 +23,11 @@ class Cutover {
 	 * Number of the last step.
 	 */
 	const LAST_STEP = 13;
+
+	/**
+	 * WP-CLI config keys that each new process gets as global parameters.
+	 */
+	const GLOBAL_KEYS = [ 'url', 'path', 'user' ];
 
 	/**
 	 * Step titles, by step number.
@@ -274,6 +283,140 @@ class Cutover {
 	}
 
 	/**
+	 * Returns the first root directory that holds a path.
+	 *
+	 * @param string   $path  Absolute path.
+	 * @param string[] $roots Absolute root directories. Empty values are skipped.
+	 * @return string|null The root that holds the path, or null when no root holds it.
+	 */
+	public static function inside_root( string $path, array $roots ): ?string {
+		foreach ( $roots as $root ) {
+			if ( ! is_string( $root ) || '' === $root ) {
+				continue;
+			}
+
+			$root = self::abs_path( $root );
+			if ( self::is_inside( $path, $root ) ) {
+				return $root;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Returns the directory that the web server serves the site from.
+	 *
+	 * When WordPress has its own directory, the site URL has a path below the
+	 * home URL, and the home directory is the same number of levels above
+	 * ABSPATH. Core get_home_path() reads the path from SCRIPT_FILENAME, which
+	 * is the WP-CLI script in a WP-CLI process, so this method reads it from
+	 * ABSPATH.
+	 *
+	 * @param string $home    Home URL.
+	 * @param string $siteurl Site URL.
+	 * @param string $abspath ABSPATH.
+	 * @return string Directory with a trailing slash. ABSPATH when the URLs do not show a subdirectory.
+	 */
+	public static function home_root( string $home, string $siteurl, string $abspath ): string {
+		$abspath = rtrim( $abspath, '/' ) . '/';
+		$home    = rtrim( self::http_url( $home ), '/' );
+		$siteurl = rtrim( self::http_url( $siteurl ), '/' );
+
+		if ( '' === $home || ! str_starts_with( strtolower( $siteurl ), strtolower( $home ) . '/' ) ) {
+			return $abspath;
+		}
+
+		// Core compares these paths without case, too.
+		$relative = '/' . trim( substr( $siteurl, strlen( $home ) ), '/' ) . '/';
+		if ( ! str_ends_with( strtolower( $abspath ), strtolower( $relative ) ) ) {
+			return $abspath;
+		}
+
+		return substr( $abspath, 0, -strlen( $relative ) ) . '/';
+	}
+
+	/**
+	 * Returns whether a directory that exists already is private to the user
+	 * that runs the command.
+	 *
+	 * The group and other bits of the mode must be clear. On Linux, an
+	 * extended access control list sets the group bits, so the list also fails.
+	 *
+	 * @param int      $mode  Mode from fileperms().
+	 * @param int      $owner Owner ID from fileowner().
+	 * @param int|null $euid  Effective user ID of the process. Null skips the owner check.
+	 * @return bool True when the directory is private.
+	 */
+	public static function dir_is_private( int $mode, int $owner, ?int $euid ): bool {
+		if ( 0 !== ( $mode & 0077 ) ) {
+			return false;
+		}
+
+		return null === $euid || $owner === $euid;
+	}
+
+	/**
+	 * Builds the global parameters for a new WP-CLI process from the WP-CLI
+	 * config. Only the keys in GLOBAL_KEYS are used.
+	 *
+	 * @param array $config WP-CLI config, from WP_CLI::get_config().
+	 * @return string Parameters with escaped values, such as `--url='https://example.com'`. Empty when no key has a value.
+	 */
+	public static function global_args( array $config ): string {
+		$parts = [];
+
+		foreach ( self::GLOBAL_KEYS as $key ) {
+			$value = $config[ $key ] ?? null;
+			if ( ! is_string( $value ) && ! is_int( $value ) ) {
+				continue;
+			}
+
+			$value = (string) $value;
+			if ( '' === $value ) {
+				continue;
+			}
+
+			$parts[] = "--{$key}=" . escapeshellarg( $value );
+		}
+
+		return implode( ' ', $parts );
+	}
+
+	/**
+	 * Returns the newest file of a list of time-stamped file names.
+	 *
+	 * @param string[] $files Paths that differ only in a `Ymd-His` time stamp.
+	 * @return string|null Newest path, or null when the list is empty.
+	 */
+	public static function latest_file( array $files ): ?string {
+		if ( empty( $files ) ) {
+			return null;
+		}
+
+		sort( $files, SORT_STRING );
+
+		return (string) end( $files );
+	}
+
+	/**
+	 * Compares a saved `sidebars_widgets` value with the current value.
+	 *
+	 * @param string|null $saved   Saved JSON value, or null when no saved value exists.
+	 * @param string      $current Current JSON value.
+	 * @return string `missing`, `changed` or `same`.
+	 */
+	public static function compare_widgets( ?string $saved, string $current ): string {
+		if ( null === $saved ) {
+			return 'missing';
+		}
+
+		$same = trim( $saved ) === trim( $current );
+
+		return $same ? 'same' : 'changed';
+	}
+
+	/**
 	 * Exports the database into the log directory.
 	 *
 	 * @return void
@@ -383,6 +526,10 @@ class Cutover {
 	/**
 	 * Activates the new theme. Stops when the sidebar widgets change.
 	 *
+	 * When the new theme is active already, an earlier run activated it. Then
+	 * the step compares the widgets with the snapshot that the earlier run
+	 * saved before the switch, and warns when they differ.
+	 *
 	 * @return void
 	 */
 	private function step_5(): void {
@@ -392,6 +539,12 @@ class Cutover {
 
 		if ( $this->dry_run ) {
 			$this->log->line( "[dry-run] would save sidebars_widgets, run: wp theme activate {$theme}, read sidebars_widgets again and compare." );
+			return;
+		}
+
+		$this->wpx( [ 'option', 'get', 'stylesheet' ] );
+		if ( $this->out === $theme ) {
+			$this->check_resumed_widgets( $theme, $after );
 			return;
 		}
 
@@ -460,27 +613,28 @@ class Cutover {
 		$map     = '--map=' . $this->config['map'];
 		$builder = '--post_type=' . implode( ',', $this->config['builder_types'] );
 		$classic = '--post_type=' . implode( ',', $this->config['classic_types'] );
+		$include = $this->config['include_classic_editor_types'] ? [ '--include-classic-editor-types' ] : [];
 
 		$this->log->line( '-- 8a: site settings' );
 		$this->convert_site( $map );
 
 		$this->log->line( '-- 8b: builder content, dry run' );
-		$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, $map, '--format=json' ] );
+		$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, ...$include, $map, '--format=json' ] );
 
 		$this->log->line( '-- 8c: builder content' );
 		if ( $this->dry_run ) {
-			$this->log->line( "[dry-run] would run: wp divi-migration convert {$builder} {$map} --format=json" );
+			$this->log->line( '[dry-run] would run: wp divi-migration convert ' . implode( ' ', [ $builder, ...$include, $map, '--format=json' ] ) );
 		} else {
-			$this->convert_pass( 'builder', false, [ $builder, $map, '--format=json' ] );
+			$this->convert_pass( 'builder', false, [ $builder, ...$include, $map, '--format=json' ] );
 		}
 
 		$this->log->line( '-- 8d: classic content' );
 		if ( empty( $this->config['classic_types'] ) ) {
 			$this->log->line( 'No classic post types are set. Nothing to do.' );
 		} elseif ( $this->dry_run ) {
-			$this->convert_pass( 'classic dry run', true, [ '--classic', '--dry-run', $classic, $map, '--format=json' ] );
+			$this->convert_pass( 'classic dry run', true, [ '--classic', '--dry-run', $classic, ...$include, $map, '--format=json' ] );
 		} else {
-			$this->convert_pass( 'classic', false, [ '--classic', $classic, $map, '--format=json' ] );
+			$this->convert_pass( 'classic', false, [ '--classic', $classic, ...$include, $map, '--format=json' ] );
 		}
 	}
 
@@ -702,6 +856,44 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	}
 
 	/**
+	 * Compares the widgets with the snapshot from before the switch, when an
+	 * earlier run activated the new theme. Logs a warning when they differ.
+	 *
+	 * The earlier snapshot stays as it is. The current value goes to a new file.
+	 *
+	 * @param string $theme New theme.
+	 * @param string $after File for the current `sidebars_widgets` value.
+	 * @return void
+	 */
+	private function check_resumed_widgets( string $theme, string $after ): void {
+		$this->log->line( "'{$theme}' is active already. An earlier run activated it." );
+
+		$this->wpx( [ 'option', 'get', 'sidebars_widgets', '--format=json' ], true );
+		$current = $this->out;
+		$this->write_file( $after, $current . "\n" );
+
+		$snapshots = glob( "{$this->log_dir}/sidebars-widgets-before-*.json" );
+		$earlier   = self::latest_file( is_array( $snapshots ) ? $snapshots : [] );
+		$saved     = null;
+		if ( null !== $earlier ) {
+			$content = file_get_contents( $earlier ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$saved   = false !== $content ? $content : null;
+		}
+
+		$result = self::compare_widgets( $saved, $current );
+		switch ( $result ) {
+			case 'same':
+				$this->log->line( "sidebars_widgets is the same as in {$earlier}, the snapshot from before the switch." );
+				break;
+			case 'changed':
+				$this->log->line( "WARNING: sidebars_widgets differs from the snapshot from before the switch. Compare {$earlier} and {$after}. The run continues." );
+				break;
+			default:
+				$this->log->line( "WARNING: no readable sidebars_widgets snapshot from before the switch is in {$this->log_dir}. The widget check cannot run." );
+		}
+	}
+
+	/**
 	 * Deactivates a plugin when it is active.
 	 *
 	 * @param string $plugin Plugin slug.
@@ -725,7 +917,11 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	private function preconditions(): void {
 		$this->home_url = (string) get_option( 'home' );
 		$host           = (string) wp_parse_url( $this->home_url, PHP_URL_HOST );
-		$web_root       = self::abs_path( ABSPATH );
+		$roots          = [
+			ABSPATH,
+			defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR : '',
+			self::home_root( $this->home_url, (string) get_option( 'siteurl' ), ABSPATH ),
+		];
 
 		if ( '' === $this->log_dir ) {
 			$home = (string) getenv( 'HOME' );
@@ -736,19 +932,23 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 		}
 
 		$this->log_dir = self::abs_path( $this->log_dir );
-		if ( self::is_inside( $this->log_dir, $web_root ) ) {
-			$this->stop( "The log directory is inside the web root ({$web_root}). Use --log-dir to pick another directory." );
-		}
+		$this->check_outside_roots( $roots );
 
-		if ( ! is_dir( $this->log_dir ) && ! mkdir( $this->log_dir, 0700, true ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
-			$this->stop( "Cannot create the log directory {$this->log_dir}." );
+		$created = false;
+		if ( ! is_dir( $this->log_dir ) ) {
+			if ( ! mkdir( $this->log_dir, 0700, true ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+				$this->stop( "Cannot create the log directory {$this->log_dir}." );
+			}
+			$created = true;
+			Log::lock_dir( $this->log_dir );
 		}
-		Log::lock_dir( $this->log_dir );
 
 		// Resolve links again, now that the directory exists.
 		$this->log_dir = self::abs_path( $this->log_dir );
-		if ( self::is_inside( $this->log_dir, $web_root ) ) {
-			$this->stop( "The log directory is inside the web root ({$web_root}). Use --log-dir to pick another directory." );
+		$this->check_outside_roots( $roots );
+
+		if ( ! $created ) {
+			$this->check_private_dir();
 		}
 
 		$name = $this->dry_run ? 'cutover-dry-run' : 'cutover';
@@ -776,6 +976,40 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	}
 
 	/**
+	 * Stops when the log directory is inside a directory that the web server
+	 * can serve.
+	 *
+	 * @param string[] $roots ABSPATH, WP_CONTENT_DIR and the home directory.
+	 * @return void
+	 */
+	private function check_outside_roots( array $roots ): void {
+		$root = self::inside_root( $this->log_dir, $roots );
+		if ( null === $root ) {
+			return;
+		}
+
+		$this->stop( "The log directory is inside {$root}. It must be outside the web root, the WordPress directory and wp-content. Use --log-dir to pick another directory." );
+	}
+
+	/**
+	 * Stops when a log directory that exists already is not private to the
+	 * user that runs the command. The command does not change such a directory.
+	 *
+	 * @return void
+	 */
+	private function check_private_dir(): void {
+		$mode  = fileperms( $this->log_dir );
+		$owner = fileowner( $this->log_dir );
+		$euid  = function_exists( 'posix_geteuid' ) ? posix_geteuid() : null;
+
+		if ( false !== $mode && false !== $owner && self::dir_is_private( $mode, $owner, $euid ) ) {
+			return;
+		}
+
+		$this->stop( "The log directory {$this->log_dir} exists and is not private. It must belong to the user that runs the command and give no access to other users, for example with mode 700. Use --log-dir to pick a new directory, or run: chmod 700 {$this->log_dir}" );
+	}
+
+	/**
 	 * Asks for the site URL before a real run changes anything.
 	 *
 	 * @return void
@@ -799,6 +1033,10 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * STDERR goes to a temporary file: WP-CLI reads STDOUT to the end before
 	 * STDERR, so a long STDERR in a pipe could block the process.
 	 *
+	 * The command gets the global parameters from global_args() in front of
+	 * the arguments. The log shows only the arguments, so it never shows the
+	 * user value.
+	 *
 	 * @param string[] $args  Command and arguments, without `wp`.
 	 * @param bool     $quiet Whether to keep the output off the screen and out of the log.
 	 * @return int Exit code. STDOUT is in $out, STDERR in $err.
@@ -806,9 +1044,17 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	private function wp( array $args, bool $quiet = false ): int {
 		$this->log->line( '$ wp ' . implode( ' ', $args ) );
 
+		$config   = WP_CLI::get_config();
+		$globals  = self::global_args( is_array( $config ) ? $config : [] );
 		$err_file = (string) tempnam( sys_get_temp_dir(), 'divi-cutover-err' );
 		$command  = implode( ' ', array_map( 'escapeshellarg', $args ) ) . ' 2>' . escapeshellarg( $err_file );
-		$result   = WP_CLI::runcommand(
+		if ( '' !== $globals ) {
+			// In front of the command, so WP-CLI reads them as global parameters also in strict
+			// arguments mode. They come after the copies that WP-CLI adds, so their values win.
+			$command = "{$globals} {$command}";
+		}
+
+		$result = WP_CLI::runcommand(
 			$command,
 			[
 				'launch'     => true,
@@ -933,5 +1179,21 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 		$real = is_dir( $path ) ? realpath( $path ) : false;
 
 		return false !== $real ? $real : rtrim( $path, '/' );
+	}
+
+	/**
+	 * Sets the `http` scheme on a URL, as core set_url_scheme() does, so that
+	 * two URLs compare without their scheme.
+	 *
+	 * @param string $url URL.
+	 * @return string URL with the `http` scheme.
+	 */
+	private static function http_url( string $url ): string {
+		$url = trim( $url );
+		if ( str_starts_with( $url, '//' ) ) {
+			$url = 'http:' . $url;
+		}
+
+		return (string) preg_replace( '#^\w+://#', 'http://', $url );
 	}
 }

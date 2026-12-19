@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `wp divi-migration cutover` moves a live site from Divi to the block theme in 13 steps, with a dry run, a typed confirmation, `--from` to resume, and a private log directory.
 - The `s3s_divi_migration_cutover_config` filter sets the site values of the cutover.
 - `wp divi-migration fixes` fires the `s3s_divi_migration_cutover_fixes` action, where a site plugin hooks its content fixes. Step 13 of the cutover runs it.
+- The `include_classic_editor_types` site value passes `--include-classic-editor-types` to the cutover's `convert` passes, so post types without the block editor also convert.
+- The cutover refuses a log directory inside ABSPATH, wp-content or the web root above a WordPress in its own directory. It does not change a log directory that exists already, and refuses one that other users can open.
 
 ## [1.0.3] - 2026-12-19
 

@@ -9,7 +9,8 @@ use S3S\WP\DiviMigration\Cutover\Log;
 
 /**
  * Tests the parts of the cutover that run without WP-CLI processes: the site
- * values, the log cleaning and the converter report counts.
+ * values, the log cleaning, the converter report counts, the log directory
+ * checks, the global parameters and the resumed widget check.
  */
 class CutoverTest extends TestCase {
 
@@ -50,6 +51,22 @@ class CutoverTest extends TestCase {
 		$this->assertSame( [], $config['page_template_ids'] );
 		$this->assertSame( '', $config['form_shortcode'] );
 		$this->assertSame( '', $config['verification_option'] );
+		$this->assertFalse( $config['include_classic_editor_types'] );
+	}
+
+	/**
+	 * The classic editor types value takes a bool and refuses other types.
+	 *
+	 * @return void
+	 */
+	public function test_config_include_classic_editor_types(): void {
+		$config = Config::normalize( self::MINIMAL + [ 'include_classic_editor_types' => true ] );
+
+		$this->assertTrue( $config['include_classic_editor_types'] );
+
+		$this->expectException( InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'include_classic_editor_types must be true or false' );
+		Config::normalize( self::MINIMAL + [ 'include_classic_editor_types' => 'yes' ] );
 	}
 
 	/**
@@ -177,5 +194,105 @@ class CutoverTest extends TestCase {
 		$this->assertTrue( Cutover::is_inside( '/var/www/html/logs', '/var/www/html' ) );
 		$this->assertFalse( Cutover::is_inside( '/var/www/html-logs', '/var/www/html' ) );
 		$this->assertFalse( Cutover::is_inside( '/home/user/logs', '/var/www/html' ) );
+	}
+
+	/**
+	 * The first root that holds the path is returned. Empty roots are skipped.
+	 *
+	 * @return void
+	 */
+	public function test_inside_root(): void {
+		$roots = [ '/srv/site/wordpress/', '', '/srv/content', '/srv/site/' ];
+
+		$this->assertSame( '/srv/site/wordpress', Cutover::inside_root( '/srv/site/wordpress/logs', $roots ) );
+		$this->assertSame( '/srv/content', Cutover::inside_root( '/srv/content/cutover', $roots ) );
+		$this->assertSame( '/srv/site', Cutover::inside_root( '/srv/site/cutover', $roots ) );
+		$this->assertNull( Cutover::inside_root( '/home/deploy/cutover', $roots ) );
+		$this->assertNull( Cutover::inside_root( '/srv/site-logs', $roots ) );
+	}
+
+	/**
+	 * A WordPress in its own directory has its home directory above ABSPATH.
+	 *
+	 * @return void
+	 */
+	public function test_home_root(): void {
+		$this->assertSame( '/srv/site/', Cutover::home_root( 'https://example.com', 'https://example.com/wordpress', '/srv/site/wordpress/' ) );
+		$this->assertSame( '/srv/site/', Cutover::home_root( 'http://example.com/', 'https://EXAMPLE.com/wp/core/', '/srv/site/wp/core/' ) );
+		$this->assertSame( '/srv/site/', Cutover::home_root( 'https://example.com', 'https://example.com', '/srv/site' ) );
+		$this->assertSame( '/srv/site/core/', Cutover::home_root( 'https://example.com', 'https://example.com/wordpress', '/srv/site/core/' ) );
+		$this->assertSame( '/srv/site/', Cutover::home_root( 'https://example.com', 'https://other.example/wordpress', '/srv/site/' ) );
+		$this->assertSame( '/srv/site/', Cutover::home_root( '', 'https://example.com/wordpress', '/srv/site/' ) );
+	}
+
+	/**
+	 * A log directory that exists must have no group or other bits and belong
+	 * to the user.
+	 *
+	 * @return void
+	 */
+	public function test_dir_is_private(): void {
+		$this->assertTrue( Cutover::dir_is_private( 040700, 1000, 1000 ) );
+		$this->assertTrue( Cutover::dir_is_private( 040700, 1000, null ) );
+		$this->assertFalse( Cutover::dir_is_private( 041777, 0, 0 ) );
+		$this->assertFalse( Cutover::dir_is_private( 040750, 1000, 1000 ) );
+		$this->assertFalse( Cutover::dir_is_private( 040701, 1000, 1000 ) );
+		$this->assertFalse( Cutover::dir_is_private( 040700, 1000, 0 ) );
+	}
+
+	/**
+	 * Only url, path and user are used, empty values are skipped, and every
+	 * value is escaped.
+	 *
+	 * @return void
+	 */
+	public function test_global_args(): void {
+		$config = [
+			'url'          => 'https://shop.example.com',
+			'path'         => '',
+			'user'         => 7,
+			'skip-plugins' => 'bloom',
+			'require'      => [ '/srv/extra.php' ],
+		];
+
+		$this->assertSame( "--url='https://shop.example.com' --user='7'", Cutover::global_args( $config ) );
+		$this->assertSame( "--path='/srv/it'\''s site'", Cutover::global_args( [ 'path' => "/srv/it's site" ] ) );
+		$this->assertSame(
+			'',
+			Cutover::global_args(
+				[
+					'url'  => null,
+					'path' => false,
+					'user' => true,
+				]
+			)
+		);
+	}
+
+	/**
+	 * The newest time-stamped file is returned.
+	 *
+	 * @return void
+	 */
+	public function test_latest_file(): void {
+		$files = [
+			'/logs/sidebars-widgets-before-20261219-101500.json',
+			'/logs/sidebars-widgets-before-20261220-090000.json',
+			'/logs/sidebars-widgets-before-20261219-235959.json',
+		];
+
+		$this->assertSame( '/logs/sidebars-widgets-before-20261220-090000.json', Cutover::latest_file( $files ) );
+		$this->assertNull( Cutover::latest_file( [] ) );
+	}
+
+	/**
+	 * The resumed widget check reports a missing, changed or equal snapshot.
+	 *
+	 * @return void
+	 */
+	public function test_compare_widgets(): void {
+		$this->assertSame( 'missing', Cutover::compare_widgets( null, '{"sidebar-1":[]}' ) );
+		$this->assertSame( 'same', Cutover::compare_widgets( "{\"sidebar-1\":[]}\n", '{"sidebar-1":[]}' ) );
+		$this->assertSame( 'changed', Cutover::compare_widgets( '{"sidebar-1":["text-2"]}', '{"sidebar-1":[]}' ) );
 	}
 }

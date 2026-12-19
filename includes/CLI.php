@@ -889,8 +889,9 @@ class CLI extends BaseModule {
 	 *
 	 * A site plugin sets the site values with the `s3s_divi_migration_cutover_config`
 	 * filter, and hooks its content fixes to `s3s_divi_migration_cutover_fixes`
-	 * (step 13). Each step runs its WP-CLI calls in new processes with the same
-	 * global parameters.
+	 * (step 13). Each step runs its WP-CLI calls in new processes. Each process
+	 * gets the global parameters of the command line, and the `url`, `path` and
+	 * `user` values that the command runs with, also when an alias sets them.
 	 *
 	 * Steps: 1 export the database, 2 clear the Divi static CSS cache, 3 activate
 	 * the plugins, 4 check the deploy, 5 activate the new theme, 6 deactivate
@@ -900,8 +901,10 @@ class CLI extends BaseModule {
 	 *
 	 * A real run asks for the site URL before it changes anything. The log
 	 * directory holds the log, the database export, the converter reports and
-	 * the state file. It must be outside the web root. Every file gets mode 600
-	 * and the directory mode 700.
+	 * the state file. It must be outside the web root, the WordPress directory
+	 * and wp-content. A new directory gets mode 700 and every file mode 600. A
+	 * directory that exists already must belong to the user and give no access
+	 * to other users.
 	 *
 	 * Pass the administrator with the global `--user` parameter.
 	 *
