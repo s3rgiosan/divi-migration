@@ -104,15 +104,7 @@ class Row extends Module {
 		// A row with its own width wraps its columns in a Group that holds the size.
 		$sized['style'] = array_replace_recursive( $style->to_style(), $sized['style'] ?? [] );
 
-		// The Columns block keeps the row class, so the theme's module spacing reaches its columns.
-		$columns_attributes = [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ];
-		$role_class         = $converter->settings->class_name( $role );
-
-		if ( '' !== $role_class ) {
-			$columns_attributes['className'] = $role_class;
-		}
-
-		$columns_block = Spec::block( 'core/columns', $columns_attributes, $columns );
+		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
 
 		return [ Spec::block( 'core/group', $sized, [ $columns_block ] ) ];
 	}

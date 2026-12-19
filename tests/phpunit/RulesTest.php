@@ -549,8 +549,9 @@ class RulesTest extends WP_UnitTestCase {
 
 	/**
 	 * A row with its own width is wide-aligned, and its section sets the wide
-	 * size to 100%, so the row stays inside the section's side padding. A
-	 * section without such a row keeps the theme's wide size.
+	 * size to 100% and keeps the theme's content size for its other rows, so
+	 * the row stays inside the section's side padding. A section without such
+	 * a row keeps the theme's sizes.
 	 *
 	 * @return void
 	 */
@@ -559,29 +560,32 @@ class RulesTest extends WP_UnitTestCase {
 		$plain = $this->specs( '[et_pb_section][et_pb_row][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
 
 		$this->assertSame( '100%', $sized['attributes']['layout']['wideSize'] );
+		$this->assertSame( 'var(--wp--style--global--content-size)', $sized['attributes']['layout']['contentSize'] );
 		$this->assertSame( 'wide', $sized['innerBlocks'][0]['attributes']['align'] );
 		$this->assertArrayNotHasKey( 'wideSize', $plain['attributes']['layout'] );
 		$this->assertArrayNotHasKey( 'align', $plain['innerBlocks'][0]['attributes'] );
 	}
 
 	/**
-	 * A row with its own width and several columns keeps the row class on its
-	 * Columns block, so the theme's module spacing applies to the columns.
+	 * A row with its own width and several columns holds the size and the row
+	 * class on a wrapper Group. The Columns block has no class: the row
+	 * variation's padding stays on the Group only.
 	 *
 	 * @return void
 	 */
-	public function test_sized_row_columns_keep_row_class(): void {
+	public function test_sized_row_wraps_columns(): void {
 		$converter = Converter::create();
 
 		$converter->settings->class_names['row'] = 'is-style-lorem';
 
 		$specs   = $converter->convert_content( '[et_pb_section][et_pb_row width="60%" max_width="750px"][et_pb_column type="1_2"]Lorem[/et_pb_column][et_pb_column type="1_2"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' );
-		$columns = $this->find( $specs, 'core/columns' );
+		$wrapper = $specs[0]['innerBlocks'][0];
 
-		$this->assertCount( 1, $columns );
-		$this->assertSame( 'is-style-lorem', $columns[0]['attributes']['className'] );
-		$this->assertSame( 'wide', $specs[0]['innerBlocks'][0]['attributes']['align'] );
-		$this->assertSame( 'is-style-lorem', $specs[0]['innerBlocks'][0]['attributes']['className'] );
+		$this->assertSame( 'core/group', $wrapper['name'] );
+		$this->assertSame( 'wide', $wrapper['attributes']['align'] );
+		$this->assertSame( 'is-style-lorem', $wrapper['attributes']['className'] );
+		$this->assertSame( 'core/columns', $wrapper['innerBlocks'][0]['name'] );
+		$this->assertArrayNotHasKey( 'className', $wrapper['innerBlocks'][0]['attributes'] );
 	}
 
 	/**

@@ -46,8 +46,13 @@ class Section extends Module {
 
 		$has_sized_row = [] !== array_filter( $inner, fn( array $spec ) => Row::SIZED_ALIGN === ( $spec['attributes']['align'] ?? '' ) );
 
+		/*
+		 * Core uses the wide size for every child when the content size is
+		 * empty, so the section also names the theme's content size.
+		 */
 		if ( ! $is_fullwidth && $has_sized_row ) {
-			$attributes['layout']['wideSize'] = '100%';
+			$attributes['layout']['contentSize'] = self::THEME_CONTENT_SIZE;
+			$attributes['layout']['wideSize']    = '100%';
 		}
 
 		$layout = $this->sized_layout( $node );
