@@ -36,10 +36,10 @@ It does not build the theme. Build the block theme first, by hand or with the [a
 3. Upload the ZIP file and click Install Now.
 4. Activate the plugin.
 
-To install from the command line, pass the ZIP path or URL to WP-CLI:
+To install from the command line, pass the ZIP path or URL to WP-CLI. This URL always gives the latest release:
 
 ```bash
-wp plugin install <zip> --activate
+wp plugin install https://github.com/s3rgiosan/divi-migration/releases/latest/download/divi-migration.zip --activate
 ```
 
 ### Install with Composer

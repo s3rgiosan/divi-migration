@@ -11,3 +11,21 @@ jobs:
     uses: s3rgiosan/.github/.github/workflows/wp-plugin-release.yml@main
     with:
       slug: divi-migration
+
+  # Attach a copy of the ZIP with a fixed name, so that
+  # releases/latest/download/divi-migration.zip always gives the latest release.
+  latest-zip:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Attach divi-migration.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "divi-migration-$TAG.zip"
+          mv "divi-migration-$TAG.zip" divi-migration.zip
+          gh release upload "$TAG" divi-migration.zip --repo "$GITHUB_REPOSITORY" --clobber
