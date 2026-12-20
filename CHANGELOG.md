@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The columns of a Bloom opt-in with the form beside the header are centred vertically. Core aligns columns by the class of each column, so each column now gets the alignment.
+- Quotes in the text of a code module stay straight, as in Divi, which turns wptexturize off for code modules. The converter escapes them in the Custom HTML block.
+
+### Changed
+
+- The skill's module map says that a testimonial keeps the space below its last paragraph.
+
 ## [1.2.1] - 2026-12-20
 
 ### Fixed

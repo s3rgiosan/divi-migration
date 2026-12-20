@@ -147,6 +147,21 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The quotes in the text of the code are escaped, so wptexturize keeps
+	 * them straight. Quotes in tags, shortcodes and scripts stay.
+	 *
+	 * @return void
+	 */
+	public function test_code_text_quotes_stay_straight(): void {
+		$code    = '<a href="#lorem" title=\'ipsum\'>Lorem "ipsum" it\'s</a>[dolor id="1"]<script>var a = "b";</script><!-- "c" -->';
+		$escaped = '<a href="#lorem" title=\'ipsum\'>Lorem &quot;ipsum&quot; it&#039;s</a>[dolor id="1"]<script>var a = "b";</script><!-- "c" -->';
+		$specs   = $this->specs( '[et_pb_code]' . $code . '[/et_pb_code]' );
+
+		$this->assertSame( $escaped, $specs[0]['attributes']['content'] );
+		$this->assertSame( 'Lorem &quot;ipsum&quot; it&#039;s', wptexturize( 'Lorem &quot;ipsum&quot; it&#039;s' ) );
+	}
+
+	/**
 	 * The code is trimmed, and a full-width code module converts the same way.
 	 *
 	 * @return void

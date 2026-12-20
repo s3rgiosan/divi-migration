@@ -296,6 +296,30 @@ class FormsTest extends TestCase {
 	}
 
 	/**
+	 * An opt-in with the form beside the header becomes a Columns block, and
+	 * each column is centered vertically, as core aligns columns.
+	 *
+	 * @return void
+	 */
+	public function test_optin_columns_are_centered(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+
+		$options['optin_1']['form_orientation'] = 'right';
+
+		update_option( 'et_bloom_options', $options );
+
+		$id     = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+		$status = $this->convert( [ $id ] )[ $id ];
+		$stored = $this->stored_content( $id );
+
+		$this->assertSame( 'converted', $status );
+		$this->assertStringContainsString( 'are-vertically-aligned-center', $stored );
+		$this->assertSame( 2, substr_count( $stored, 'wp-block-column is-vertically-aligned-center' ) );
+	}
+
+	/**
 	 * A second run reuses the stored forms.
 	 *
 	 * @return void

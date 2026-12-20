@@ -367,10 +367,18 @@ class Bloom implements ShortcodeReplacement {
 	/**
 	 * Returns a Columns block spec, its columns centered vertically.
 	 *
+	 * Core aligns each column by its own class, so each column also gets the
+	 * alignment, as the editor sets it.
+	 *
 	 * @param array[] $columns Column block specs.
 	 * @return array
 	 */
 	private static function columns( array $columns ): array {
+		$columns = array_map(
+			fn( array $column ) => array_replace_recursive( $column, [ 'attributes' => [ 'verticalAlignment' => 'center' ] ] ),
+			$columns
+		);
+
 		return Spec::block( 'core/columns', [ 'verticalAlignment' => 'center' ], $columns );
 	}
 
