@@ -327,6 +327,30 @@ class FormsTest extends TestCase {
 	}
 
 	/**
+	 * The header text keeps a font-kerning style, and its paragraphs get
+	 * Bloom's top margin unless they set their own.
+	 *
+	 * @return void
+	 */
+	public function test_optin_text_keeps_kerning_and_margin(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+
+		$options['optin_1']['optin_message'] = '&lt;p&gt;Lorem&lt;/p&gt;&lt;p style=&quot;margin: 0px;&quot;&gt;&lt;span class=&quot;s1&quot; style=&quot;font-kerning: none;&quot;&gt;Ipsum&lt;/span&gt;&lt;/p&gt;';
+
+		update_option( 'et_bloom_options', $options );
+
+		$id     = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+		$status = $this->convert( [ $id ] )[ $id ];
+		$stored = $this->stored_content( $id );
+
+		$this->assertSame( 'converted', $status );
+		$this->assertMatchesRegularExpression( '/<span[^>]*style="font-kerning: ?none;?"[^>]*>Ipsum<\/span>/', $stored );
+		$this->assertSame( 1, substr_count( $stored, 'margin-top:0.5em' ) );
+	}
+
+	/**
 	 * A second run reuses the stored forms.
 	 *
 	 * @return void

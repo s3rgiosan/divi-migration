@@ -199,7 +199,16 @@ class Bloom implements ShortcodeReplacement {
 		// Bloom stores its default empty title, and prints nothing for it.
 		$title = '&lt;h2&gt;&nbsp;&lt;/h2&gt;' !== $title ? str_replace( '&nbsp;', '', $title ) : '';
 
-		return trim( wp_kses_post( html_entity_decode( stripslashes( $title . $message ), ENT_QUOTES, 'UTF-8' ) ) );
+		// Pasted text can carry font-kerning, which changes where its lines wrap.
+		$allow_kerning = fn( array $styles ): array => [ ...$styles, 'font-kerning' ];
+
+		add_filter( 'safe_style_css', $allow_kerning );
+
+		$html = wp_kses_post( html_entity_decode( stripslashes( $title . $message ), ENT_QUOTES, 'UTF-8' ) );
+
+		remove_filter( 'safe_style_css', $allow_kerning );
+
+		return trim( $html );
 	}
 
 	/**
@@ -356,9 +365,14 @@ class Bloom implements ShortcodeReplacement {
 
 		$heading['style']['spacing'] = [ 'padding' => [ 'bottom' => '0' ] ];
 
+		// Bloom's paragraphs have a 0.5em top margin.
+		$paragraph = $text( self::text( $optin['body_font'] ?? '' ), '14px', '1.6', $light ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.5)' );
+
+		$paragraph['style']['spacing'] = [ 'margin' => [ 'top' => '0.5em' ] ];
+
 		return [
 			'core/heading'   => $heading,
-			'core/paragraph' => $text( self::text( $optin['body_font'] ?? '' ), '14px', '1.6', $light ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.5)' ),
+			'core/paragraph' => $paragraph,
 		];
 	}
 
