@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-20
+
 ### Fixed
 
 - A Bloom opt-in with the form beside the header follows Bloom's layout. Its image is 40% of the header's inner width at every screen width, the header and the text keep Bloom's padding, also when they stack (on phones, or from tablets down when the form is below), the heading has no bottom padding, the paragraphs have Bloom's 0.5em top margin, a font-kerning style in the text stays, and spans and strong text in the header get Bloom's fonts. The form column is centred vertically and the header columns sit at the top; core aligns columns by the class of each column, so each column now gets its alignment.
@@ -85,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.2...HEAD
+[1.2.2]: https://github.com/s3rgiosan/divi-migration/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/s3rgiosan/divi-migration/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/s3rgiosan/divi-migration/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/s3rgiosan/divi-migration/compare/1.0.3...1.1.0
