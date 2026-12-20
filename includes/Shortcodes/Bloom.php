@@ -335,17 +335,22 @@ class Bloom implements ShortcodeReplacement {
 		$image_width = $beside ? 'calc(26.4% + 3px)' : 'calc(40% + 3px)';
 		$header      = [];
 
+		// On phones the image and text stack, and the header's padding is
+		// above the first and below the last.
+		$first_stacked = self::padding( '30px', '30px', '15px', '30px' );
+		$last_stacked  = self::padding( '15px', '30px', '30px', '30px' );
+
 		switch ( null !== $image ? $image_side : 'no_image' ) {
 			case 'left':
 				$header = [
-					self::column( [ $image ], $image_width, self::padding( '30px', '15px', '30px', '30px' ) ),
-					self::column( $text, '', self::padding( '30px', '30px', '30px', '15px' ) ),
+					self::column( [ $image ], $image_width, self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked ),
+					self::column( $text, '', self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked ),
 				];
 				break;
 			case 'right':
 				$header = [
-					self::column( $text, '', self::padding( '30px', '15px', '30px', '30px' ) ),
-					self::column( [ $image ], $image_width, self::padding( '30px', '30px', '30px', '15px' ) ),
+					self::column( $text, '', self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked ),
+					self::column( [ $image ], $image_width, self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked ),
 				];
 				break;
 			case 'below':
@@ -452,16 +457,23 @@ class Bloom implements ShortcodeReplacement {
 	 * @param string                $width     Width, or empty to share the rest.
 	 * @param array<string, string> $padding   Padding box, 30px on each side by default.
 	 * @param string                $alignment Vertical alignment.
+	 * @param array<string, string> $mobile    Padding box on phones, or empty to keep the padding.
 	 * @return array
 	 */
-	private static function column( array $inner, string $width = '', array $padding = [], string $alignment = 'top' ): array {
+	private static function column( array $inner, string $width = '', array $padding = [], string $alignment = 'top', array $mobile = [] ): array {
+		$style = [ 'spacing' => [ 'padding' => [] !== $padding ? $padding : self::padding( '30px', '30px', '30px', '30px' ) ] ];
+
+		if ( [] !== $mobile ) {
+			$style['@mobile'] = [ 'spacing' => [ 'padding' => $mobile ] ];
+		}
+
 		return Spec::block(
 			'core/column',
 			array_filter(
 				[
 					'verticalAlignment' => $alignment,
 					'width'             => '' !== $width ? $width : null,
-					'style'             => [ 'spacing' => [ 'padding' => [] !== $padding ? $padding : self::padding( '30px', '30px', '30px', '30px' ) ] ],
+					'style'             => $style,
 				]
 			),
 			$inner

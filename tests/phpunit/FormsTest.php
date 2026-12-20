@@ -323,6 +323,8 @@ class FormsTest extends TestCase {
 		$this->assertStringContainsString( 'flex-basis:calc(26.4% + 3px)', $stored );
 		$this->assertStringContainsString( 'padding-top:30px;padding-right:15px;padding-bottom:30px;padding-left:30px;flex-basis:calc(26.4% + 3px)', $stored );
 		$this->assertStringContainsString( 'flex-basis:34%', $stored );
+		$this->assertStringContainsString( '"@mobile":{"spacing":{"padding":{"top":"30px","right":"30px","bottom":"15px","left":"30px"}}}', $stored );
+		$this->assertStringContainsString( '"@mobile":{"spacing":{"padding":{"top":"15px","right":"30px","bottom":"30px","left":"30px"}}}', $stored );
 		$this->assertStringContainsString( 'padding-bottom:0', $stored );
 	}
 
