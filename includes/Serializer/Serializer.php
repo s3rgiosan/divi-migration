@@ -265,7 +265,8 @@ final class Serializer {
 
 	/**
 	 * Returns the blocks that replace a shortcode on its own, or null to keep
-	 * it.
+	 * it. A map entry for the shortcode wins over the replacement, so the map
+	 * can put a part or a pattern in place of a Bloom opt-in.
 	 *
 	 * @param string $text Shortcode block text.
 	 * @return array[]|null
@@ -280,14 +281,23 @@ final class Serializer {
 			return null;
 		}
 
-		$replacement = $this->replacements[ strtolower( $matches[1] ) ] ?? null;
+		$tag   = strtolower( $matches[1] );
+		$attrs = shortcode_parse_atts( trim( $matches[2] ?? '' ) );
+		$attrs = is_array( $attrs ) ? $attrs : [];
+
+		$mapped = $this->raw_handler->shortcode_specs( $tag, $attrs );
+
+		if ( null !== $mapped ) {
+			return $mapped;
+		}
+
+		$replacement = $this->replacements[ $tag ] ?? null;
 
 		if ( ! $replacement instanceof ShortcodeReplacement ) {
 			return null;
 		}
 
-		$attrs = shortcode_parse_atts( trim( $matches[2] ?? '' ) );
-		$specs = $replacement->specs( strtolower( $matches[1] ), is_array( $attrs ) ? $attrs : [] );
+		$specs = $replacement->specs( $tag, $attrs );
 
 		array_push( $this->notes, ...$replacement->notes() );
 

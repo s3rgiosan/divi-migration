@@ -248,6 +248,27 @@ final class RawHandler {
 	}
 
 	/**
+	 * Returns the blocks that the map puts in place of a shortcode.
+	 *
+	 * @param string $tag   Shortcode tag.
+	 * @param array  $attrs Shortcode attributes.
+	 * @return array[]|null Block specs, empty when the map drops the shortcode, or null when the map keeps it.
+	 */
+	public function shortcode_specs( string $tag, array $attrs ): ?array {
+		$action = $this->shortcode_action( $tag, $attrs );
+
+		if ( null === $action ) {
+			return null;
+		}
+
+		if ( 'skip' === $action ) {
+			return [];
+		}
+
+		return str_contains( $action, '<!-- wp:' ) ? [ Spec::markup( $action ) ] : $this->specs( $action );
+	}
+
+	/**
 	 * Returns the block specs for HTML.
 	 *
 	 * @param string $html HTML.
@@ -943,17 +964,7 @@ final class RawHandler {
 			return [ $this->button_spec( $match, $this->text_align( $paragraph ) ) ];
 		}
 
-		$action = $this->shortcode_action( $tag, $match['attrs'] );
-
-		if ( null === $action ) {
-			return null;
-		}
-
-		if ( 'skip' === $action ) {
-			return [];
-		}
-
-		return str_contains( $action, '<!-- wp:' ) ? [ Spec::markup( $action ) ] : $this->specs( $action );
+		return $this->shortcode_specs( $tag, $match['attrs'] );
 	}
 
 	/**

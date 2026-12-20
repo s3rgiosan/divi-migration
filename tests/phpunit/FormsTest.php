@@ -272,6 +272,33 @@ class FormsTest extends TestCase {
 	}
 
 	/**
+	 * A map entry for a Bloom opt-in in a classed `<div>` puts its markup in
+	 * place of the opt-in, and the form target creates no form.
+	 *
+	 * @return void
+	 */
+	public function test_map_entry_replaces_optin_before_the_form_target(): void {
+		$this->use_form_target();
+
+		$map = (string) wp_tempnam( 'map' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $map, '{ "shortcodes": { "et_bloom_inline": [ { "attrs": { "optin_id": "optin_1" }, "markup": "<!-- wp:template-part {\\"slug\\":\\"lorem\\"} /-->" } ] } }' );
+
+		$id = $this->insert_post( $this->divi_page( '[et_pb_text]<div class="ipsum">[et_bloom_inline optin_id="optin_1"]</div>[/et_pb_text]' ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ], [ 'map' => $map ] )[ $id ] );
+
+		$stored = $this->stored_content( $id );
+
+		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"lorem"} /-->', $stored );
+		$this->assertStringNotContainsString( '[et_bloom_inline', $stored );
+		$this->assertCount( 0, $this->target->created );
+
+		wp_delete_file( $map );
+	}
+
+	/**
 	 * With a form target, the contact form and the Bloom opt-in become its
 	 * blocks, and each form is created once.
 	 *

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A map `shortcodes` entry now also replaces a shortcode that stands alone in a classed `<div>`, and it wins over the converter's own replacement. A Bloom opt-in that the map replaces, for example with a template part, no longer creates a form.
+
 ## [1.2.2] - 2026-12-20
 
 ### Fixed
