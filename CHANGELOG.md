@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The columns of a Bloom opt-in with the form beside the header are centred vertically. Core aligns columns by the class of each column, so each column now gets the alignment.
+- A Bloom opt-in with the form beside the header follows Bloom's layout. Its image is 40% of the header's inner width at every screen width, the header and the text keep Bloom's padding, and the heading has no bottom padding. The form column is centred vertically and the header columns sit at the top; core aligns columns by the class of each column, so each column now gets its alignment.
 - Quotes in the text of a code module stay straight, as in Divi, which turns wptexturize off for code modules. The converter escapes them in the Custom HTML block.
 
 ### Changed

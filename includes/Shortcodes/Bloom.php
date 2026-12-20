@@ -238,6 +238,12 @@ class Bloom implements ShortcodeReplacement {
 	 * the form, or the header and the form side by side, with the image
 	 * beside the text, above or below it.
 	 *
+	 * Bloom's header has 15px of padding, and its image and text have 15px
+	 * each. Beside the form, the header is 66% wide and the form 34%. An image
+	 * beside the text is 40% of the header's inner width, its padding
+	 * included. The header columns sit at the top, and the form at the
+	 * middle.
+	 *
 	 * @param array      $optin Opt-in options.
 	 * @param array|null $image Image block spec.
 	 * @param array[]    $text  Text block specs.
@@ -245,16 +251,24 @@ class Bloom implements ShortcodeReplacement {
 	 * @return array[]
 	 */
 	private function layout( array $optin, ?array $image, array $text, array $form ): array {
-		$image_side = self::text( $optin['image_orientation'] ?? 'no_image' );
-		$form_side  = self::text( $optin['form_orientation'] ?? 'bottom' );
-		$header     = [];
+		$image_side  = self::text( $optin['image_orientation'] ?? 'no_image' );
+		$form_side   = self::text( $optin['form_orientation'] ?? 'bottom' );
+		$beside      = in_array( $form_side, [ 'left', 'right' ], true );
+		$image_width = $beside ? 'calc(26.4% + 3px)' : 'calc(40% + 3px)';
+		$header      = [];
 
 		switch ( null !== $image ? $image_side : 'no_image' ) {
 			case 'left':
-				$header = [ self::column( [ $image ], '28%' ), self::column( $text ) ];
+				$header = [
+					self::column( [ $image ], $image_width, self::padding( '30px', '15px', '30px', '30px' ) ),
+					self::column( $text, '', self::padding( '30px', '30px', '30px', '15px' ) ),
+				];
 				break;
 			case 'right':
-				$header = [ self::column( $text ), self::column( [ $image ], '28%' ) ];
+				$header = [
+					self::column( $text, '', self::padding( '30px', '15px', '30px', '30px' ) ),
+					self::column( [ $image ], $image_width, self::padding( '30px', '30px', '30px', '15px' ) ),
+				];
 				break;
 			case 'below':
 				$header = [ self::column( [ ...$text, $image ] ) ];
@@ -267,16 +281,18 @@ class Bloom implements ShortcodeReplacement {
 				break;
 		}
 
+		$form_column = self::column( [ $form ], '34%', self::padding( '40px', '30px', '40px', '30px' ), 'center' );
+
 		switch ( $form_side ) {
 			case 'right':
-				return [ self::columns( [ ...$header, self::column( [ $form ], '34%', '40px', '30px' ) ] ) ];
+				return [ Spec::block( 'core/columns', [], [ ...$header, $form_column ] ) ];
 			case 'left':
-				return [ self::columns( [ self::column( [ $form ], '34%', '40px', '30px' ), ...$header ] ) ];
+				return [ Spec::block( 'core/columns', [], [ $form_column, ...$header ] ) ];
 			default:
 				$form = Spec::block(
 					'core/group',
 					[
-						'style'  => [ 'spacing' => [ 'padding' => self::box( '40px', '30px' ) ] ],
+						'style'  => [ 'spacing' => [ 'padding' => self::padding( '40px', '30px', '40px', '30px' ) ] ],
 						'layout' => [ 'type' => 'default' ],
 					],
 					[ $form ]
@@ -285,7 +301,7 @@ class Bloom implements ShortcodeReplacement {
 				$header_count = count( $header );
 
 				if ( $header_count > 1 ) {
-					return [ self::columns( $header ), $form ];
+					return [ Spec::block( 'core/columns', [], $header ), $form ];
 				}
 
 				$text = array_merge( ...array_map( fn( array $column ) => $column['innerBlocks'], $header ) );
@@ -294,7 +310,7 @@ class Bloom implements ShortcodeReplacement {
 					Spec::block(
 						'core/group',
 						[
-							'style'  => [ 'spacing' => [ 'padding' => self::box( '15px', '15px' ) ] ],
+							'style'  => [ 'spacing' => [ 'padding' => self::padding( '30px', '30px', '30px', '30px' ) ] ],
 							'layout' => [ 'type' => 'default' ],
 						],
 						$text
@@ -335,29 +351,34 @@ class Bloom implements ShortcodeReplacement {
 			];
 		};
 
+		// Bloom's heading has no bottom padding.
+		$heading = $text( self::text( $optin['header_font'] ?? '' ), '24px', '1.1', $light ? '#ffffff' : 'rgba(0, 0, 0, 0.8)', [ 'fontWeight' => '600' ] );
+
+		$heading['style']['spacing'] = [ 'padding' => [ 'bottom' => '0' ] ];
+
 		return [
-			'core/heading'   => $text( self::text( $optin['header_font'] ?? '' ), '24px', '1.1', $light ? '#ffffff' : 'rgba(0, 0, 0, 0.8)', [ 'fontWeight' => '600' ] ),
+			'core/heading'   => $heading,
 			'core/paragraph' => $text( self::text( $optin['body_font'] ?? '' ), '14px', '1.6', $light ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.5)' ),
 		];
 	}
 
 	/**
-	 * Returns a Column block spec with Bloom's padding: 15px around the
-	 * header, 40px by 30px around the form.
+	 * Returns a Column block spec. Core aligns each column by its own class.
 	 *
-	 * @param array[] $inner      Inner block specs.
-	 * @param string  $width      Width, or empty to share the rest.
-	 * @param string  $vertical   Top and bottom padding.
-	 * @param string  $horizontal Right and left padding.
+	 * @param array[]               $inner     Inner block specs.
+	 * @param string                $width     Width, or empty to share the rest.
+	 * @param array<string, string> $padding   Padding box, 30px on each side by default.
+	 * @param string                $alignment Vertical alignment.
 	 * @return array
 	 */
-	private static function column( array $inner, string $width = '', string $vertical = '15px', string $horizontal = '15px' ): array {
+	private static function column( array $inner, string $width = '', array $padding = [], string $alignment = 'top' ): array {
 		return Spec::block(
 			'core/column',
 			array_filter(
 				[
-					'width' => '' !== $width ? $width : null,
-					'style' => [ 'spacing' => [ 'padding' => self::box( $vertical, $horizontal ) ] ],
+					'verticalAlignment' => $alignment,
+					'width'             => '' !== $width ? $width : null,
+					'style'             => [ 'spacing' => [ 'padding' => [] !== $padding ? $padding : self::padding( '30px', '30px', '30px', '30px' ) ] ],
 				]
 			),
 			$inner
@@ -365,36 +386,20 @@ class Bloom implements ShortcodeReplacement {
 	}
 
 	/**
-	 * Returns a Columns block spec, its columns centered vertically.
-	 *
-	 * Core aligns each column by its own class, so each column also gets the
-	 * alignment, as the editor sets it.
-	 *
-	 * @param array[] $columns Column block specs.
-	 * @return array
-	 */
-	private static function columns( array $columns ): array {
-		$columns = array_map(
-			fn( array $column ) => array_replace_recursive( $column, [ 'attributes' => [ 'verticalAlignment' => 'center' ] ] ),
-			$columns
-		);
-
-		return Spec::block( 'core/columns', [ 'verticalAlignment' => 'center' ], $columns );
-	}
-
-	/**
 	 * Returns a padding box.
 	 *
-	 * @param string $vertical   Top and bottom.
-	 * @param string $horizontal Right and left.
+	 * @param string $top    Top.
+	 * @param string $right  Right.
+	 * @param string $bottom Bottom.
+	 * @param string $left   Left.
 	 * @return array<string, string>
 	 */
-	private static function box( string $vertical, string $horizontal ): array {
+	private static function padding( string $top, string $right, string $bottom, string $left ): array {
 		return [
-			'top'    => $vertical,
-			'right'  => $horizontal,
-			'bottom' => $vertical,
-			'left'   => $horizontal,
+			'top'    => $top,
+			'right'  => $right,
+			'bottom' => $bottom,
+			'left'   => $left,
 		];
 	}
 

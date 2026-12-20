@@ -296,17 +296,20 @@ class FormsTest extends TestCase {
 	}
 
 	/**
-	 * An opt-in with the form beside the header becomes a Columns block, and
-	 * each column is centered vertically, as core aligns columns.
+	 * An opt-in with the form beside the header becomes a Columns block. The
+	 * header columns sit at the top and the form column at the middle, and
+	 * an image beside the text is 40% of the header's inner width.
 	 *
 	 * @return void
 	 */
-	public function test_optin_columns_are_centered(): void {
+	public function test_optin_columns_follow_bloom_layout(): void {
 		$this->use_form_target();
 
 		$options = get_option( 'et_bloom_options' );
 
-		$options['optin_1']['form_orientation'] = 'right';
+		$options['optin_1']['form_orientation']  = 'right';
+		$options['optin_1']['image_orientation'] = 'left';
+		$options['optin_1']['image_url']         = [ 'url' => 'https://example.com/lorem.png' ];
 
 		update_option( 'et_bloom_options', $options );
 
@@ -315,8 +318,12 @@ class FormsTest extends TestCase {
 		$stored = $this->stored_content( $id );
 
 		$this->assertSame( 'converted', $status );
-		$this->assertStringContainsString( 'are-vertically-aligned-center', $stored );
-		$this->assertSame( 2, substr_count( $stored, 'wp-block-column is-vertically-aligned-center' ) );
+		$this->assertSame( 2, substr_count( $stored, 'wp-block-column is-vertically-aligned-top' ) );
+		$this->assertSame( 1, substr_count( $stored, 'wp-block-column is-vertically-aligned-center' ) );
+		$this->assertStringContainsString( 'flex-basis:calc(26.4% + 3px)', $stored );
+		$this->assertStringContainsString( 'padding-top:30px;padding-right:15px;padding-bottom:30px;padding-left:30px;flex-basis:calc(26.4% + 3px)', $stored );
+		$this->assertStringContainsString( 'flex-basis:34%', $stored );
+		$this->assertStringContainsString( 'padding-bottom:0', $stored );
 	}
 
 	/**
