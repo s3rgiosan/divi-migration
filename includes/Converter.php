@@ -59,6 +59,14 @@ class Converter {
 	private array $column_types = [];
 
 	/**
+	 * Whether a global module becomes a synced pattern. Theme files cannot
+	 * hold a pattern ID, so `markup` turns it off.
+	 *
+	 * @var bool
+	 */
+	public bool $sync_globals = true;
+
+	/**
 	 * Targets for module types that can convert into different block plugins.
 	 *
 	 * @var Targets\Targets
@@ -83,7 +91,8 @@ class Converter {
 		public Map $map = new Map(),
 		public ModulePresets $module_presets = new ModulePresets(),
 	) {
-		$this->targets = new Targets\Targets( $settings->targets );
+		$this->targets      = new Targets\Targets( $settings->targets );
+		$this->sync_globals = 'inline' !== ( $map->settings['globals'] ?? 'synced' );
 	}
 
 	/**
@@ -221,10 +230,15 @@ class Converter {
 		$global    = $this->resolve_global( $node, $layout_id );
 
 		if ( null !== $global ) {
+			// The Library item as Divi shows it with no page settings, for the synced pattern.
+			$item = $this->sync_globals && ! $this->dry_run ? $this->resolve_global( new Node( $node->tag, [ 'global_module' => (string) $layout_id ] ), $layout_id ) : null;
+
 			$this->resolving[ $layout_id ] = true;
 
 			try {
-				return $this->convert_node( $global );
+				$specs = $this->convert_node( $global );
+
+				return null !== $item ? $this->synced( $node->tag, $layout_id, $item, $specs ) : $specs;
 			} finally {
 				unset( $this->resolving[ $layout_id ] );
 			}
@@ -502,6 +516,47 @@ class Converter {
 		}
 
 		return $has_woocommerce;
+	}
+
+	/**
+	 * Returns a reference to the synced pattern of a global module, or the
+	 * module's blocks when the page copy converts into other blocks than the
+	 * Library item, for example because the page keeps settings that the
+	 * item leaves out of the sync.
+	 *
+	 * The item converts in the page's place, so a row in a column of another
+	 * width can give other blocks and another pattern.
+	 *
+	 * @param string  $tag       Module tag.
+	 * @param int     $layout_id Library item ID.
+	 * @param Node    $item      Library item module with no page settings.
+	 * @param array[] $specs     Blocks of the page copy.
+	 * @return array[]
+	 */
+	private function synced( string $tag, int $layout_id, Node $item, array $specs ): array {
+		// The page copy already counted the item's notes.
+		$report     = $this->report;
+		$item_specs = $this->convert_node( $item );
+
+		$this->report = $report;
+
+		if ( wp_json_encode( $item_specs ) !== wp_json_encode( $specs ) ) {
+			$this->note( $tag, "global module {$layout_id} differs from the Library item: inline copy" );
+
+			return $specs;
+		}
+
+		$ref = SyncedPatterns::ref( $layout_id, $this->serializer()->serialize( $specs ) );
+
+		if ( is_wp_error( $ref ) ) {
+			$this->note( $tag, "global module {$layout_id}: inline copy, the pattern could not be saved: " . $ref->get_error_message() );
+
+			return $specs;
+		}
+
+		$this->note( $tag, "global module {$layout_id}: synced pattern {$ref}" );
+
+		return [ Spec::block( 'core/block', [ 'ref' => $ref ] ) ];
 	}
 
 	/**

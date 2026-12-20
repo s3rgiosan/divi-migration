@@ -65,6 +65,7 @@ class MapTest extends TestCase {
 			'sidebarPart not a string'          => [ [ 'sidebarPart' => 5 ], 'The map key sidebarPart must be a string.' ],
 			'emptyParagraphs unknown value'     => [ [ 'emptyParagraphs' => 'remove' ], 'The map key emptyParagraphs must be keep or drop.' ],
 			'menus unknown value'               => [ [ 'menus' => 'both' ], 'The map key menus must be classic or navigation.' ],
+			'globals unknown value'             => [ [ 'globals' => 'both' ], 'The map key globals must be synced or inline.' ],
 			'targets value not a string'        => [ [ 'targets' => [ 'carousel' => 5 ] ], 'The map key targets needs a string value for carousel.' ],
 			'targets unknown kind'              => [ [ 'targets' => [ 'bogus' => 'auto' ] ], 'The map key targets names an unknown kind: bogus.' ],
 			'targets unknown name'              => [ [ 'targets' => [ 'carousel' => 'nope' ] ], sprintf( 'The map key targets needs auto or one of %s for carousel, not nope.', $known ) ],

@@ -44,6 +44,7 @@ The Divi site stays untouched as the "before" reference. Work happens on a copy 
    - Version check: run `wp divi-migration analyze`. It reports the installed Divi version and the `_builder_version` values in the content.
    - Shortcode census: run `wp divi-migration shortcodes` while Divi is active, and save the output (`references/inventory.md`, "Shortcodes"). Step 4 uses it.
    - Census: modules per post type, Theme Builder layouts, Library items and global modules.
+   - Reuse census: run `wp divi-migration reuse`. It lists the global modules, which become synced patterns, and the sections, rows and shortcodes that repeat across posts. Review the repeats with the owner: each one can become a synced pattern or a template part (`references/converter.md`, "Global modules").
    - Settings: theme options (layout, fonts, colors, header, integration code), menus and widget areas.
    - Code: the child theme's templates, CSS and PHP, its plugin template overrides, and the Divi-dependent plugins.
    - Opt-ins in theme code: search the child theme's PHP for Bloom shortcodes and `et_bloom` calls, and list each opt-in it prints. `convert` reads post content only, so step 5 creates their forms with `markup` (`references/inventory.md`, "Child theme").

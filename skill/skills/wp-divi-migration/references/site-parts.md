@@ -39,7 +39,7 @@ Archives and search results follow "Archives and search results", below.
 
 The Divi Library (`et_pb_layout` posts) holds saved sections, rows, modules and layouts. `wp divi-migration markup <id> --map=<file> --portable` accepts a Library item ID and prints its blocks, as it does for a post.
 
-- A Library item that pages use as a global module (`global_module="<id>"`) needs no output of its own: `convert` and `markup` merge the item into each module that references it (module-map.md, "Shared settings").
+- A Library item that pages use as a global module (`global_module="<id>"`) needs no output of its own. `convert` makes it a synced pattern that each page refers to, and `markup` merges the item into each module that references it (converter.md, "Global modules").
 - A Library item that editors insert by hand becomes a pattern. Save its `markup` output as a pattern file (core `references/section-to-pattern.md`). Ask the owner which unused items to keep.
 
 ## Footer and other Theme Builder layouts

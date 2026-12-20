@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `wp divi-migration reuse` lists the content that repeats across posts: the global modules with their posts, the sections and rows that are the same in several posts, and the shortcodes with the same attributes in several posts. These are the candidates for synced patterns and template parts.
+- The map key `globals`: `synced` (default) or `inline`.
+
+### Changed
+
+- A Divi global module now becomes a synced pattern. `convert` saves the Library item's blocks as a `wp_block` post, and each page whose copy converts into the same blocks refers to it, so an edit reaches every page. A page that keeps its own settings, a dry run and `markup` keep inline copies.
+
 ### Fixed
 
 - A map `shortcodes` entry now also replaces a shortcode that stands alone in a classed `<div>` or on a line, or that is the whole of a code module, and it wins over the converter's own replacement. A Bloom opt-in that the map replaces, for example with a template part, no longer creates a form.
