@@ -1569,16 +1569,7 @@ class CLI extends BaseModule {
 	 * @return void
 	 */
 	private function add_author_save_filters( WP_Post $post ): void {
-		$author = (int) $post->post_author;
-
-		if ( ! user_can( $author, 'unfiltered_html' ) ) {
-			add_filter( 'content_save_pre', 'wp_filter_global_styles_post', 9 );
-			add_filter( 'content_save_pre', 'wp_filter_post_kses' );
-		}
-
-		if ( ! user_can( $author, 'edit_css' ) ) {
-			add_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
-		}
+		Content::add_author_save_filters( (int) $post->post_author );
 	}
 
 	/**
@@ -1908,7 +1899,7 @@ class CLI extends BaseModule {
 
 		return [
 			'fallback' => array_keys( array_filter( $report, fn( array $outcomes ) => isset( $outcomes['fallback'] ) ) ),
-			'notes'    => [ ...array_values( array_unique( $serializer->notes ) ), ...self::report_notes( $report ) ],
+			'notes'    => [ ...array_values( array_unique( [ ...$serializer->notes, ...$converter->pattern_notes ] ) ), ...self::report_notes( $report ) ],
 		];
 	}
 

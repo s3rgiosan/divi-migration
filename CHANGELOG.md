@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A Divi global module now becomes a synced pattern. `convert` saves the Library item's blocks as a `wp_block` post, and each page whose copy converts into the same blocks refers to it, so an edit reaches every page. A page that keeps its own settings, a dry run and `markup` keep inline copies.
+- A Divi global module now becomes a synced pattern. `convert` saves the Library item's blocks as a `wp_block` post, and each page whose copy converts into the same blocks refers to it, so an edit reaches every page. A page that keeps its own settings, a dry run and `markup` keep inline copies. The pattern belongs to the Library item's author and saves with that author's content filters.
 
 ## [1.2.3] - 2026-12-20
 

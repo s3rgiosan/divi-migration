@@ -93,6 +93,7 @@ A Divi global module (`global_module="<id>"`) becomes a synced pattern: `convert
 
 - The plugin converts the Library item in each page's place and compares it with the page copy. When the page keeps a setting that the item leaves out of the sync (`_et_pb_excluded_global_options`), or the content is not synced, the blocks differ and the page keeps its own copy. The note says `global module <id> differs from the Library item: inline copy`.
 - A pattern is found by its Library item and the hash of its markup. When the item converts into other blocks in another place, or after a plugin update, it gets a new pattern with a numbered title (`Lorem (2)`). The notes name the pattern of each page: `global module <id>: synced pattern <ref>`.
+- The pattern belongs to the Library item's author and saves with that author's content filters, as a post saves with its own author's: without `unfiltered_html`, kses strips scripts and other markup; without `edit_css`, block custom CSS is stripped. The note then says `global module <id>: synced pattern <ref> filtered on save`. The pattern serializer's notes, such as a Bloom opt-in that is not found, go to each page's row.
 - A dry run and `markup` keep inline copies: theme files cannot hold a pattern ID.
 - Set the map key `globals` to `inline` to give each page its own copy.
 - `reset` restores the pages and keeps the patterns. A new `convert` uses them again.

@@ -30,6 +30,10 @@ final class SyncedPatterns {
 	 * Returns the ID of the published pattern that holds the markup of a
 	 * Library item, and creates the pattern when there is none.
 	 *
+	 * The pattern belongs to the Library item's author, and saves with the
+	 * content filters that core applies for that author, as a converted
+	 * post saves with its own author's.
+	 *
 	 * @param int    $layout_id Library item ID.
 	 * @param string $markup    Block markup.
 	 * @return int|WP_Error Pattern ID, or the error of the save.
@@ -42,7 +46,7 @@ final class SyncedPatterns {
 			return $found;
 		}
 
-		$title = trim( get_the_title( $layout_id ) );
+		$title = trim( (string) get_post_field( 'post_title', $layout_id, 'raw' ) );
 		$title = '' !== $title ? $title : sprintf( 'Divi global module %d', $layout_id );
 		$count = count( self::find_all( $layout_id ) );
 
@@ -50,19 +54,28 @@ final class SyncedPatterns {
 			$title = sprintf( '%s (%d)', $title, $count + 1 );
 		}
 
-		$id = wp_insert_post(
-			[
-				'post_type'    => 'wp_block',
-				'post_status'  => 'publish',
-				'post_title'   => $title,
-				'post_content' => wp_slash( $markup ),
-				'meta_input'   => [
-					self::LAYOUT_META => $layout_id,
-					self::HASH_META   => $hash,
-				],
+		$author = (int) get_post_field( 'post_author', $layout_id, 'raw' );
+		$added  = Content::add_author_save_filters( $author );
+		$data   = [
+			'post_type'    => 'wp_block',
+			'post_status'  => 'publish',
+			'post_title'   => wp_slash( $title ),
+			'post_content' => wp_slash( $markup ),
+			'meta_input'   => [
+				self::LAYOUT_META => $layout_id,
+				self::HASH_META   => $hash,
 			],
-			true
-		);
+		];
+
+		if ( $author > 0 ) {
+			$data['post_author'] = $author;
+		}
+
+		try {
+			$id = wp_insert_post( $data, true );
+		} finally {
+			Content::remove_filters( $added );
+		}
 
 		return is_wp_error( $id ) ? $id : (int) $id;
 	}

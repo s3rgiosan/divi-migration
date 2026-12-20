@@ -24,6 +24,23 @@ class GlobalsTest extends TestCase {
 	}
 
 	/**
+	 * Creates a Library item that holds a code module with a script, and
+	 * returns a page that uses it.
+	 *
+	 * @param int $author Author ID, or 0 for a new administrator.
+	 * @return int[] Library item ID and page ID.
+	 */
+	private function script_layout( int $author = 0 ): array {
+		$layout = $this->insert_post( '', $author, 'et_pb_layout' );
+
+		$this->set_post_fields( $layout, [ 'post_content' => sprintf( '[et_pb_code global_module="%d"]<script>console.log("Lorem");</script>[/et_pb_code]', $layout ) ] );
+
+		$id = $this->insert_post( $this->divi_page( sprintf( '[et_pb_code global_module="%d"]Stale page copy.[/et_pb_code]', $layout ) ) );
+
+		return [ $layout, $id ];
+	}
+
+	/**
 	 * Returns a page that uses a Library item as a global text module.
 	 *
 	 * @param int    $layout Library item ID.
@@ -184,5 +201,106 @@ class GlobalsTest extends TestCase {
 
 		$this->assertSame( 'Lorem layout (2)', get_the_title( $new ) );
 		$this->assertStringContainsString( sprintf( '<!-- wp:block {"ref":%d} /-->', $new ), $this->stored_content( $id ) );
+	}
+
+	/**
+	 * A pattern saves with the content filters of the Library item's
+	 * author, and the row notes the filter.
+	 *
+	 * @return void
+	 */
+	public function test_pattern_saves_filtered_for_author_without_unfiltered_html(): void {
+		$author          = self::factory()->user->create( [ 'role' => 'author' ] );
+		[ $layout, $id ] = $this->script_layout( $author );
+
+		$this->assertFalse( user_can( $author, 'unfiltered_html' ) );
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$patterns = SyncedPatterns::find_all( $layout );
+
+		$this->assertCount( 1, $patterns );
+
+		$pattern = get_post( $patterns[0] );
+
+		$this->assertStringNotContainsString( '<script>', $pattern->post_content );
+		$this->assertSame( $author, (int) $pattern->post_author );
+		$this->assertStringContainsString( sprintf( 'global module %d: synced pattern %d filtered on save', $layout, $pattern->ID ), $this->row( $id )['notes'] );
+	}
+
+	/**
+	 * A pattern of a Library item whose author has `unfiltered_html` keeps
+	 * its script.
+	 *
+	 * @return void
+	 */
+	public function test_pattern_keeps_script_for_admin_author(): void {
+		[ $layout, $id ] = $this->script_layout();
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$pattern = get_post( SyncedPatterns::find_all( $layout )[0] );
+
+		$this->assertStringContainsString( '<script>console.log("Lorem");</script>', $pattern->post_content );
+		$this->assertStringNotContainsString( 'filtered on save', $this->row( $id )['notes'] );
+	}
+
+	/**
+	 * The notes of the serializer that writes a pattern reach the row.
+	 *
+	 * @return void
+	 */
+	public function test_pattern_notes_reach_the_row(): void {
+		$layout = $this->layout( '[et_bloom_inline optin_id="optin_9"]' );
+		$id     = $this->insert_post( $this->page( $layout ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$notes = $this->row( $id )['notes'];
+
+		$this->assertStringContainsString( sprintf( 'global module %d: synced pattern', $layout ), $notes );
+		$this->assertStringContainsString( 'Bloom opt-in optin_9 not found', $notes );
+	}
+
+	/**
+	 * A note from the Library item counts once per page.
+	 *
+	 * @return void
+	 */
+	public function test_library_note_counts_once(): void {
+		$layout = $this->insert_post( '', 0, 'et_pb_layout' );
+		$value  = '@ET-DC@' . base64_encode( (string) wp_json_encode( [ 'content' => 'post_title' ] ) ) . '@'; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+
+		$this->set_post_fields( $layout, [ 'post_content' => sprintf( '[et_pb_text global_module="%d" text_font="%s"]<p>Lorem.</p>[/et_pb_text]', $layout, $value ) ] );
+
+		$id = $this->insert_post( $this->page( $layout ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$notes = explode( '; ', $this->row( $id )['notes'] );
+
+		$this->assertContains( 'et_pb_text unresolved dynamic content: post_title', $notes );
+		$this->assertNotContains( 'et_pb_text unresolved dynamic content: post_title (2)', $notes );
+	}
+
+	/**
+	 * A pattern takes the Library item's title as it is stored.
+	 *
+	 * @return void
+	 */
+	public function test_pattern_takes_the_raw_title(): void {
+		$layout = $this->layout();
+
+		$this->set_post_fields(
+			$layout,
+			[
+				'post_title'  => "Lorem's layout",
+				'post_status' => 'private',
+			]
+		);
+
+		$id = $this->insert_post( $this->page( $layout ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+		$this->assertSame( "Lorem's layout", get_post_field( 'post_title', SyncedPatterns::find_all( $layout )[0], 'raw' ) );
 	}
 }

@@ -67,6 +67,14 @@ class Converter {
 	public bool $sync_globals = true;
 
 	/**
+	 * Notes of the serializers that wrote synced patterns. The page's own
+	 * serializer sees only the reference to the pattern.
+	 *
+	 * @var string[]
+	 */
+	public array $pattern_notes = [];
+
+	/**
 	 * Targets for module types that can convert into different block plugins.
 	 *
 	 * @var Targets\Targets
@@ -230,8 +238,15 @@ class Converter {
 		$global    = $this->resolve_global( $node, $layout_id );
 
 		if ( null !== $global ) {
-			// The Library item as Divi shows it with no page settings, for the synced pattern.
-			$item = $this->sync_globals && ! $this->dry_run ? $this->resolve_global( new Node( $node->tag, [ 'global_module' => (string) $layout_id ] ), $layout_id ) : null;
+			$item = null;
+
+			if ( $this->sync_globals && ! $this->dry_run ) {
+				// The Library item as Divi shows it with no page settings, for the synced pattern.
+				// The page copy already counted the item's notes.
+				$report       = $this->report;
+				$item         = $this->resolve_global( new Node( $node->tag, [ 'global_module' => (string) $layout_id ] ), $layout_id );
+				$this->report = $report;
+			}
 
 			$this->resolving[ $layout_id ] = true;
 
@@ -546,7 +561,12 @@ class Converter {
 			return $specs;
 		}
 
-		$ref = SyncedPatterns::ref( $layout_id, $this->serializer()->serialize( $specs ) );
+		$serializer = $this->serializer();
+		$markup     = $serializer->serialize( $specs );
+
+		array_push( $this->pattern_notes, ...$serializer->notes );
+
+		$ref = SyncedPatterns::ref( $layout_id, $markup );
 
 		if ( is_wp_error( $ref ) ) {
 			$this->note( $tag, "global module {$layout_id}: inline copy, the pattern could not be saved: " . $ref->get_error_message() );
@@ -555,6 +575,10 @@ class Converter {
 		}
 
 		$this->note( $tag, "global module {$layout_id}: synced pattern {$ref}" );
+
+		if ( (string) get_post_field( 'post_content', $ref, 'raw' ) !== $markup ) {
+			$this->note( $tag, "global module {$layout_id}: synced pattern {$ref} filtered on save" );
+		}
 
 		return [ Spec::block( 'core/block', [ 'ref' => $ref ] ) ];
 	}
