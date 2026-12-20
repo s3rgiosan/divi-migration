@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-20
+
 ### Fixed
 
 - A row with its own width stays inside its section's side padding. The row is now wide-aligned, and its section sets the wide size to 100%.
@@ -74,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/s3rgiosan/divi-migration/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/s3rgiosan/divi-migration/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/s3rgiosan/divi-migration/compare/1.0.3...1.1.0
 [1.0.3]: https://github.com/s3rgiosan/divi-migration/compare/1.0.2...1.0.3
