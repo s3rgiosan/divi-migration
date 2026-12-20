@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A row with its own width stays inside its section's side padding. The row is now wide-aligned, and its section sets the wide size to 100%.
+- A blurb's content is centred and at most 550px wide, as in Divi, or the blurb's content width.
+
+### Changed
+
+- The skill's layout model explains how to space the modules of a row with its own width, whose Columns block sits in a Group.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added

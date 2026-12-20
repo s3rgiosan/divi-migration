@@ -29,6 +29,11 @@ class Row extends Module {
 	const STACKED_GAP = '30px';
 
 	/**
+	 * Alignment of a row with its own width.
+	 */
+	const SIZED_ALIGN = 'wide';
+
+	/**
 	 * Divi column types, mapped to their share of the row.
 	 *
 	 * The keys are strings; the sniff reads them as numbers with underscore separators.
@@ -204,9 +209,12 @@ class Row extends Module {
 	/**
 	 * Adds a row's own width to its attributes.
 	 *
-	 * The row spans its section and holds the width as its content size, so
-	 * its columns or modules take that width per viewport. Without a width,
-	 * the row keeps the section's content size and the attributes are unchanged.
+	 * The row is wide-aligned and spans the content box of its section, which
+	 * sets its wide size to 100% (see Section). A full-aligned row would also
+	 * cover the section's own side padding. The row holds the width as its
+	 * content size, so its columns or modules take that width per viewport.
+	 * Without a width, the row keeps the section's content size and the
+	 * attributes are unchanged.
 	 *
 	 * @param Node  $node       Row node.
 	 * @param array $attributes Row attributes.
@@ -219,7 +227,7 @@ class Row extends Module {
 			return $attributes;
 		}
 
-		$attributes['align']  = 'full';
+		$attributes['align']  = self::SIZED_ALIGN;
 		$attributes['layout'] = $layout['base'];
 
 		foreach ( $layout['viewports'] as $state => $viewport_layout ) {

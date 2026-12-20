@@ -548,6 +548,76 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row with its own width is wide-aligned, and its section sets the wide
+	 * size to 100% and keeps the theme's content size for its other rows, so
+	 * the row stays inside the section's side padding. A section without such
+	 * a row keeps the theme's sizes.
+	 *
+	 * @return void
+	 */
+	public function test_sized_row_spans_section_content_box(): void {
+		$sized = $this->specs( '[et_pb_section custom_padding="|10%||10%"][et_pb_row width_tablet="100%" width_last_edited="on|tablet"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+		$plain = $this->specs( '[et_pb_section][et_pb_row][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		$this->assertSame( '100%', $sized['attributes']['layout']['wideSize'] );
+		$this->assertSame( 'var(--wp--style--global--content-size)', $sized['attributes']['layout']['contentSize'] );
+		$this->assertSame( 'wide', $sized['innerBlocks'][0]['attributes']['align'] );
+		$this->assertArrayNotHasKey( 'wideSize', $plain['attributes']['layout'] );
+		$this->assertArrayNotHasKey( 'align', $plain['innerBlocks'][0]['attributes'] );
+	}
+
+	/**
+	 * A row with its own width and several columns holds the size and the row
+	 * class on a wrapper Group. The Columns block has no class: the row
+	 * variation's padding stays on the Group only.
+	 *
+	 * @return void
+	 */
+	public function test_sized_row_wraps_columns(): void {
+		$converter = Converter::create();
+
+		$converter->settings->class_names['row'] = 'is-style-lorem';
+
+		$specs   = $converter->convert_content( '[et_pb_section][et_pb_row width="60%" max_width="750px"][et_pb_column type="1_2"]Lorem[/et_pb_column][et_pb_column type="1_2"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' );
+		$wrapper = $specs[0]['innerBlocks'][0];
+
+		$this->assertSame( 'core/group', $wrapper['name'] );
+		$this->assertSame( 'wide', $wrapper['attributes']['align'] );
+		$this->assertSame( 'is-style-lorem', $wrapper['attributes']['className'] );
+		$this->assertSame( 'core/columns', $wrapper['innerBlocks'][0]['name'] );
+		$this->assertArrayNotHasKey( 'className', $wrapper['innerBlocks'][0]['attributes'] );
+	}
+
+	/**
+	 * A blurb's content is centred and at most 550px wide, as in Divi, or the
+	 * blurb's content width per viewport. A bare number is in pixels, and a
+	 * tablet width without a phone width applies to phones too.
+	 *
+	 * @return void
+	 */
+	public function test_blurb_content_width(): void {
+		$default = $this->specs( '[et_pb_blurb title="Lorem"]Ipsum[/et_pb_blurb]' )[0];
+		$custom  = $this->specs( '[et_pb_blurb title="Lorem" content_max_width="400" content_max_width_tablet="80%" content_max_width_last_edited="on|tablet"]Ipsum[/et_pb_blurb]' )[0];
+		$fixed   = $this->specs( '[et_pb_blurb title="Lorem" content_max_width="400px" content_max_width_tablet="80%"]Ipsum[/et_pb_blurb]' )[0];
+
+		$this->assertSame(
+			[
+				'type'        => 'constrained',
+				'contentSize' => '550px',
+			],
+			$default['attributes']['layout']
+		);
+		$this->assertArrayNotHasKey( '@tablet', $default['attributes']['style'] ?? [] );
+
+		$this->assertSame( '400px', $custom['attributes']['layout']['contentSize'] );
+		$this->assertSame( [ 'contentSize' => '80%' ], $custom['attributes']['style']['@tablet']['layout'] );
+		$this->assertSame( [ 'contentSize' => '80%' ], $custom['attributes']['style']['@mobile']['layout'] );
+
+		$this->assertSame( '400px', $fixed['attributes']['layout']['contentSize'] );
+		$this->assertArrayNotHasKey( '@tablet', $fixed['attributes']['style'] ?? [] );
+	}
+
+	/**
 	 * A custom row gutter of 0 counts as 1, as in Divi, and a row without a
 	 * custom gutter uses the site's gutter.
 	 *
