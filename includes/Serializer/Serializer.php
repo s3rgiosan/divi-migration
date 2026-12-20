@@ -121,6 +121,9 @@ final class Serializer {
 	 * Replaces raw HTML specs with the block specs the raw handler makes of
 	 * them, with the spec's `apply` attributes merged in.
 	 *
+	 * A spec's `seen` key lists the shortcodes whose replacement it comes
+	 * from, so a shortcode inside its own replacement is not replaced again.
+	 *
 	 * @param array[] $specs Block specs.
 	 * @return array[]
 	 */
@@ -128,14 +131,18 @@ final class Serializer {
 		$expanded = [];
 
 		foreach ( $specs as $spec ) {
+			$seen       = $spec['seen'] ?? [];
 			$has_blocks = isset( $spec['markup'] ) && 1 === preg_match( '/<!--\s*wp:/', (string) $spec['markup'] );
 
 			if ( isset( $spec['markup'] ) && ! $has_blocks ) {
-				$spec = [ 'raw' => $spec['markup'] ];
+				$spec = [
+					'raw'  => $spec['markup'],
+					'seen' => $seen,
+				];
 			}
 
 			if ( ! isset( $spec['raw'] ) ) {
-				$replaced = 'core/shortcode' === ( $spec['name'] ?? '' ) ? $this->replace( (string) ( $spec['attributes']['text'] ?? '' ) ) : null;
+				$replaced = 'core/shortcode' === ( $spec['name'] ?? '' ) ? $this->replace( (string) ( $spec['attributes']['text'] ?? '' ), $seen ) : null;
 
 				array_push( $expanded, ...( null !== $replaced ? $this->expand( $replaced ) : [ $spec ] ) );
 				continue;
@@ -144,8 +151,8 @@ final class Serializer {
 			$apply = json_decode( (string) wp_json_encode( $spec['apply'] ?? [] ), true );
 			$apply = is_array( $apply ) ? $apply : [];
 
-			foreach ( $this->raw_handler->specs( (string) $spec['raw'] ) as $block ) {
-				$replaced = 'core/shortcode' === ( $block['name'] ?? '' ) ? $this->replace( (string) ( $block['attributes']['text'] ?? '' ) ) : null;
+			foreach ( self::seen( $this->raw_handler->specs( (string) $spec['raw'] ), $seen ) as $block ) {
+				$replaced = 'core/shortcode' === ( $block['name'] ?? '' ) ? $this->replace( (string) ( $block['attributes']['text'] ?? '' ), $seen ) : null;
 
 				if ( null === $replaced ) {
 					$expanded[] = $this->apply( $block, $apply );
@@ -266,12 +273,15 @@ final class Serializer {
 	/**
 	 * Returns the blocks that replace a shortcode on its own, or null to keep
 	 * it. A map entry for the shortcode wins over the replacement, so the map
-	 * can put a part or a pattern in place of a Bloom opt-in.
+	 * can put a part or a pattern in place of a Bloom opt-in. A map entry is
+	 * not applied again to the same shortcode inside its own result, so an
+	 * entry can wrap the shortcode it replaces.
 	 *
-	 * @param string $text Shortcode block text.
+	 * @param string   $text Shortcode block text.
+	 * @param string[] $seen Shortcodes whose replacement holds this one.
 	 * @return array[]|null
 	 */
-	private function replace( string $text ): ?array {
+	private function replace( string $text, array $seen = [] ): ?array {
 		// Code modules store the shortcode's quotes as entities.
 		$text = html_entity_decode( trim( $text ), ENT_QUOTES, 'UTF-8' );
 
@@ -285,10 +295,12 @@ final class Serializer {
 		$attrs = shortcode_parse_atts( trim( $matches[2] ?? '' ) );
 		$attrs = is_array( $attrs ) ? $attrs : [];
 
-		$mapped = $this->raw_handler->shortcode_specs( $tag, $attrs );
+		$is_seen = in_array( $text, $seen, true );
+		$seen[]  = $text;
+		$mapped  = $is_seen ? null : $this->raw_handler->shortcode_specs( $tag, $attrs );
 
 		if ( null !== $mapped ) {
-			return $mapped;
+			return self::seen( $mapped, $seen );
 		}
 
 		$replacement = $this->replacements[ $tag ] ?? null;
@@ -301,7 +313,36 @@ final class Serializer {
 
 		array_push( $this->notes, ...$replacement->notes() );
 
-		return $specs;
+		return null !== $specs ? self::seen( $specs, $seen ) : null;
+	}
+
+	/**
+	 * Records the shortcodes a replacement comes from on its shortcode, raw
+	 * and markup specs, inner blocks included.
+	 *
+	 * @param array[]  $specs Block specs.
+	 * @param string[] $seen  Shortcode texts.
+	 * @return array[]
+	 */
+	private static function seen( array $specs, array $seen ): array {
+		if ( [] === $seen ) {
+			return $specs;
+		}
+
+		return array_map(
+			function ( array $spec ) use ( $seen ): array {
+				if ( 'core/shortcode' === ( $spec['name'] ?? '' ) || isset( $spec['raw'] ) || isset( $spec['markup'] ) ) {
+					$spec['seen'] = $seen;
+				}
+
+				if ( isset( $spec['innerBlocks'] ) ) {
+					$spec['innerBlocks'] = self::seen( $spec['innerBlocks'], $seen );
+				}
+
+				return $spec;
+			},
+			$specs
+		);
 	}
 
 	/**

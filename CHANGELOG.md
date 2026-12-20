@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A map `shortcodes` entry now also replaces a shortcode that stands alone in a classed `<div>`, and it wins over the converter's own replacement. A Bloom opt-in that the map replaces, for example with a template part, no longer creates a form.
+- A map `shortcodes` entry now also replaces a shortcode that stands alone in a classed `<div>` or on a line, or that is the whole of a code module, and it wins over the converter's own replacement. A Bloom opt-in that the map replaces, for example with a template part, no longer creates a form.
+- A map `shortcodes` entry whose HTML holds the shortcode it replaces no longer makes the conversion run without end. Inside the entry, the shortcode keeps the converter's handling.
 
 ## [1.2.2] - 2026-12-20
 

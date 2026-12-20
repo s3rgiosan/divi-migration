@@ -77,7 +77,7 @@ A JSON file with the project's decisions, passed with `--map`. Keep it in the si
 | `fonts` | font family slug per Divi font name (`"Open Sans": "body"`) |
 | `modules` | per shortcode tag, `"skip"`, or `{ "markup": "<!-- wp:… -->" }` to put block markup or HTML in the module's place |
 | `classes` | per class, class set (`"big-button bigpink"`) or pattern (`"/^p\\d+$/"`): the classes that replace it (`"is-style-big"`; `""` drops it), or an object of block attributes with an optional `className` ("Class names") |
-| `shortcodes` | per shortcode tag, what replaces a shortcode that stands alone in a paragraph or a classed `<div>`, before the converter's own replacement (a Bloom opt-in then creates no form): `"skip"`, `{ "markup": "…" }`, or a list of those with an `attrs` object to match (`{ "attrs": { "optin_id": "optin_1" }, "markup": "…" }`). An entry `{ "skip": true }` drops the shortcode; it can carry an `attrs` object to match. |
+| `shortcodes` | per shortcode tag, what replaces a shortcode that stands on its own (alone in a paragraph, in a classed `<div>` or on a line, or the whole of a code module), before the converter's own replacement (a Bloom opt-in then creates no form): `"skip"`, `{ "markup": "…" }`, or a list of those with an `attrs` object to match (`{ "attrs": { "optin_id": "optin_1" }, "markup": "…" }`). An entry `{ "skip": true }` drops the shortcode; it can carry an `attrs` object to match. The markup can hold the shortcode it replaces, for example in a classed `<div>`: there the entry does not apply again. |
 
 Divi's Global Presets (`et_divi[builder_global_presets]`) need no entry either: the converter fills each module's unset settings from its preset, or from its module type's default preset, as Divi does.
 

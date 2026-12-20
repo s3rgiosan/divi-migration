@@ -183,6 +183,13 @@ final class RawHandler {
 	private array $replaced_tags = [];
 
 	/**
+	 * Shortcodes whose map entry is being converted, as tag and attributes.
+	 *
+	 * @var string[]
+	 */
+	private array $mapping = [];
+
+	/**
 	 * Constructor.
 	 *
 	 * @param TableTarget  $table_target Target for tables.
@@ -248,14 +255,16 @@ final class RawHandler {
 	}
 
 	/**
-	 * Returns the blocks that the map puts in place of a shortcode.
+	 * Returns the blocks that the map puts in place of a shortcode. Inside the
+	 * HTML of its own entry, the shortcode keeps the converter's handling.
 	 *
 	 * @param string $tag   Shortcode tag.
 	 * @param array  $attrs Shortcode attributes.
 	 * @return array[]|null Block specs, empty when the map drops the shortcode, or null when the map keeps it.
 	 */
 	public function shortcode_specs( string $tag, array $attrs ): ?array {
-		$action = $this->shortcode_action( $tag, $attrs );
+		$key    = $tag . ' ' . wp_json_encode( $attrs );
+		$action = in_array( $key, $this->mapping, true ) ? null : $this->shortcode_action( $tag, $attrs );
 
 		if ( null === $action ) {
 			return null;
@@ -265,7 +274,17 @@ final class RawHandler {
 			return [];
 		}
 
-		return str_contains( $action, '<!-- wp:' ) ? [ Spec::markup( $action ) ] : $this->specs( $action );
+		if ( str_contains( $action, '<!-- wp:' ) ) {
+			return [ Spec::markup( $action ) ];
+		}
+
+		$this->mapping[] = $key;
+
+		try {
+			return $this->specs( $action );
+		} finally {
+			array_pop( $this->mapping );
+		}
 	}
 
 	/**
