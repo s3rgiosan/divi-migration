@@ -327,8 +327,9 @@ class FormsTest extends TestCase {
 	}
 
 	/**
-	 * The header text keeps a font-kerning style, and its paragraphs get
-	 * Bloom's top margin unless they set their own.
+	 * The header text keeps a font-kerning style, its spans and strong
+	 * elements get Bloom's fonts, and its paragraphs get Bloom's top margin
+	 * unless they set their own.
 	 *
 	 * @return void
 	 */
@@ -337,6 +338,9 @@ class FormsTest extends TestCase {
 
 		$options = get_option( 'et_bloom_options' );
 
+		$options['optin_1']['optin_title']   = '&lt;h2&gt;Lorem &lt;strong&gt;dolor&lt;/strong&gt;&lt;/h2&gt;';
+		$options['optin_1']['header_font']   = 'Lorem Serif';
+		$options['optin_1']['body_font']     = 'Lorem Sans';
 		$options['optin_1']['optin_message'] = '&lt;p&gt;Lorem&lt;/p&gt;&lt;p style=&quot;margin: 0px;&quot;&gt;&lt;span class=&quot;s1&quot; style=&quot;font-kerning: none;&quot;&gt;Ipsum&lt;/span&gt;&lt;/p&gt;';
 
 		update_option( 'et_bloom_options', $options );
@@ -346,7 +350,8 @@ class FormsTest extends TestCase {
 		$stored = $this->stored_content( $id );
 
 		$this->assertSame( 'converted', $status );
-		$this->assertMatchesRegularExpression( '/<span[^>]*style="font-kerning: ?none;?"[^>]*>Ipsum<\/span>/', $stored );
+		$this->assertStringContainsString( '<span class="s1" style="font-family: \'Lorem Sans\'; font-kerning: none">Ipsum</span>', $stored );
+		$this->assertStringContainsString( '<strong style="font-family: \'Lorem Serif\';">dolor</strong>', $stored );
 		$this->assertSame( 1, substr_count( $stored, 'margin-top:0.5em' ) );
 	}
 

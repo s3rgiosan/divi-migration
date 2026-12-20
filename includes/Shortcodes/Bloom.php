@@ -84,7 +84,7 @@ class Bloom implements ShortcodeReplacement {
 
 		$form['attributes']['className'] = $light ? 'is-style-optin-light' : 'is-style-optin';
 
-		$text  = $this->header_html( $optin );
+		$text  = $this->inline_fonts( $this->header_html( $optin ), $optin );
 		$text  = '' !== $text ? [ Spec::raw( $text, $this->text_styles( $optin ) ) ] : [];
 		$inner = $this->layout( $optin, $this->image( $optin ), $text, $form );
 
@@ -240,6 +240,75 @@ class Bloom implements ShortcodeReplacement {
 				fn( $value ) => null !== $value
 			)
 		);
+	}
+
+	/**
+	 * Gives the spans and strong elements of the header text Bloom's fonts.
+	 *
+	 * Bloom sets its header font on `h2 span` and `h2 strong`, and its body
+	 * font on `p span` and `p strong`. A font set on the paragraph itself
+	 * does not reach them.
+	 *
+	 * @param string $html  Header HTML.
+	 * @param array  $optin Opt-in options.
+	 * @return string
+	 */
+	private function inline_fonts( string $html, array $optin ): string {
+		$fonts = [
+			'H2' => $this->font_css( self::text( $optin['header_font'] ?? '' ) ),
+			'P'  => $this->font_css( self::text( $optin['body_font'] ?? '' ) ),
+		];
+
+		if ( '' === $html || [ '' ] === array_unique( $fonts ) ) {
+			return $html;
+		}
+
+		$processor = \WP_HTML_Processor::create_fragment( $html );
+
+		if ( null === $processor ) {
+			return $html;
+		}
+
+		while ( $processor->next_tag() ) {
+			if ( ! in_array( $processor->get_tag(), [ 'SPAN', 'STRONG' ], true ) ) {
+				continue;
+			}
+
+			$parent = array_values( array_intersect( array_reverse( $processor->get_breadcrumbs() ), [ 'P', 'H2' ] ) )[0] ?? '';
+			$font   = $fonts[ $parent ] ?? '';
+
+			if ( '' === $font ) {
+				continue;
+			}
+
+			$style = trim( (string) $processor->get_attribute( 'style' ) );
+
+			$processor->set_attribute( 'style', 'font-family: ' . $font . ';' . ( '' !== $style ? ' ' . $style : '' ) );
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Returns a font family as a CSS value: the theme preset variable when the
+	 * font is a theme font, or the quoted family name.
+	 *
+	 * @param string $family Font family name.
+	 * @return string
+	 */
+	private function font_css( string $family ): string {
+		if ( '' === $family ) {
+			return '';
+		}
+
+		$reference = $this->presets ? $this->presets->font_family( $family ) : $family;
+		$prefix    = 'var:preset|font-family|';
+
+		if ( str_starts_with( $reference, $prefix ) ) {
+			return 'var(--wp--preset--font-family--' . substr( $reference, strlen( $prefix ) ) . ')';
+		}
+
+		return "'" . str_replace( [ "'", '"', ';' ], '', $family ) . "'";
 	}
 
 	/**
