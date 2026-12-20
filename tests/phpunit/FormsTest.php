@@ -272,6 +272,66 @@ class FormsTest extends TestCase {
 	}
 
 	/**
+	 * A map entry for a Bloom opt-in in a classed `<div>` puts its markup in
+	 * place of the opt-in, and the form target creates no form.
+	 *
+	 * @return void
+	 */
+	public function test_map_entry_replaces_optin_before_the_form_target(): void {
+		$this->use_form_target();
+
+		$map = (string) wp_tempnam( 'map' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $map, '{ "shortcodes": { "et_bloom_inline": [ { "attrs": { "optin_id": "optin_1" }, "markup": "<!-- wp:template-part {\\"slug\\":\\"lorem\\"} /-->" } ] } }' );
+
+		$id = $this->insert_post( $this->divi_page( '[et_pb_text]<div class="ipsum">[et_bloom_inline optin_id="optin_1"]</div>[/et_pb_text]' ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ], [ 'map' => $map ] )[ $id ] );
+
+		$stored = $this->stored_content( $id );
+
+		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"lorem"} /-->', $stored );
+		$this->assertStringNotContainsString( '[et_bloom_inline', $stored );
+		$this->assertCount( 0, $this->target->created );
+
+		wp_delete_file( $map );
+	}
+
+	/**
+	 * A map entry can hold the shortcode it replaces. Inside the entry, the
+	 * shortcode keeps the converter's handling: a Bloom opt-in still becomes
+	 * a form, and another shortcode stays. An entry also replaces a code
+	 * module that is only its shortcode.
+	 *
+	 * @return void
+	 */
+	public function test_map_entry_can_hold_its_own_shortcode(): void {
+		$this->use_form_target();
+
+		$map = (string) wp_tempnam( 'map' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $map, '{ "shortcodes": { "et_bloom_inline": { "markup": "<div class=\"lorem\">[et_bloom_inline optin_id=\"optin_1\"]</div>" }, "ipsum": { "markup": "<div class=\"dolor\">[ipsum id=\"1\"]</div>" }, "sit": { "markup": "<p>[sit id=\"2\"]</p>" }, "amet": { "markup": "<!-- wp:template-part {\"slug\":\"amet\"} /-->" } } }' );
+
+		$id = $this->insert_post( $this->divi_page( '[et_pb_text]<p>[et_bloom_inline optin_id="optin_1"]</p><p>[ipsum id="1"]</p><p>[sit id="2"]</p>[/et_pb_text][et_pb_code][amet id="3"][/et_pb_code]' ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ], [ 'map' => $map ] )[ $id ] );
+
+		$stored = $this->stored_content( $id );
+
+		$this->assertStringContainsString( 'wp-block-group lorem', $stored );
+		$this->assertStringNotContainsString( '[et_bloom_inline', $stored );
+		$this->assertCount( 1, $this->target->created );
+		$this->assertStringContainsString( 'wp-block-group dolor', $stored );
+		$this->assertSame( 1, substr_count( $stored, '[ipsum id="1"]' ) );
+		$this->assertSame( 1, substr_count( $stored, '[sit id="2"]' ) );
+		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"amet"} /-->', $stored );
+
+		wp_delete_file( $map );
+	}
+
+	/**
 	 * With a form target, the contact form and the Bloom opt-in become its
 	 * blocks, and each form is created once.
 	 *
