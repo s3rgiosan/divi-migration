@@ -186,6 +186,55 @@ class Content {
 	}
 
 	/**
+	 * Adds the content filters that core applies for an author: the kses
+	 * filters without `unfiltered_html`, and the custom CSS filter without
+	 * `edit_css`. A filter that is already there is not added again.
+	 *
+	 * Only `content_save_pre` gets them, so the title, excerpt and filtered
+	 * content are not filtered again.
+	 *
+	 * @param int $author User ID.
+	 * @return array<int, array{0: string, 1: int}> The filters added, with their priority, for remove_filters().
+	 */
+	public static function add_author_save_filters( int $author ): array {
+		$filters = [];
+
+		if ( ! user_can( $author, 'unfiltered_html' ) ) {
+			$filters[] = [ 'wp_filter_global_styles_post', 9 ];
+			$filters[] = [ 'wp_filter_post_kses', 10 ];
+		}
+
+		if ( ! user_can( $author, 'edit_css' ) ) {
+			$filters[] = [ 'wp_strip_custom_css_from_blocks', 8 ];
+		}
+
+		$added = [];
+
+		foreach ( $filters as [ $callback, $priority ] ) {
+			if ( false === has_filter( 'content_save_pre', $callback ) ) {
+				add_filter( 'content_save_pre', $callback, $priority );
+
+				$added[] = [ $callback, $priority ];
+			}
+		}
+
+		return $added;
+	}
+
+	/**
+	 * Removes the `content_save_pre` filters that add_author_save_filters()
+	 * added.
+	 *
+	 * @param array<int, array{0: string, 1: int}> $filters Filters with their priority.
+	 * @return void
+	 */
+	public static function remove_filters( array $filters ): void {
+		foreach ( $filters as [ $callback, $priority ] ) {
+			remove_filter( 'content_save_pre', $callback, $priority );
+		}
+	}
+
+	/**
 	 * Restores a post's original content from the backup, and keeps its
 	 * status and dates (see keep_dates_and_status()).
 	 *

@@ -696,6 +696,69 @@ class CLI extends BaseModule {
 	}
 
 	/**
+	 * Lists the content that repeats across posts: candidates for synced
+	 * patterns and template parts.
+	 *
+	 * - `global`: a Divi global module, with the posts that use it. `convert`
+	 *   makes it a synced pattern (map key `globals`).
+	 * - `section` and `row`: a section or row that is the same in several
+	 *   posts but is not a global module. The key is the start of its hash,
+	 *   and the name is the start of its text. A row inside a listed section
+	 *   is not listed again.
+	 * - `shortcode`: a shortcode with the same attributes in several posts,
+	 *   such as a Bloom opt-in. The map's `shortcodes` key can put a template
+	 *   part or a pattern in its place.
+	 *
+	 * Global modules are listed at any count. Converted posts are read from
+	 * their backup.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--post_type=<types>]
+	 * : Comma-separated post types.
+	 * ---
+	 * default: post,page,product,et_header_layout,et_body_layout,et_footer_layout
+	 * ---
+	 *
+	 * [--status=<statuses>]
+	 * : Comma-separated post statuses.
+	 * ---
+	 * default: publish,draft,private,future,pending
+	 * ---
+	 *
+	 * [--min=<posts>]
+	 * : Smallest number of posts for a section, row or shortcode.
+	 * ---
+	 * default: 3
+	 * ---
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 *   - csv
+	 * ---
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function reuse( array $args, array $assoc_args ): void {
+		$types    = $this->list_option( $assoc_args, 'post_type' );
+		$statuses = $this->list_option( $assoc_args, 'status' );
+		$min      = max( 2, (int) $assoc_args['min'] );
+		$reuse    = new Reuse();
+
+		$reuse->add_divi_posts( Content::find( $types, $statuses ) );
+		$reuse->add_classic_posts( Content::find_classic( $types, $statuses ) );
+
+		WP_CLI\Utils\format_items( $assoc_args['format'], $reuse->rows( $min ), [ 'kind', 'key', 'name', 'posts', 'post_ids' ] );
+	}
+
+	/**
 	 * Prints the block markup for Divi content, without saving it.
 	 *
 	 * For template parts and patterns: the content of a post, a Theme Builder
@@ -731,7 +794,11 @@ class CLI extends BaseModule {
 	 * @return void
 	 */
 	public function markup( array $args, array $assoc_args ): void {
-		$converter  = Converter::create( $this->map( $assoc_args ) );
+		$converter = Converter::create( $this->map( $assoc_args ) );
+
+		// Templates and parts hold no database IDs.
+		$converter->sync_globals = false;
+
 		$serializer = $converter->serializer();
 
 		if ( isset( $assoc_args['specs'] ) ) {
@@ -1502,16 +1569,7 @@ class CLI extends BaseModule {
 	 * @return void
 	 */
 	private function add_author_save_filters( WP_Post $post ): void {
-		$author = (int) $post->post_author;
-
-		if ( ! user_can( $author, 'unfiltered_html' ) ) {
-			add_filter( 'content_save_pre', 'wp_filter_global_styles_post', 9 );
-			add_filter( 'content_save_pre', 'wp_filter_post_kses' );
-		}
-
-		if ( ! user_can( $author, 'edit_css' ) ) {
-			add_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
-		}
+		Content::add_author_save_filters( (int) $post->post_author );
 	}
 
 	/**
@@ -1841,7 +1899,7 @@ class CLI extends BaseModule {
 
 		return [
 			'fallback' => array_keys( array_filter( $report, fn( array $outcomes ) => isset( $outcomes['fallback'] ) ) ),
-			'notes'    => [ ...array_values( array_unique( $serializer->notes ) ), ...self::report_notes( $report ) ],
+			'notes'    => [ ...array_values( array_unique( [ ...$serializer->notes, ...$converter->pattern_notes ] ) ), ...self::report_notes( $report ) ],
 		];
 	}
 

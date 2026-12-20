@@ -215,6 +215,9 @@ class ParserTest extends TestCase {
 	private function markup( string $content ): string {
 		$converter = Converter::create();
 
+		// These tests read the resolved global modules in the page.
+		$converter->sync_globals = false;
+
 		return $converter->serializer()->serialize( $converter->convert_content( $content ) );
 	}
 
