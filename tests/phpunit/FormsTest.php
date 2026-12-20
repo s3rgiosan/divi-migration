@@ -326,6 +326,35 @@ class FormsTest extends TestCase {
 		$this->assertStringContainsString( '"@mobile":{"spacing":{"padding":{"top":"30px","right":"30px","bottom":"15px","left":"30px"}}}', $stored );
 		$this->assertStringContainsString( '"@mobile":{"spacing":{"padding":{"top":"15px","right":"30px","bottom":"30px","left":"30px"}}}', $stored );
 		$this->assertStringContainsString( 'padding-bottom:0', $stored );
+		$this->assertStringNotContainsString( '"@tablet"', $stored );
+	}
+
+	/**
+	 * An image beside the text with the form below is a Columns block of its
+	 * own, which the theme stacks at tablet widths, so its stacked padding
+	 * starts on tablets.
+	 *
+	 * @return void
+	 */
+	public function test_optin_header_columns_stack_on_tablets(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+
+		$options['optin_1']['form_orientation']  = 'bottom';
+		$options['optin_1']['image_orientation'] = 'left';
+		$options['optin_1']['image_url']         = [ 'url' => 'https://example.com/lorem.png' ];
+
+		update_option( 'et_bloom_options', $options );
+
+		$id     = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+		$status = $this->convert( [ $id ] )[ $id ];
+		$stored = $this->stored_content( $id );
+		$first  = '{"spacing":{"padding":{"top":"30px","right":"30px","bottom":"15px","left":"30px"}}}';
+
+		$this->assertSame( 'converted', $status );
+		$this->assertStringContainsString( 'flex-basis:calc(40% + 3px)', $stored );
+		$this->assertStringContainsString( '"@tablet":' . $first . ',"@mobile":' . $first, $stored );
 	}
 
 	/**

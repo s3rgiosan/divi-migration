@@ -162,6 +162,27 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The content of a registered shortcode that wptexturize skips keeps its
+	 * quotes. Without the shortcode, its content is text like any other.
+	 *
+	 * @return void
+	 */
+	public function test_code_keeps_quotes_in_skipped_shortcodes(): void {
+		$code = '<p>"Lorem"</p>[code lang="js"]var a = "b";[/code]';
+
+		add_shortcode( 'code', '__return_empty_string' );
+
+		$kept = $this->specs( '[et_pb_code]' . $code . '[/et_pb_code]' );
+
+		remove_shortcode( 'code' );
+
+		$escaped = $this->specs( '[et_pb_code]' . $code . '[/et_pb_code]' );
+
+		$this->assertSame( '<p>&quot;Lorem&quot;</p>[code lang="js"]var a = "b";[/code]', $kept[0]['attributes']['content'] );
+		$this->assertSame( '<p>&quot;Lorem&quot;</p>[code lang="js"]var a = &quot;b&quot;;[/code]', $escaped[0]['attributes']['content'] );
+	}
+
+	/**
 	 * The code is trimmed, and a full-width code module converts the same way.
 	 *
 	 * @return void

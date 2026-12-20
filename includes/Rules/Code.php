@@ -43,15 +43,21 @@ class Code extends Module {
 	 * Escapes the quotes in the text of the code, so wptexturize keeps them
 	 * straight, as in Divi, which turns wptexturize off for code modules.
 	 *
-	 * Tags, comments, shortcodes, and the contents of script, style, pre,
-	 * code and textarea elements stay as they are. Other wptexturize changes,
-	 * such as dashes and ellipses, still apply.
+	 * Tags, comments, shortcodes, the contents of script, style, pre, code
+	 * and textarea elements, and the contents of registered shortcodes that
+	 * wptexturize skips (`no_texturize_shortcodes`) stay as they are. Other
+	 * wptexturize changes, such as dashes and ellipses, still apply.
 	 *
 	 * @param string $code Code.
 	 * @return string
 	 */
 	private static function straight_quotes( string $code ): string {
-		$pattern = '#<!--.*?-->|<(script|style|pre|code|textarea)\b.*?</\1\s*>|<[^>]*>|\[[^\[\]]*\]#is';
+		/** This filter is documented in wp-includes/formatting.php */
+		$skipped = array_filter( (array) apply_filters( 'no_texturize_shortcodes', [ 'code' ] ), fn( $name ) => is_string( $name ) && shortcode_exists( $name ) );
+		$skipped = implode( '|', array_map( fn( string $name ) => preg_quote( $name, '#' ), $skipped ) );
+		$pattern = '#<!--.*?-->|<(script|style|pre|code|textarea)\b.*?</\1\s*>|<[^>]*>'
+			. ( '' !== $skipped ? '|\[(?<name>' . $skipped . ')(?=[\s\]/])[^\[\]]*\].*?\[/\k<name>\]' : '' )
+			. '|\[[^\[\]]*\]#is';
 
 		if ( ! preg_match_all( $pattern, $code, $matches, PREG_OFFSET_CAPTURE ) ) {
 			return self::escape_quotes( $code );

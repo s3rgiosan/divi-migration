@@ -259,7 +259,7 @@ class Bloom implements ShortcodeReplacement {
 			'P'  => $this->font_css( self::text( $optin['body_font'] ?? '' ) ),
 		];
 
-		if ( '' === $html || [ '' ] === array_unique( $fonts ) ) {
+		if ( '' === $html || '' === implode( '', $fonts ) ) {
 			return $html;
 		}
 
@@ -320,7 +320,9 @@ class Bloom implements ShortcodeReplacement {
 	 * each. Beside the form, the header is 66% wide and the form 34%. An image
 	 * beside the text is 40% of the header's inner width, its padding
 	 * included. The header columns sit at the top, and the form at the
-	 * middle.
+	 * middle. An image and text beside the form stack at 767px and below.
+	 * With the form below, they are a Columns block of their own, which the
+	 * theme stacks at 980px and below, so the stacked padding starts there.
 	 *
 	 * @param array      $optin Opt-in options.
 	 * @param array|null $image Image block spec.
@@ -335,22 +337,22 @@ class Bloom implements ShortcodeReplacement {
 		$image_width = $beside ? 'calc(26.4% + 3px)' : 'calc(40% + 3px)';
 		$header      = [];
 
-		// On phones the image and text stack, and the header's padding is
-		// above the first and below the last.
-		$first_stacked = self::padding( '30px', '30px', '15px', '30px' );
-		$last_stacked  = self::padding( '15px', '30px', '30px', '30px' );
+		// Stacked, the header's padding is above the first item and below the last.
+		$first_stacked  = self::padding( '30px', '30px', '15px', '30px' );
+		$last_stacked   = self::padding( '15px', '30px', '30px', '30px' );
+		$stacked_states = $beside ? [ '@mobile' ] : [ '@tablet', '@mobile' ];
 
 		switch ( null !== $image ? $image_side : 'no_image' ) {
 			case 'left':
 				$header = [
-					self::column( [ $image ], $image_width, self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked ),
-					self::column( $text, '', self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked ),
+					self::column( [ $image ], $image_width, self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked, $stacked_states ),
+					self::column( $text, '', self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked, $stacked_states ),
 				];
 				break;
 			case 'right':
 				$header = [
-					self::column( $text, '', self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked ),
-					self::column( [ $image ], $image_width, self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked ),
+					self::column( $text, '', self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked, $stacked_states ),
+					self::column( [ $image ], $image_width, self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked, $stacked_states ),
 				];
 				break;
 			case 'below':
@@ -457,14 +459,17 @@ class Bloom implements ShortcodeReplacement {
 	 * @param string                $width     Width, or empty to share the rest.
 	 * @param array<string, string> $padding   Padding box, 30px on each side by default.
 	 * @param string                $alignment Vertical alignment.
-	 * @param array<string, string> $mobile    Padding box on phones, or empty to keep the padding.
+	 * @param array<string, string> $stacked   Padding box when the columns stack, or empty to keep the padding.
+	 * @param string[]              $states    Viewport states where the columns stack.
 	 * @return array
 	 */
-	private static function column( array $inner, string $width = '', array $padding = [], string $alignment = 'top', array $mobile = [] ): array {
+	private static function column( array $inner, string $width = '', array $padding = [], string $alignment = 'top', array $stacked = [], array $states = [ '@mobile' ] ): array {
 		$style = [ 'spacing' => [ 'padding' => [] !== $padding ? $padding : self::padding( '30px', '30px', '30px', '30px' ) ] ];
 
-		if ( [] !== $mobile ) {
-			$style['@mobile'] = [ 'spacing' => [ 'padding' => $mobile ] ];
+		if ( [] !== $stacked ) {
+			foreach ( $states as $state ) {
+				$style[ $state ] = [ 'spacing' => [ 'padding' => $stacked ] ];
+			}
 		}
 
 		return Spec::block(
