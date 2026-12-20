@@ -58,7 +58,7 @@ class ReuseTest extends TestCase {
 		$ids      = [];
 
 		foreach ( [ '4.1', '4.2', '4.3' ] as $index => $version ) {
-			$content = '[et_pb_section]' . sprintf( $repeated, $version ) . ( $index < 2 ? $twice : '' ) . '[/et_pb_section]';
+			$content  = '[et_pb_section]' . sprintf( $repeated, $version ) . ( $index < 2 ? $twice : '' ) . '[/et_pb_section]';
 			$content .= sprintf( '[et_pb_section global_module="%d"][/et_pb_section]', $layout );
 			$content .= '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>Own text ' . $index . ' [lorem_box id="1"]</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]';
 
