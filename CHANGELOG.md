@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Divi global module now becomes a synced pattern. `convert` saves the Library item's blocks as a `wp_block` post, and each page whose copy converts into the same blocks refers to it, so an edit reaches every page. A page that keeps its own settings, a dry run and `markup` keep inline copies.
 
+## [1.2.3] - 2026-12-20
+
 ### Fixed
 
 - A map `shortcodes` entry now also replaces a shortcode that stands alone in a classed `<div>` or on a line, or that is the whole of a code module, and it wins over the converter's own replacement. A Bloom opt-in that the map replaces, for example with a template part, no longer creates a form.
@@ -101,7 +103,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.2...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.2.3...HEAD
+[1.2.3]: https://github.com/s3rgiosan/divi-migration/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/s3rgiosan/divi-migration/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/s3rgiosan/divi-migration/compare/1.2.0...1.2.1
 [1.2.0]: https://github.com/s3rgiosan/divi-migration/compare/1.1.0...1.2.0
