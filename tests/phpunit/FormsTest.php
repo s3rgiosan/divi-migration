@@ -296,6 +296,97 @@ class FormsTest extends TestCase {
 	}
 
 	/**
+	 * An opt-in with the form beside the header becomes a Columns block. The
+	 * header columns sit at the top and the form column at the middle, and
+	 * an image beside the text is 40% of the header's inner width.
+	 *
+	 * @return void
+	 */
+	public function test_optin_columns_follow_bloom_layout(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+
+		$options['optin_1']['form_orientation']  = 'right';
+		$options['optin_1']['image_orientation'] = 'left';
+		$options['optin_1']['image_url']         = [ 'url' => 'https://example.com/lorem.png' ];
+
+		update_option( 'et_bloom_options', $options );
+
+		$id     = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+		$status = $this->convert( [ $id ] )[ $id ];
+		$stored = $this->stored_content( $id );
+
+		$this->assertSame( 'converted', $status );
+		$this->assertSame( 2, substr_count( $stored, 'wp-block-column is-vertically-aligned-top' ) );
+		$this->assertSame( 1, substr_count( $stored, 'wp-block-column is-vertically-aligned-center' ) );
+		$this->assertStringContainsString( 'flex-basis:calc(26.4% + 3px)', $stored );
+		$this->assertStringContainsString( 'padding-top:30px;padding-right:15px;padding-bottom:30px;padding-left:30px;flex-basis:calc(26.4% + 3px)', $stored );
+		$this->assertStringContainsString( 'flex-basis:34%', $stored );
+		$this->assertStringContainsString( '"@mobile":{"spacing":{"padding":{"top":"30px","right":"30px","bottom":"15px","left":"30px"}}}', $stored );
+		$this->assertStringContainsString( '"@mobile":{"spacing":{"padding":{"top":"15px","right":"30px","bottom":"30px","left":"30px"}}}', $stored );
+		$this->assertStringContainsString( 'padding-bottom:0', $stored );
+		$this->assertStringNotContainsString( '"@tablet"', $stored );
+	}
+
+	/**
+	 * An image beside the text with the form below is a Columns block of its
+	 * own, which the theme stacks at tablet widths, so its stacked padding
+	 * starts on tablets.
+	 *
+	 * @return void
+	 */
+	public function test_optin_header_columns_stack_on_tablets(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+
+		$options['optin_1']['form_orientation']  = 'bottom';
+		$options['optin_1']['image_orientation'] = 'left';
+		$options['optin_1']['image_url']         = [ 'url' => 'https://example.com/lorem.png' ];
+
+		update_option( 'et_bloom_options', $options );
+
+		$id     = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+		$status = $this->convert( [ $id ] )[ $id ];
+		$stored = $this->stored_content( $id );
+		$first  = '{"spacing":{"padding":{"top":"30px","right":"30px","bottom":"15px","left":"30px"}}}';
+
+		$this->assertSame( 'converted', $status );
+		$this->assertStringContainsString( 'flex-basis:calc(40% + 3px)', $stored );
+		$this->assertStringContainsString( '"@tablet":' . $first . ',"@mobile":' . $first, $stored );
+	}
+
+	/**
+	 * The header text keeps a font-kerning style, its spans and strong
+	 * elements get Bloom's fonts, and its paragraphs get Bloom's top margin
+	 * unless they set their own.
+	 *
+	 * @return void
+	 */
+	public function test_optin_text_keeps_kerning_and_margin(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+
+		$options['optin_1']['optin_title']   = '&lt;h2&gt;Lorem &lt;strong&gt;dolor&lt;/strong&gt;&lt;/h2&gt;';
+		$options['optin_1']['header_font']   = 'Lorem Serif';
+		$options['optin_1']['body_font']     = 'Lorem Sans';
+		$options['optin_1']['optin_message'] = '&lt;p&gt;Lorem&lt;/p&gt;&lt;p style=&quot;margin: 0px;&quot;&gt;&lt;span class=&quot;s1&quot; style=&quot;font-kerning: none;&quot;&gt;Ipsum&lt;/span&gt;&lt;/p&gt;';
+
+		update_option( 'et_bloom_options', $options );
+
+		$id     = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+		$status = $this->convert( [ $id ] )[ $id ];
+		$stored = $this->stored_content( $id );
+
+		$this->assertSame( 'converted', $status );
+		$this->assertStringContainsString( '<span class="s1" style="font-family: \'Lorem Sans\'; font-kerning: none">Ipsum</span>', $stored );
+		$this->assertStringContainsString( '<strong style="font-family: \'Lorem Serif\';">dolor</strong>', $stored );
+		$this->assertSame( 1, substr_count( $stored, 'margin-top:0.5em' ) );
+	}
+
+	/**
 	 * A second run reuses the stored forms.
 	 *
 	 * @return void

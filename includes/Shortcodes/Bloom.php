@@ -84,7 +84,7 @@ class Bloom implements ShortcodeReplacement {
 
 		$form['attributes']['className'] = $light ? 'is-style-optin-light' : 'is-style-optin';
 
-		$text  = $this->header_html( $optin );
+		$text  = $this->inline_fonts( $this->header_html( $optin ), $optin );
 		$text  = '' !== $text ? [ Spec::raw( $text, $this->text_styles( $optin ) ) ] : [];
 		$inner = $this->layout( $optin, $this->image( $optin ), $text, $form );
 
@@ -199,7 +199,16 @@ class Bloom implements ShortcodeReplacement {
 		// Bloom stores its default empty title, and prints nothing for it.
 		$title = '&lt;h2&gt;&nbsp;&lt;/h2&gt;' !== $title ? str_replace( '&nbsp;', '', $title ) : '';
 
-		return trim( wp_kses_post( html_entity_decode( stripslashes( $title . $message ), ENT_QUOTES, 'UTF-8' ) ) );
+		// Pasted text can carry font-kerning, which changes where its lines wrap.
+		$allow_kerning = fn( array $styles ): array => [ ...$styles, 'font-kerning' ];
+
+		add_filter( 'safe_style_css', $allow_kerning );
+
+		$html = wp_kses_post( html_entity_decode( stripslashes( $title . $message ), ENT_QUOTES, 'UTF-8' ) );
+
+		remove_filter( 'safe_style_css', $allow_kerning );
+
+		return trim( $html );
 	}
 
 	/**
@@ -234,9 +243,86 @@ class Bloom implements ShortcodeReplacement {
 	}
 
 	/**
+	 * Gives the spans and strong elements of the header text Bloom's fonts.
+	 *
+	 * Bloom sets its header font on `h2 span` and `h2 strong`, and its body
+	 * font on `p span` and `p strong`. A font set on the paragraph itself
+	 * does not reach them.
+	 *
+	 * @param string $html  Header HTML.
+	 * @param array  $optin Opt-in options.
+	 * @return string
+	 */
+	private function inline_fonts( string $html, array $optin ): string {
+		$fonts = [
+			'H2' => $this->font_css( self::text( $optin['header_font'] ?? '' ) ),
+			'P'  => $this->font_css( self::text( $optin['body_font'] ?? '' ) ),
+		];
+
+		if ( '' === $html || '' === implode( '', $fonts ) ) {
+			return $html;
+		}
+
+		$processor = \WP_HTML_Processor::create_fragment( $html );
+
+		if ( null === $processor ) {
+			return $html;
+		}
+
+		while ( $processor->next_tag() ) {
+			if ( ! in_array( $processor->get_tag(), [ 'SPAN', 'STRONG' ], true ) ) {
+				continue;
+			}
+
+			$parent = array_values( array_intersect( array_reverse( $processor->get_breadcrumbs() ), [ 'P', 'H2' ] ) )[0] ?? '';
+			$font   = $fonts[ $parent ] ?? '';
+
+			if ( '' === $font ) {
+				continue;
+			}
+
+			$style = trim( (string) $processor->get_attribute( 'style' ) );
+
+			$processor->set_attribute( 'style', 'font-family: ' . $font . ';' . ( '' !== $style ? ' ' . $style : '' ) );
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Returns a font family as a CSS value: the theme preset variable when the
+	 * font is a theme font, or the quoted family name.
+	 *
+	 * @param string $family Font family name.
+	 * @return string
+	 */
+	private function font_css( string $family ): string {
+		if ( '' === $family ) {
+			return '';
+		}
+
+		$reference = $this->presets ? $this->presets->font_family( $family ) : $family;
+		$prefix    = 'var:preset|font-family|';
+
+		if ( str_starts_with( $reference, $prefix ) ) {
+			return 'var(--wp--preset--font-family--' . substr( $reference, strlen( $prefix ) ) . ')';
+		}
+
+		return "'" . str_replace( [ "'", '"', ';' ], '', $family ) . "'";
+	}
+
+	/**
 	 * Returns the blocks of Bloom's layout: the header (image and text) above
 	 * the form, or the header and the form side by side, with the image
 	 * beside the text, above or below it.
+	 *
+	 * Bloom's header has 15px of padding, and its image and text have 15px
+	 * each. Beside the form, the header is 66% wide and the form 34%. An image
+	 * beside the text is 40% of the header's inner width, its padding
+	 * included. The header columns sit at the top, and the form at the
+	 * middle. An image and text beside the form stack at 767px and below.
+	 * With the form below, they are a Columns block of their own, which the
+	 * theme stacks at 980px and below, so the stacked padding starts there.
 	 *
 	 * @param array      $optin Opt-in options.
 	 * @param array|null $image Image block spec.
@@ -245,16 +331,29 @@ class Bloom implements ShortcodeReplacement {
 	 * @return array[]
 	 */
 	private function layout( array $optin, ?array $image, array $text, array $form ): array {
-		$image_side = self::text( $optin['image_orientation'] ?? 'no_image' );
-		$form_side  = self::text( $optin['form_orientation'] ?? 'bottom' );
-		$header     = [];
+		$image_side  = self::text( $optin['image_orientation'] ?? 'no_image' );
+		$form_side   = self::text( $optin['form_orientation'] ?? 'bottom' );
+		$beside      = in_array( $form_side, [ 'left', 'right' ], true );
+		$image_width = $beside ? 'calc(26.4% + 3px)' : 'calc(40% + 3px)';
+		$header      = [];
+
+		// Stacked, the header's padding is above the first item and below the last.
+		$first_stacked  = self::padding( '30px', '30px', '15px', '30px' );
+		$last_stacked   = self::padding( '15px', '30px', '30px', '30px' );
+		$stacked_states = $beside ? [ '@mobile' ] : [ '@tablet', '@mobile' ];
 
 		switch ( null !== $image ? $image_side : 'no_image' ) {
 			case 'left':
-				$header = [ self::column( [ $image ], '28%' ), self::column( $text ) ];
+				$header = [
+					self::column( [ $image ], $image_width, self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked, $stacked_states ),
+					self::column( $text, '', self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked, $stacked_states ),
+				];
 				break;
 			case 'right':
-				$header = [ self::column( $text ), self::column( [ $image ], '28%' ) ];
+				$header = [
+					self::column( $text, '', self::padding( '30px', '15px', '30px', '30px' ), 'top', $first_stacked, $stacked_states ),
+					self::column( [ $image ], $image_width, self::padding( '30px', '30px', '30px', '15px' ), 'top', $last_stacked, $stacked_states ),
+				];
 				break;
 			case 'below':
 				$header = [ self::column( [ ...$text, $image ] ) ];
@@ -267,16 +366,18 @@ class Bloom implements ShortcodeReplacement {
 				break;
 		}
 
+		$form_column = self::column( [ $form ], '34%', self::padding( '40px', '30px', '40px', '30px' ), 'center' );
+
 		switch ( $form_side ) {
 			case 'right':
-				return [ self::columns( [ ...$header, self::column( [ $form ], '34%', '40px', '30px' ) ] ) ];
+				return [ Spec::block( 'core/columns', [], [ ...$header, $form_column ] ) ];
 			case 'left':
-				return [ self::columns( [ self::column( [ $form ], '34%', '40px', '30px' ), ...$header ] ) ];
+				return [ Spec::block( 'core/columns', [], [ $form_column, ...$header ] ) ];
 			default:
 				$form = Spec::block(
 					'core/group',
 					[
-						'style'  => [ 'spacing' => [ 'padding' => self::box( '40px', '30px' ) ] ],
+						'style'  => [ 'spacing' => [ 'padding' => self::padding( '40px', '30px', '40px', '30px' ) ] ],
 						'layout' => [ 'type' => 'default' ],
 					],
 					[ $form ]
@@ -285,7 +386,7 @@ class Bloom implements ShortcodeReplacement {
 				$header_count = count( $header );
 
 				if ( $header_count > 1 ) {
-					return [ self::columns( $header ), $form ];
+					return [ Spec::block( 'core/columns', [], $header ), $form ];
 				}
 
 				$text = array_merge( ...array_map( fn( array $column ) => $column['innerBlocks'], $header ) );
@@ -294,7 +395,7 @@ class Bloom implements ShortcodeReplacement {
 					Spec::block(
 						'core/group',
 						[
-							'style'  => [ 'spacing' => [ 'padding' => self::box( '15px', '15px' ) ] ],
+							'style'  => [ 'spacing' => [ 'padding' => self::padding( '30px', '30px', '30px', '30px' ) ] ],
 							'layout' => [ 'type' => 'default' ],
 						],
 						$text
@@ -335,29 +436,49 @@ class Bloom implements ShortcodeReplacement {
 			];
 		};
 
+		// Bloom's heading has no bottom padding.
+		$heading = $text( self::text( $optin['header_font'] ?? '' ), '24px', '1.1', $light ? '#ffffff' : 'rgba(0, 0, 0, 0.8)', [ 'fontWeight' => '600' ] );
+
+		$heading['style']['spacing'] = [ 'padding' => [ 'bottom' => '0' ] ];
+
+		// Bloom's paragraphs have a 0.5em top margin.
+		$paragraph = $text( self::text( $optin['body_font'] ?? '' ), '14px', '1.6', $light ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.5)' );
+
+		$paragraph['style']['spacing'] = [ 'margin' => [ 'top' => '0.5em' ] ];
+
 		return [
-			'core/heading'   => $text( self::text( $optin['header_font'] ?? '' ), '24px', '1.1', $light ? '#ffffff' : 'rgba(0, 0, 0, 0.8)', [ 'fontWeight' => '600' ] ),
-			'core/paragraph' => $text( self::text( $optin['body_font'] ?? '' ), '14px', '1.6', $light ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.5)' ),
+			'core/heading'   => $heading,
+			'core/paragraph' => $paragraph,
 		];
 	}
 
 	/**
-	 * Returns a Column block spec with Bloom's padding: 15px around the
-	 * header, 40px by 30px around the form.
+	 * Returns a Column block spec. Core aligns each column by its own class.
 	 *
-	 * @param array[] $inner      Inner block specs.
-	 * @param string  $width      Width, or empty to share the rest.
-	 * @param string  $vertical   Top and bottom padding.
-	 * @param string  $horizontal Right and left padding.
+	 * @param array[]               $inner     Inner block specs.
+	 * @param string                $width     Width, or empty to share the rest.
+	 * @param array<string, string> $padding   Padding box, 30px on each side by default.
+	 * @param string                $alignment Vertical alignment.
+	 * @param array<string, string> $stacked   Padding box when the columns stack, or empty to keep the padding.
+	 * @param string[]              $states    Viewport states where the columns stack.
 	 * @return array
 	 */
-	private static function column( array $inner, string $width = '', string $vertical = '15px', string $horizontal = '15px' ): array {
+	private static function column( array $inner, string $width = '', array $padding = [], string $alignment = 'top', array $stacked = [], array $states = [ '@mobile' ] ): array {
+		$style = [ 'spacing' => [ 'padding' => [] !== $padding ? $padding : self::padding( '30px', '30px', '30px', '30px' ) ] ];
+
+		if ( [] !== $stacked ) {
+			foreach ( $states as $state ) {
+				$style[ $state ] = [ 'spacing' => [ 'padding' => $stacked ] ];
+			}
+		}
+
 		return Spec::block(
 			'core/column',
 			array_filter(
 				[
-					'width' => '' !== $width ? $width : null,
-					'style' => [ 'spacing' => [ 'padding' => self::box( $vertical, $horizontal ) ] ],
+					'verticalAlignment' => $alignment,
+					'width'             => '' !== $width ? $width : null,
+					'style'             => $style,
 				]
 			),
 			$inner
@@ -365,28 +486,20 @@ class Bloom implements ShortcodeReplacement {
 	}
 
 	/**
-	 * Returns a Columns block spec, its columns centered vertically.
-	 *
-	 * @param array[] $columns Column block specs.
-	 * @return array
-	 */
-	private static function columns( array $columns ): array {
-		return Spec::block( 'core/columns', [ 'verticalAlignment' => 'center' ], $columns );
-	}
-
-	/**
 	 * Returns a padding box.
 	 *
-	 * @param string $vertical   Top and bottom.
-	 * @param string $horizontal Right and left.
+	 * @param string $top    Top.
+	 * @param string $right  Right.
+	 * @param string $bottom Bottom.
+	 * @param string $left   Left.
 	 * @return array<string, string>
 	 */
-	private static function box( string $vertical, string $horizontal ): array {
+	private static function padding( string $top, string $right, string $bottom, string $left ): array {
 		return [
-			'top'    => $vertical,
-			'right'  => $horizontal,
-			'bottom' => $vertical,
-			'left'   => $horizontal,
+			'top'    => $top,
+			'right'  => $right,
+			'bottom' => $bottom,
+			'left'   => $left,
 		];
 	}
 
