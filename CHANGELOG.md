@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-21
+
 ### Added
 
 - The converter applies Divi's settings migrations to content saved with older Divi versions, as Divi does before it renders: the old row and specialty section width (`use_custom_width`, `custom_width_px`, `custom_width_percent`, `width_unit`, `make_fullwidth`) becomes a row width, the column settings that an old row keeps per column (`bg_img_2`, `padding_top_1`, `parallax_1`) move to the columns, with the hover color under the column's `background__hover_enabled` switch, an old transparent section has no background color, and old image settings (`sticky`, `always_center_on_mobile`) become the bottom space and the tablet alignment.
@@ -235,7 +237,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.6.0...HEAD
+[1.6.0]: https://github.com/s3rgiosan/divi-migration/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/s3rgiosan/divi-migration/compare/1.4.1...1.5.0
 [1.4.1]: https://github.com/s3rgiosan/divi-migration/compare/1.4.0...1.4.1
 [1.4.0]: https://github.com/s3rgiosan/divi-migration/compare/1.3.1...1.4.0
