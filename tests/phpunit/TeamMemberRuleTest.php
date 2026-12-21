@@ -133,7 +133,7 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 
 	/**
 	 * In a narrower column, the image sits above the text, with Divi's space
-	 * below it.
+	 * below it. An image whose width is not known is 320px wide.
 	 *
 	 * @return void
 	 */
@@ -147,8 +147,27 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 		$this->assertSame( 'core/image', $group['innerBlocks'][0]['name'] );
 		$this->assertSame( 'center', $group['innerBlocks'][0]['attributes']['align'] );
 		$this->assertSame( '12px', $group['innerBlocks'][0]['attributes']['style']['spacing']['margin']['bottom'] );
-		$this->assertArrayNotHasKey( 'width', $group['innerBlocks'][0]['attributes'] );
+		$this->assertSame( '320px', $group['innerBlocks'][0]['attributes']['width'] );
 		$this->assertSame( 'is-style-text', $group['innerBlocks'][1]['attributes']['className'] );
+	}
+
+	/**
+	 * A module with an image and no text holds the image only, 320px wide,
+	 * without columns or space below the image.
+	 *
+	 * @return void
+	 */
+	public function test_image_without_text(): void {
+		$specs = $this->specs( '[et_pb_team_member image_url="https://example.org/portrait.jpg"][/et_pb_team_member]' );
+
+		$this->assertSame( [], $this->find( $specs, 'core/columns' ) );
+		$this->assertCount( 1, $specs[0]['innerBlocks'] );
+
+		$image = $specs[0]['innerBlocks'][0];
+
+		$this->assertSame( 'core/image', $image['name'] );
+		$this->assertSame( '320px', $image['attributes']['width'] );
+		$this->assertArrayNotHasKey( 'style', $image['attributes'] );
 	}
 
 	/**
@@ -252,6 +271,35 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A social link without a scheme stays a relative path, as the module
+	 * link does, and an unsafe link is dropped.
+	 *
+	 * @return void
+	 */
+	public function test_social_link_urls(): void {
+		$links = $this->find( $this->specs( '[et_pb_team_member name="Jane Roe" facebook_url="social/jane/" twitter_url="/social/jane/" linkedin_url="javascript:alert(1)"][/et_pb_team_member]' ), 'core/social-link' );
+
+		$this->assertSame(
+			[ 'social/jane/', '/social/jane/' ],
+			array_map( fn( array $link ) => $link['attributes']['url'], $links )
+		);
+	}
+
+	/**
+	 * A transparent icon color, which hides the icons, becomes Divi's gray.
+	 *
+	 * @return void
+	 */
+	public function test_transparent_icon_color(): void {
+		$links = $this->find( $this->specs( '[et_pb_team_member name="Jane Roe" facebook_url="https://facebook.com/example" icon_color="rgba(0,0,0,0)"][/et_pb_team_member]' ), 'core/social-links' )[0];
+		$gray  = $this->color( '#b2b2b2' );
+		$slug  = str_starts_with( $gray, 'var:preset|color|' ) ? substr( $gray, strlen( 'var:preset|color|' ) ) : '';
+
+		$this->assertSame( '#b2b2b2', $links['attributes']['iconColorValue'] );
+		$this->assertSame( '' !== $slug ? $slug : '#b2b2b2', $links['attributes']['iconColor'] ?? $links['attributes']['customIconColor'] );
+	}
+
+	/**
 	 * The module link links the name and the image, and opens them in a new
 	 * tab when Divi says so.
 	 *
@@ -270,7 +318,7 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 
 	/**
 	 * The name, the position and the text take their own text alignment,
-	 * or the module's.
+	 * or the module's. The text styles go on a Group around the text.
 	 *
 	 * @return void
 	 */
@@ -291,13 +339,45 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 
 		$body = $specs[0]['innerBlocks'][0]['innerBlocks'][2];
 
-		$this->assertSame( 'center', $body['apply']->{'core/paragraph'}['style']['typography']['textAlign'] );
-		$this->assertSame( '18px', $body['apply']->{'core/paragraph'}['style']['typography']['fontSize'] );
+		$this->assertSame( 'core/group', $body['name'] );
+		$this->assertSame( '18px', $body['attributes']['style']['typography']['fontSize'] );
+		$this->assertSame( 'center', $body['innerBlocks'][0]['apply']->{'core/paragraph'}['style']['typography']['textAlign'] );
 
 		$style = $specs[0]['attributes']['style'];
 
 		$this->assertSame( '2px', $style['border']['width'] );
 		$this->assertSame( $this->color( '#ffffff' ), $style['color']['text'] );
+	}
+
+	/**
+	 * Justified text alignment of the name, the position and the text is
+	 * left, and the report notes it.
+	 *
+	 * @return void
+	 */
+	public function test_justified_text_is_left(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[et_pb_team_member name="Jane Roe" position="Lorem" header_text_align="justified" position_text_align="justified" body_text_align="justified"]<p>Dolor.</p>[/et_pb_team_member]' );
+		$text      = $specs[0]['innerBlocks'][0]['innerBlocks'];
+
+		$this->assertSame( 'left', $text[0]['attributes']['style']['typography']['textAlign'] );
+		$this->assertSame( 'left', $text[1]['attributes']['style']['typography']['textAlign'] );
+		$this->assertSame( 'left', $text[2]['apply']->{'core/paragraph'}['style']['typography']['textAlign'] );
+		$this->assertSame( 3, $converter->report()['et_pb_team_member']['justified text set to left'] );
+	}
+
+	/**
+	 * The text color and size reach the lists in the text through the Group
+	 * around the text.
+	 *
+	 * @return void
+	 */
+	public function test_text_styles_reach_lists(): void {
+		$converter = Converter::create();
+		$markup    = $converter->serializer()->serialize( $converter->convert_content( '[et_pb_team_member name="Jane Roe" body_font_size="18px" body_text_color="#112233"]<p>Dolor.</p><ul><li>Lorem</li></ul>[/et_pb_team_member]' ) );
+
+		$this->assertStringContainsString( '<div class="wp-block-group has-text-color" style="color:#112233;font-size:18px"><!-- wp:paragraph -->', $markup );
+		$this->assertStringContainsString( '<ul class="wp-block-list">', $markup );
 	}
 
 	/**

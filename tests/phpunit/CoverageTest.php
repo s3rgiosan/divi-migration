@@ -342,6 +342,7 @@ class CoverageTest extends TestCase {
 
 	/**
 	 * The person rule declares its content, link and social link settings.
+	 * Its text alignments are partial, because justified becomes left.
 	 *
 	 * @return void
 	 */
@@ -355,7 +356,7 @@ class CoverageTest extends TestCase {
 			[ 'position', Declaration::HANDLED ],
 			[ 'image_url', Declaration::HANDLED ],
 			[ 'facebook_url', Declaration::HANDLED ],
-			[ 'header_text_align', Declaration::HANDLED ],
+			[ 'header_text_align', Declaration::PARTIAL ],
 			[ 'google_url', Declaration::NOTED ],
 			[ 'link_option_url', Declaration::PARTIAL ],
 		];

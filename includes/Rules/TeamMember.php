@@ -18,7 +18,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * In a full-width, two-thirds or three-quarters column, the image sits left
  * of the text in a Columns block, which stacks on phones. In a narrower
- * column, the image sits above the text. The image is at most 320px wide.
+ * column, or without text, the image sits above the text or alone. The image
+ * is at most 320px wide, and 320px wide when its width is not known.
  */
 class TeamMember extends Module implements Covered {
 
@@ -104,7 +105,7 @@ class TeamMember extends Module implements Covered {
 
 		if ( [] === $image ) {
 			$inner = $text;
-		} elseif ( $this->is_side_by_side( $converter ) ) {
+		} elseif ( [] !== $text && $this->is_side_by_side( $converter ) ) {
 			$inner = [
 				Spec::block(
 					'core/columns',
@@ -125,10 +126,14 @@ class TeamMember extends Module implements Covered {
 				),
 			];
 		} else {
-			$image[0]['attributes']['style']['spacing']['margin']['bottom'] = self::STACKED_IMAGE_GAP;
+			// The image sits above the text, or stands alone.
+			if ( [] !== $text ) {
+				$image[0]['attributes']['style']['spacing']['margin']['bottom'] = self::STACKED_IMAGE_GAP;
+			}
 
-			$width = self::image_width( $node->attr( 'image_url' ), '' );
+			$width = self::image_width( $node->attr( 'image_url' ), self::IMAGE_WIDTH . 'px' );
 
+			// A narrower image keeps its own width.
 			if ( self::IMAGE_WIDTH . 'px' === $width ) {
 				$image[0]['attributes']['width'] = $width;
 			}
@@ -162,9 +167,12 @@ class TeamMember extends Module implements Covered {
 					$this->typography_coverage( 'header' ),
 					$this->typography_coverage( 'body' ),
 					$this->typography_coverage( 'position' ),
-					$this->alignment_coverage( 'text_orientation' )
+					$this->alignment_coverage( 'text_orientation' ),
+					$this->alignment_coverage( 'header_text_align' ),
+					$this->alignment_coverage( 'position_text_align' ),
+					$this->alignment_coverage( 'body_text_align' )
 				)
-				->handled( [ 'name', 'position', 'image_url', 'header_level', 'header_text_align', 'body_text_align', 'position_text_align', 'facebook_url', 'twitter_url', 'linkedin_url', 'icon_color', 'link_option_url_new_window' ] )
+				->handled( [ 'name', 'position', 'image_url', 'header_level', 'facebook_url', 'twitter_url', 'linkedin_url', 'icon_color', 'link_option_url_new_window' ] )
 				->partial( [ 'use_icon_font_size', 'icon_font_size' ], Declaration::DESKTOP, 'the nearest Social Icons size: 16, 24, 36 or 48px' )
 				->partial( [ 'link_option_url' ], Declaration::DESKTOP, 'links the name and the image; Divi makes the whole module clickable' )
 				->noted( [ 'google_url' ], 'Google+ link' ),
@@ -265,7 +273,7 @@ class TeamMember extends Module implements Covered {
 		if ( '' !== $name ) {
 			$heading_style = new StyleSet();
 			$this->typography( $node, 'header', $heading_style, $presets );
-			$heading_style->set_value( [ 'typography', 'textAlign' ], $node->attr( 'header_text_align', $align ) );
+			$heading_style->set_value( [ 'typography', 'textAlign' ], $this->text_align( $node, 'header_text_align', $align, $converter ) );
 
 			$content = esc_html( $name );
 			$link    = self::link( $node );
@@ -285,7 +293,7 @@ class TeamMember extends Module implements Covered {
 			$position_style->set_value( [ 'color', 'text' ], $presets->color( self::POSITION_COLOR ) );
 			$position_style->set_value( [ 'spacing', 'padding', 'bottom' ], self::POSITION_PADDING );
 			$this->typography( $node, 'position', $position_style, $presets );
-			$position_style->set_value( [ 'typography', 'textAlign' ], $node->attr( 'position_text_align', $align ) );
+			$position_style->set_value( [ 'typography', 'textAlign' ], $this->text_align( $node, 'position_text_align', $align, $converter ) );
 
 			$blocks[] = Spec::block(
 				'core/paragraph',
@@ -301,11 +309,24 @@ class TeamMember extends Module implements Covered {
 		if ( [] !== $variants ) {
 			$body_style = new StyleSet();
 			$this->typography( $node, 'body', $body_style, $presets );
-			$body_style->set_value( [ 'typography', 'textAlign' ], $node->attr( 'body_text_align', $align ) );
 
-			$apply = $body_style->is_empty() ? [] : [ 'core/paragraph' => [ 'style' => $body_style->to_style() ] ];
+			// The text settings go on a Group, so the lists and headings in the text get them too.
+			$body_align = $this->text_align( $node, 'body_text_align', $align, $converter );
+			$apply      = '' !== $body_align ? [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $body_align ] ] ] ] : [];
+			$build      = fn( string $body ) => $body_style->is_empty()
+				? [ Spec::raw( wpautop( $body ), $apply ) ]
+				: [
+					Spec::block(
+						'core/group',
+						[
+							'layout' => [ 'type' => 'default' ],
+							'style'  => $body_style->to_style(),
+						],
+						[ Spec::raw( wpautop( $body ), $apply ) ]
+					),
+				];
 
-			array_push( $blocks, ...$this->variant_blocks( $variants, fn( string $body ) => [ Spec::raw( wpautop( $body ), $apply ) ] ) );
+			array_push( $blocks, ...$this->variant_blocks( $variants, $build ) );
 		}
 
 		array_push( $blocks, ...$this->social_links( $node, $converter, $align ) );
@@ -341,7 +362,7 @@ class TeamMember extends Module implements Covered {
 		$links = [];
 
 		foreach ( self::SERVICES as $attribute => $service ) {
-			$url = esc_url_raw( $node->attr( $attribute ) );
+			$url = self::url( $node->attr( $attribute ) );
 
 			if ( '' !== $url ) {
 				$links[] = Spec::block(
@@ -360,6 +381,12 @@ class TeamMember extends Module implements Covered {
 
 		$color  = $node->attr( 'icon_color', self::ICON_COLOR );
 		$preset = $converter->presets->color( $color );
+
+		// A transparent color hides the icons, so they take Divi's gray.
+		if ( '' === $preset ) {
+			$color  = self::ICON_COLOR;
+			$preset = $converter->presets->color( $color );
+		}
 
 		$attributes = [
 			'className'      => 'is-style-logos-only',
@@ -400,7 +427,9 @@ class TeamMember extends Module implements Covered {
 		if ( $node->is_on( 'use_icon_font_size' ) ) {
 			$value = Values::with_unit( $node->attr( 'icon_font_size' ) );
 
-			if ( 1 === preg_match( '/^(\d*\.?\d+)px$/', $value, $matches ) ) {
+			$found = preg_match( '/^(\d*\.?\d+)px$/', $value, $matches );
+
+			if ( 1 === $found ) {
 				$size = (float) $matches[1];
 			}
 		}
