@@ -34,7 +34,8 @@ class Fallback implements Rule {
 
 		$content = trim( $node->content );
 
-		if ( '' !== $content ) {
+		// The converter keeps the text of a section, row or column in place among its children.
+		if ( '' !== $content && ! Converter::keeps_text( $node->tag ) ) {
 			$specs[] = Spec::raw( $content );
 		}
 

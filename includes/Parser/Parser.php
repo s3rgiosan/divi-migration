@@ -75,9 +75,7 @@ class Parser {
 			$text              = substr( $content, $offset, $position - $offset );
 			$current->content .= $text;
 
-			if ( $current === $root ) {
-				$this->add_segment( $root, $text );
-			}
+			$this->add_segment( $current, $text );
 
 			$offset = $position + strlen( $match[0][0] );
 
@@ -111,9 +109,7 @@ class Parser {
 
 		$last->content .= $tail;
 
-		if ( $last === $root ) {
-			$this->add_segment( $root, $tail );
-		}
+		$this->add_segment( $last, $tail );
 
 		return $root;
 	}
@@ -128,20 +124,20 @@ class Parser {
 	}
 
 	/**
-	 * Records root text under the index of the child that follows it.
+	 * Records a node's text under the index of the child that follows it.
 	 *
-	 * @param Node   $root Root node.
-	 * @param string $text Text found at the root.
+	 * @param Node   $node Node that holds the text.
+	 * @param string $text Text found in the node, outside its child modules.
 	 * @return void
 	 */
-	private function add_segment( Node $root, string $text ): void {
+	private function add_segment( Node $node, string $text ): void {
 		if ( '' === $text ) {
 			return;
 		}
 
-		$index = count( $root->children );
+		$index = count( $node->children );
 
-		$root->segments[ $index ] = ( $root->segments[ $index ] ?? '' ) . $text;
+		$node->segments[ $index ] = ( $node->segments[ $index ] ?? '' ) . $text;
 	}
 
 	/**

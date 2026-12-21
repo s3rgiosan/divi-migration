@@ -275,6 +275,11 @@ final class Reuse {
 	 * Returns a module tree as nested arrays, without the volatile settings
 	 * and with spaces collapsed in the text.
 	 *
+	 * Convert keeps the text of a section, row or column in its place among
+	 * the children, so the shape of a node with children also holds the
+	 * position of each piece of text that is not blank. A node without
+	 * children or without such text has no positions in its shape.
+	 *
 	 * @param Node $node Module.
 	 * @return array
 	 */
@@ -287,12 +292,30 @@ final class Reuse {
 
 		ksort( $attrs );
 
-		return [
+		$shape = [
 			$node->tag,
 			$attrs,
 			trim( (string) preg_replace( '/\s+/', ' ', $node->content ) ),
 			array_map( [ self::class, 'shape' ], $node->children ),
 		];
+
+		$segments = [];
+
+		foreach ( $node->segments as $index => $text ) {
+			$collapsed = trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+
+			if ( '' !== $collapsed ) {
+				$segments[ $index ] = $collapsed;
+			}
+		}
+
+		if ( [] !== $node->children && [] !== $segments ) {
+			ksort( $segments );
+
+			$shape[] = $segments;
+		}
+
+		return $shape;
 	}
 
 	/**

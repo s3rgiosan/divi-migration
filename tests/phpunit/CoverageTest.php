@@ -578,22 +578,44 @@ class CoverageTest extends TestCase {
 			],
 			$this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' )
 		);
-		$this->assertSame( 'not a Divi module; convert drops it in et_pb_column', $this->find_row( 'lorem_slider', Report::WHOLE_MODULE, '' )['note'] );
+		$this->assertSame( 'not a Divi module; convert keeps it in the text of et_pb_column', $this->find_row( 'lorem_slider', Report::WHOLE_MODULE, '' )['note'] );
 		$this->assertNull( $this->find_row( 'Note', Report::WHOLE_MODULE, '' ) );
 		$this->assertContains( 'Posts with modules or shortcodes without a rule: 1', $this->messages( 'log' ) );
 	}
 
 	/**
-	 * Convert drops the text of a column, with its shortcodes, and keeps
-	 * the text of a Text module, as the shortcode rows say.
+	 * Convert keeps the text of a column, with its shortcodes, before the
+	 * Text module that follows it, as the shortcode rows say.
 	 *
 	 * @return void
 	 */
-	public function test_convert_drops_column_text(): void {
+	public function test_convert_keeps_column_text(): void {
 		$specs = (string) wp_json_encode( Converter::create()->convert_content( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][lorem_slider id="1"][et_pb_text]<p>[ipsum_list count="2"]</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' ) );
 
-		$this->assertStringNotContainsString( 'lorem_slider', $specs );
-		$this->assertStringContainsString( 'ipsum_list', $specs );
+		$slider = strpos( $specs, 'lorem_slider' );
+		$list   = strpos( $specs, 'ipsum_list' );
+
+		$this->assertIsInt( $slider );
+		$this->assertIsInt( $list );
+		$this->assertLessThan( $list, $slider );
+	}
+
+	/**
+	 * A shortcode that wraps modules in a column has a note that convert
+	 * drops it there. The same shortcode closed in the column's text stays.
+	 *
+	 * @return void
+	 */
+	public function test_wrapping_shortcode_note_says_convert_drops_it(): void {
+		$this->insert_post( $this->divi_page( '[lorem_restrict level="2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/lorem_restrict][lorem_restrict level="3"]Ipsum[/lorem_restrict]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'lorem_restrict', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( Report::NO_RULE, $row['status'] );
+		$this->assertSame( 2, $row['uses'] );
+		$this->assertSame( 'not a Divi module; convert keeps it in the text of et_pb_column; convert drops it where it wraps modules in et_pb_column', $row['note'] );
 	}
 
 	/**
