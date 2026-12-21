@@ -18,6 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * A section with a width, a maximum width or an alignment keeps them through
  * a full-width wrapper Group. A section that holds a row with its own width
  * sets its wide size to 100%, so that row spans the section's content box.
+ * In that section, a row with a side margin on tablets or phones sits in a
+ * wide-aligned Group, so the margin applies.
  */
 class Section extends Module {
 
@@ -53,6 +55,8 @@ class Section extends Module {
 		if ( ! $is_fullwidth && $has_sized_row ) {
 			$attributes['layout']['contentSize'] = self::THEME_CONTENT_SIZE;
 			$attributes['layout']['wideSize']    = '100%';
+
+			$inner = array_map( [ self::class, 'keep_side_margins' ], $inner );
 		}
 
 		$layout = $this->sized_layout( $node );
@@ -104,5 +108,54 @@ class Section extends Module {
 				$columns
 			),
 		];
+	}
+
+	/**
+	 * Wraps a row that has a side margin on tablets or phones in a
+	 * wide-aligned Group, so the margin applies.
+	 *
+	 * A section with its own content and wide sizes prints `auto !important`
+	 * side margins for its children after the children's viewport styles, so
+	 * these win over the row's side margins. The wrapper spans the section's
+	 * content box. For a row with its own width, the wrapper has the default
+	 * layout, which sets no side margins, and the row is not aligned. For
+	 * another row, the wrapper has a constrained layout without sizes: the
+	 * row gets the theme's content size and centring from the global styles,
+	 * which print before the row's viewport styles, as in a section without
+	 * sizes.
+	 *
+	 * @param array $spec Block spec of a row.
+	 * @return array
+	 */
+	private static function keep_side_margins( array $spec ): array {
+		$style = $spec['attributes']['style'] ?? [];
+		$align = $spec['attributes']['align'] ?? '';
+
+		$has_side_margin = false;
+
+		foreach ( [ '@tablet', '@mobile' ] as $state ) {
+			$margin = $style[ $state ]['spacing']['margin'] ?? [];
+
+			if ( isset( $margin['left'] ) || isset( $margin['right'] ) ) {
+				$has_side_margin = true;
+			}
+		}
+
+		if ( ! $has_side_margin || ! in_array( $align, [ '', Row::SIZED_ALIGN ], true ) ) {
+			return $spec;
+		}
+
+		$is_sized = Row::SIZED_ALIGN === $align;
+
+		unset( $spec['attributes']['align'] );
+
+		return Spec::block(
+			'core/group',
+			[
+				'align'  => Row::SIZED_ALIGN,
+				'layout' => [ 'type' => $is_sized ? 'default' : 'constrained' ],
+			],
+			[ $spec ]
+		);
 	}
 }

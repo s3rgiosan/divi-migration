@@ -463,6 +463,28 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A grid card has the height of its content, as in Divi. Its title
+	 * keeps the theme's heading padding and loses the bottom padding on
+	 * phones.
+	 *
+	 * @return void
+	 */
+	public function test_blog_grid_card_height_and_title_padding(): void {
+		$specs = $this->specs( '[et_pb_blog fullwidth="off"][/et_pb_blog]' );
+		$card  = $this->find( $specs, 'core/post-template' )[0]['innerBlocks'][0]['attributes']['style'];
+		$title = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'];
+
+		$this->assertArrayNotHasKey( 'dimensions', $card );
+		$this->assertSame( '19px', $card['spacing']['padding']['top'] );
+		$this->assertSame( '0px', $title['@mobile']['spacing']['padding']['bottom'] );
+		$this->assertArrayNotHasKey( 'padding', $title['spacing'] ?? [] );
+
+		$list = $this->find( $this->specs( '[et_pb_blog][/et_pb_blog]' ), 'core/post-template' )[0]['innerBlocks'][0]['attributes'];
+
+		$this->assertArrayNotHasKey( 'style', $list );
+	}
+
+	/**
 	 * A grid of posts shows as many posts per row as Divi does for the
 	 * columns that hold it, then two on tablets and one on phones.
 	 *
@@ -586,6 +608,85 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( 'is-style-lorem', $wrapper['attributes']['className'] );
 		$this->assertSame( 'core/columns', $wrapper['innerBlocks'][0]['name'] );
 		$this->assertArrayNotHasKey( 'className', $wrapper['innerBlocks'][0]['attributes'] );
+	}
+
+	/**
+	 * In a section with a sized row, a row with a side margin on tablets or
+	 * phones sits in a wide-aligned Group, so the section's centring does not
+	 * replace the margin. A sized row's wrapper has the default layout, and
+	 * the row is not aligned. Another row's wrapper has a constrained layout
+	 * without sizes. Rows without side margins, and rows in a section without
+	 * a sized row, are not wrapped.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_in_section_with_sized_row(): void {
+		$margins = 'custom_margin_tablet="|50px||50px|false|false" custom_margin_phone="|20px||20px|false|false" custom_margin_last_edited="on|phone"';
+		$section = $this->specs( '[et_pb_section][et_pb_row max_width="800px" ' . $margins . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][et_pb_row ' . $margins . '][et_pb_column type="4_4"]Ipsum[/et_pb_column][/et_pb_row][et_pb_row][et_pb_column type="4_4"]Dolor[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+		$plain   = $this->specs( '[et_pb_section][et_pb_row][et_pb_column type="4_4"]Dolor[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+		$control = $this->specs( '[et_pb_section][et_pb_row ' . $margins . '][et_pb_column type="4_4"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		[ $sized_wrapper, $row_wrapper, $row ] = $section['innerBlocks'];
+
+		$this->assertSame( '100%', $section['attributes']['layout']['wideSize'] );
+
+		$this->assertSame( 'core/group', $sized_wrapper['name'] );
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [ 'type' => 'default' ],
+			],
+			$sized_wrapper['attributes']
+		);
+		$this->assertArrayNotHasKey( 'align', $sized_wrapper['innerBlocks'][0]['attributes'] );
+		$this->assertSame( '800px', $sized_wrapper['innerBlocks'][0]['attributes']['layout']['contentSize'] );
+		$this->assertSame( '50px', $sized_wrapper['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+		$this->assertSame( '20px', $sized_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin']['right'] );
+
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [ 'type' => 'constrained' ],
+			],
+			$row_wrapper['attributes']
+		);
+		$this->assertSame( '50px', $row_wrapper['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+
+		$this->assertSame( $plain['innerBlocks'][0], $row );
+
+		$this->assertCount( 1, $control['innerBlocks'] );
+		$this->assertSame( '50px', $control['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+	}
+
+	/**
+	 * A side margin on phones only, or on one side only, also puts the row in
+	 * a wide-aligned Group. In a section with its own width, the wrappers sit
+	 * in the section Group inside the full-width Group. A sized row without
+	 * side margins is not wrapped.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_on_one_side_or_phones(): void {
+		$phone   = 'custom_margin_phone="|||20px|false|false" custom_margin_last_edited="on|phone"';
+		$wrapper = $this->specs( '[et_pb_section max_width="900px"][et_pb_row max_width="800px"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][et_pb_row ' . $phone . '][et_pb_column type="4_4"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		$this->assertSame( 'full', $wrapper['attributes']['align'] );
+		$this->assertSame( '900px', $wrapper['attributes']['layout']['contentSize'] );
+
+		[ $sized, $row_wrapper ] = $wrapper['innerBlocks'][0]['innerBlocks'];
+
+		$this->assertSame( '100%', $wrapper['innerBlocks'][0]['attributes']['layout']['wideSize'] );
+		$this->assertSame( 'wide', $sized['attributes']['align'] );
+		$this->assertSame( '800px', $sized['attributes']['layout']['contentSize'] );
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [ 'type' => 'constrained' ],
+			],
+			$row_wrapper['attributes']
+		);
+		$this->assertSame( '20px', $row_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin']['left'] );
+		$this->assertArrayNotHasKey( 'right', $row_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin'] );
 	}
 
 	/**
