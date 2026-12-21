@@ -133,7 +133,9 @@ class FullwidthHeader extends Module implements Covered {
 			$block = Spec::block( 'core/group', $attributes, $inner );
 		}
 
-		if ( [] === $this->sized_layout( $node ) ) {
+		$sized = $this->sized_layout( $node );
+
+		if ( [] === $sized ) {
 			return [ $block ];
 		}
 
@@ -170,14 +172,15 @@ class FullwidthHeader extends Module implements Covered {
 			->handled( [ 'title_font_color', 'subhead_font_color', 'content_font_color' ], Declaration::DESKTOP, 'the text color of content saved before Divi 3.0.84' )
 			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'empty sides keep Divi\'s 50px top and bottom padding, 0 on a fullscreen header' )
 			->partial( [ 'min_height' ], [ 'tablet', 'phone' ], 'lost on a Cover block: a header with a background image or video, or a fullscreen header' )
-			->handled( [ 'background_enable_color', 'background_enable_image', 'background_image', 'background_video_mp4', 'background_video_webm', 'parallax', 'parallax_method' ] )
+			->handled( [ 'background_enable_color', 'background_enable_image', 'background_image', 'background_video_mp4', 'background_video_webm', 'parallax' ] )
 			->handled( $gradient )
 			->partial( [ 'background_color_gradient_overlays_image' ], Declaration::DESKTOP, 'with a background image, the gradient shows only when it overlays the image and the header has no overlay color' )
 			->partial( [ 'background_color' ], Declaration::DESKTOP, 'hidden behind a background image or video; an empty color is Divi\'s accent color' )
 			->partial( [ 'background_overlay_color' ], Declaration::DESKTOP, 'shows only over a background image or video' )
 			->handled( [ 'background_position' ], Declaration::DESKTOP, 'the Cover focal point' )
 			->partial( [ 'background_repeat' ], Declaration::DESKTOP, 'any repeat repeats on both axes' )
-			->partial( [ 'background_size' ], Declaration::DESKTOP, 'a Cover block always covers, unless the image repeats' )
+			->ignored( [ 'parallax_method' ], 'the Cover block has one parallax mode' )
+			->ignored( [ 'background_size' ], 'a Cover block always covers, unless the image repeats' )
 			->noted( [ 'header_scroll_down' ], 'scroll down icon' )
 			->ignored( [ 'scroll_down_icon', 'scroll_down_icon_color', 'scroll_down_icon_size' ], 'the scroll down icon is not converted' );
 
@@ -218,8 +221,11 @@ class FullwidthHeader extends Module implements Covered {
 		$attrs = $node->attrs;
 
 		foreach ( self::FONT_GROUPS as $group ) {
-			if ( '' === $node->attr( $group . '_text_color' ) && '' !== $node->attr( $group . '_font_color' ) ) {
-				$attrs[ $group . '_text_color' ] = $node->attr( $group . '_font_color' );
+			$text_color = $node->attr( $group . '_text_color' );
+			$font_color = $node->attr( $group . '_font_color' );
+
+			if ( '' === $text_color && '' !== $font_color ) {
+				$attrs[ $group . '_text_color' ] = $font_color;
 			}
 		}
 
@@ -265,13 +271,15 @@ class FullwidthHeader extends Module implements Covered {
 	private function background_data( Node $node, Converter $converter ): array {
 		$presets = $converter->presets;
 
-		$color = '';
+		$enable_color = $node->attr( 'background_enable_color', 'on' );
+		$enable_image = $node->attr( 'background_enable_image', 'on' );
+		$color        = '';
 
-		if ( 'off' !== $node->attr( 'background_enable_color', 'on' ) ) {
+		if ( 'off' !== $enable_color ) {
 			$color = $presets->color( $node->attr( 'background_color', self::accent_color() ) );
 		}
 
-		$image = 'off' !== $node->attr( 'background_enable_image', 'on' ) ? $node->attr( 'background_image' ) : '';
+		$image = 'off' !== $enable_image ? $node->attr( 'background_image' ) : '';
 
 		return [
 			'color'      => $color,
@@ -336,8 +344,10 @@ class FullwidthHeader extends Module implements Covered {
 			'style'    => $style->to_style(),
 		];
 
+		$layout = $node->attr( 'background_layout', 'dark' );
+
 		// The Cover's light mode gives its text a dark color when the header sets none.
-		if ( 'light' === $node->attr( 'background_layout', 'dark' ) ) {
+		if ( 'light' === $layout ) {
 			$attributes['isDark'] = false;
 		}
 
@@ -356,7 +366,9 @@ class FullwidthHeader extends Module implements Covered {
 				$attributes['focalPoint'] = $focal_point;
 			}
 
-			if ( 'no-repeat' !== $node->attr( 'background_repeat', 'no-repeat' ) ) {
+			$repeat = $node->attr( 'background_repeat', 'no-repeat' );
+
+			if ( 'no-repeat' !== $repeat ) {
 				$attributes['isRepeated'] = true;
 			}
 
@@ -381,7 +393,9 @@ class FullwidthHeader extends Module implements Covered {
 
 		$attributes = array_merge( $attributes, self::cover_height( $node, $fullscreen ) );
 
-		if ( $fullscreen && 'bottom' === $node->attr( 'content_orientation' ) ) {
+		$content_orientation = $node->attr( 'content_orientation' );
+
+		if ( $fullscreen && 'bottom' === $content_orientation ) {
 			$attributes['contentPosition'] = 'bottom center';
 		}
 

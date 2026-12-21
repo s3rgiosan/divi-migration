@@ -274,6 +274,63 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A background video makes a Cover with the video: the MP4 file, or the
+	 * WebM file when there is no MP4 file. Parallax applies to a background
+	 * image with either parallax method.
+	 *
+	 * @return void
+	 */
+	public function test_background_video_and_parallax(): void {
+		$mp4 = $this->specs( '[et_pb_fullwidth_header title="Lorem" background_video_mp4="https://example.org/lorem.mp4" background_video_webm="https://example.org/lorem.webm"][/et_pb_fullwidth_header]' )[0];
+
+		$this->assertSame( 'core/cover', $mp4['name'] );
+		$this->assertSame( 'video', $mp4['attributes']['backgroundType'] );
+		$this->assertSame( 'https://example.org/lorem.mp4', $mp4['attributes']['url'] );
+		$this->assertSame( 'Lorem', $this->find( [ $mp4 ], 'core/heading' )[0]['attributes']['content'] );
+
+		$webm = $this->specs( '[et_pb_fullwidth_header title="Lorem" background_video_webm="https://example.org/lorem.webm"][/et_pb_fullwidth_header]' )[0];
+
+		$this->assertSame( 'core/cover', $webm['name'] );
+		$this->assertSame( 'https://example.org/lorem.webm', $webm['attributes']['url'] );
+
+		foreach ( [ 'on', 'off' ] as $method ) {
+			$parallax = $this->specs( sprintf( '[et_pb_fullwidth_header title="Lorem" background_image="https://example.org/bg.jpg" parallax="on" parallax_method="%s"][/et_pb_fullwidth_header]', $method ) )[0];
+
+			$this->assertTrue( $parallax['attributes']['hasParallax'], $method );
+		}
+	}
+
+	/**
+	 * Left-aligned text with a header image makes two columns: the content
+	 * first, then the image, each with its own vertical alignment.
+	 *
+	 * @return void
+	 */
+	public function test_left_text_with_image(): void {
+		$specs   = $this->specs( '[et_pb_fullwidth_header title="Lorem" subhead="Ipsum" text_orientation="left" content_orientation="bottom" image_orientation="center" header_image_url="https://example.org/header.jpg"]<p>Dolor</p>[/et_pb_fullwidth_header]' );
+		$columns = $this->find( $specs, 'core/columns' );
+
+		$this->assertCount( 1, $columns );
+
+		[ $text, $image ] = $columns[0]['innerBlocks'];
+
+		$this->assertCount( 2, $columns[0]['innerBlocks'] );
+		$this->assertSame( 'bottom', $text['attributes']['verticalAlignment'] );
+		$this->assertSame( 'center', $image['attributes']['verticalAlignment'] );
+
+		// The content column holds the header text and no image.
+		$this->assertSame( 'Lorem', $this->find( [ $text ], 'core/heading' )[0]['attributes']['content'] );
+		$this->assertSame( 'Ipsum', $this->find( [ $text ], 'core/paragraph' )[0]['attributes']['content'] );
+		$this->assertSame( [], $this->find( [ $text ], 'core/image' ) );
+
+		// The image column holds the header image only.
+		$this->assertCount( 1, $image['innerBlocks'] );
+		$this->assertSame( 'core/image', $image['innerBlocks'][0]['name'] );
+		$this->assertSame( 'https://example.org/header.jpg', $image['innerBlocks'][0]['attributes']['url'] );
+		$this->assertSame( 'left', $this->find( $specs, 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );
+	}
+
+	/**
 	 * The two buttons share one Buttons block, aligned with the text, with
 	 * Divi's space above and between them. Each button keeps its own
 	 * custom styles.

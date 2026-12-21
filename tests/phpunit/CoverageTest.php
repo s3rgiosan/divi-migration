@@ -313,12 +313,13 @@ class CoverageTest extends TestCase {
 
 	/**
 	 * The full-width header rule declares its content, background, image and
-	 * scroll down settings.
+	 * scroll down settings. The Cover block ignores the parallax method and
+	 * the background size.
 	 *
 	 * @return void
 	 */
 	public function test_fullwidth_header_rows(): void {
-		$this->insert_post( $this->divi_page( '[et_pb_fullwidth_header title="Lorem" title_level="h2" background_image="https://example.org/bg.jpg" background_overlay_color="rgba(0,0,0,0.5)" header_scroll_down="on" scroll_down_icon_color="#112233" button_one_text="Ipsum" title_text_shadow_style="preset1"]<p>Dolor</p>[/et_pb_fullwidth_header]' ) );
+		$this->insert_post( $this->divi_page( '[et_pb_fullwidth_header title="Lorem" title_level="h2" background_image="https://example.org/bg.jpg" background_overlay_color="rgba(0,0,0,0.5)" header_scroll_down="on" scroll_down_icon_color="#112233" button_one_text="Ipsum" title_text_shadow_style="preset1" parallax="on" parallax_method="off" background_size="contain"]<p>Dolor</p>[/et_pb_fullwidth_header]' ) );
 
 		$this->analyze();
 
@@ -331,6 +332,9 @@ class CoverageTest extends TestCase {
 			[ 'header_scroll_down', Declaration::NOTED ],
 			[ 'scroll_down_icon_color', Declaration::IGNORED ],
 			[ 'title_text_shadow_style', Declaration::IGNORED ],
+			[ 'parallax', Declaration::HANDLED ],
+			[ 'parallax_method', Declaration::IGNORED ],
+			[ 'background_size', Declaration::IGNORED ],
 		];
 
 		foreach ( $expected as [ $family, $status ] ) {
@@ -338,6 +342,7 @@ class CoverageTest extends TestCase {
 		}
 
 		$this->assertSame( 'the scroll down icon is not converted', $this->find_row( 'et_pb_fullwidth_header', 'scroll_down_icon_color', 'desktop' )['note'] );
+		$this->assertSame( 'the Cover block has one parallax mode', $this->find_row( 'et_pb_fullwidth_header', 'parallax_method', 'desktop' )['note'] );
 	}
 
 	/**
