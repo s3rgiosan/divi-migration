@@ -202,7 +202,7 @@ class MapRuleTest extends TestCase {
 		$this->assertSame( Declaration::HANDLED, $coverage['et_pb_map']->status( 'zoom_level', 'desktop' )['status'] );
 		$this->assertSame( Declaration::HANDLED, $coverage['et_pb_map']->status( 'height', 'phone' )['status'] );
 		$this->assertSame( Declaration::NOTED, $coverage['et_pb_map']->status( 'use_grayscale_filter', 'desktop' )['status'] );
-		$this->assertSame( Declaration::NOTED, $coverage['et_pb_map_pin']->status( 'title', 'desktop' )['status'] );
+		$this->assertSame( Declaration::PARTIAL, $coverage['et_pb_map_pin']->status( 'title', 'desktop' )['status'] );
 	}
 
 	/**
