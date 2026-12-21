@@ -124,7 +124,8 @@ class Report {
 
 	/**
 	 * Uses of each shortcode found in the modules' text that is not a Divi
-	 * module, with the tags of the modules that hold it, keyed by tag.
+	 * module, with the tags of the modules that hold it and of those where
+	 * it wraps modules, keyed by tag.
 	 *
 	 * @var array<string, array>
 	 */
@@ -330,6 +331,8 @@ class Report {
 	 * @return void
 	 */
 	private function add_shortcodes( int $id, Node $node ): void {
+		$wrapping = array_count_values( array_column( Converter::wrapping_shortcodes( $node ), 'tag' ) );
+
 		foreach ( Census::matches( $node->content ) as $match ) {
 			if ( ! $match['shortcode'] ) {
 				continue;
@@ -337,9 +340,18 @@ class Report {
 
 			$tag   = $match['tag'];
 			$entry = self::tally( $this->shortcodes[ $tag ] ?? null, $id, true );
+			$wraps = $wrapping[ $tag ] ?? 0;
 
-			$entry['parents']               = $this->shortcodes[ $tag ]['parents'] ?? [];
-			$entry['parents'][ $node->tag ] = true;
+			$entry['parents'] = $this->shortcodes[ $tag ]['parents'] ?? [];
+			$entry['wraps']   = $this->shortcodes[ $tag ]['wraps'] ?? [];
+
+			// Convert drops a shortcode that wraps modules (see `Converter::wrapping_shortcodes()`).
+			if ( $wraps > 0 ) {
+				$entry['wraps'][ $node->tag ] = true;
+				$wrapping[ $tag ]             = $wraps - 1;
+			} else {
+				$entry['parents'][ $node->tag ] = true;
+			}
 
 			$this->shortcodes[ $tag ] = $entry;
 		}
@@ -427,12 +439,13 @@ class Report {
 	/**
 	 * Returns the row of a shortcode that is not a Divi module. Its note says
 	 * which modules' text convert keeps, with the shortcode in it, and which
-	 * it drops. A shortcode that the map's `shortcodes` replaces, and Divi's
+	 * it drops, and in which sections, rows and columns convert drops it
+	 * because it wraps modules. A shortcode that the map's `shortcodes` replaces, and Divi's
 	 * `[button]`, are `partial`: convert replaces them only when they stand
 	 * alone.
 	 *
 	 * @param string $tag   Shortcode tag.
-	 * @param array  $entry Shortcode uses, from `tally()`, with the tags of the modules that hold it.
+	 * @param array  $entry Shortcode uses, from `tally()`, with the tags of the modules that hold it and of those where it wraps modules.
 	 * @return array
 	 */
 	private function shortcode_row( string $tag, array $entry ): array {
@@ -447,8 +460,11 @@ class Report {
 			}
 		}
 
+		$wrapped = array_keys( $entry['wraps'] ?? [] );
+
 		sort( $kept );
 		sort( $dropped );
+		sort( $wrapped );
 
 		$is_mapped = isset( $this->map->shortcodes[ $tag ] );
 		$is_button = 'button' === $tag;
@@ -468,6 +484,10 @@ class Report {
 
 		if ( [] !== $dropped ) {
 			$notes[] = 'convert drops it in ' . implode( ', ', $dropped );
+		}
+
+		if ( [] !== $wrapped ) {
+			$notes[] = 'convert drops it where it wraps modules in ' . implode( ', ', $wrapped );
 		}
 
 		$status = $is_mapped || $is_button ? Declaration::PARTIAL : self::NO_RULE;
@@ -500,16 +520,17 @@ class Report {
 	}
 
 	/**
-	 * Whether convert keeps the text of a module: the root text, the text of a
-	 * module without a rule (the fallback keeps it), and the text of a module
-	 * whose rule declares its `content`. The text of a module that the map
-	 * skips or replaces is not added (see `add_content()`).
+	 * Whether convert keeps the text of a module: the root text, the text of
+	 * a section, row or column outside its modules, the text of a module
+	 * without a rule (the fallback keeps it), and the text of a module whose
+	 * rule declares its `content`. The text of a module that the map skips
+	 * or replaces is not added (see `add_content()`).
 	 *
 	 * @param string $tag Module tag, or `root`.
 	 * @return bool
 	 */
 	private function keeps_text( string $tag ): bool {
-		if ( 'root' === $tag ) {
+		if ( Converter::keeps_text( $tag ) ) {
 			return true;
 		}
 

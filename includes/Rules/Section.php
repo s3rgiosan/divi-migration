@@ -100,7 +100,8 @@ class Section extends Module implements Covered {
 	}
 
 	/**
-	 * Converts a specialty section's columns into one Columns block.
+	 * Converts a specialty section's columns into one Columns block, with
+	 * the section's text outside the columns before and after it.
 	 *
 	 * @param Node      $node      Section node.
 	 * @param Converter $converter Converter.
@@ -108,18 +109,19 @@ class Section extends Module implements Covered {
 	 */
 	private function specialty_columns( Node $node, Converter $converter ): array {
 		$gap     = Row::gutter_gap( $node, $converter );
+		$text    = Row::outside_text( $node, $converter );
 		$columns = ( new Row() )->columns( $node, $converter, $gap );
 
-		return [
-			Spec::block(
-				'core/columns',
-				[
-					'className' => $converter->settings->class_name( 'row' ),
-					'style'     => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ],
-				],
-				$columns
-			),
-		];
+		$columns_block = Spec::block(
+			'core/columns',
+			[
+				'className' => $converter->settings->class_name( 'row' ),
+				'style'     => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ],
+			],
+			$columns
+		);
+
+		return array_merge( $text['before'], [ $columns_block ], $text['after'] );
 	}
 
 	/**

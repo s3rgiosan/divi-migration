@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A call to action's justified title is left-aligned, with the note `justified text set to left`. It had a `justified` text alignment, which blocks do not support.
+- Text and shortcodes placed in a section, row or column outside any module stay in their place, as Divi prints them. Convert dropped them. A shortcode alone there becomes a Shortcode block, or what the map's `shortcodes` puts in its place.
+- Text between modules that shows no content gives no block: white space, no-break spaces, empty paragraphs, line breaks, HTML comments, and the paragraph tags that automatic paragraphs leave next to modules.
+- In a row or specialty section with several columns, text before the first column goes before the Columns block, and other text goes after it. Text between two columns gets the note `text between columns: placed after the columns`. In a row, the text and the Columns block sit in a Group that keeps the row's class, anchor, visibility and styles.
+- A shortcode that wraps modules in a section, row or column gives no block, and the modules inside it convert. The note `wrapping shortcode dropped: [<tag>]` names it.
+- The coverage report says that convert keeps the shortcodes in the text of sections, rows and columns, and that it drops a shortcode that wraps modules there. It said that convert drops them all.
+- The reuse report counts two sections or rows apart when their text sits in different places among their modules.
 - The skill's module map names Divi's post navigation module `et_pb_post_nav`, its real shortcode tag. It said `et_pb_posts_nav`.
 
 ## [1.3.1] - 2026-12-21

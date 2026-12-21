@@ -24,9 +24,9 @@ class Node {
 	public string $content = '';
 
 	/**
-	 * Root text by position. Each key is the index of the child that follows
-	 * the text, and `count( children )` holds the trailing text. Only the
-	 * root node records it.
+	 * Text outside the child modules, by position. Each key is the index of
+	 * the child that follows the text, and `count( children )` holds the
+	 * trailing text.
 	 *
 	 * @var array<int, string>
 	 */

@@ -738,7 +738,7 @@ class RulesTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( '50px', $row_wrapper['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
 
-		$this->assertSame( $plain['innerBlocks'][0], $row );
+		$this->assertSame( wp_json_encode( $plain['innerBlocks'][0] ), wp_json_encode( $row ) );
 
 		$this->assertCount( 1, $control['innerBlocks'] );
 		$this->assertSame( '50px', $control['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );

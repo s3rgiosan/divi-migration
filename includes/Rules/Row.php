@@ -15,7 +15,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Converts a row (or inner row) into a Columns block, or into a Group when
- * the row has a single column.
+ * the row has a single column. A row with text outside its columns becomes
+ * a Group that holds the text and the Columns block.
  *
  * Column widths follow Divi's grid: a k/n column spans k of n equal units
  * and the k - 1 gutters between them, so its width is f × (100% + gap) - gap.
@@ -83,20 +84,36 @@ class Row extends Module implements Covered {
 			}
 
 			$gap   = self::gutter_gap( $node, $converter );
+			$text  = self::outside_text( $node, $converter );
 			$inner = $converter->with_module_gap( self::module_gap( $gap, 100 ), fn() => $converter->convert_children( $columns[0] ) );
 			$sized = $this->sized( $node, $attributes );
 			$size  = $sized['layout']['contentSize'] ?? '';
 
+			// The space between modules applies to the column's own blocks, so the row's text does not count.
 			if ( '' !== $size ) {
 				$inner = self::module_margins( $inner, self::sized_module_gap( $gap, $size ) );
 			}
+
+			$inner = array_merge( $text['before'], $inner, $text['after'] );
 
 			return [ Spec::block( 'core/group', $sized, $inner ) ];
 		}
 
 		$gap     = self::gutter_gap( $node, $converter );
+		$text    = self::outside_text( $node, $converter );
 		$columns = $this->columns( $node, $converter, $gap );
 		$sized   = $this->sized( $node, $attributes );
+
+		$has_text = [] !== $text['before'] || [] !== $text['after'];
+
+		// A row with text outside its columns wraps the text and the columns in a Group that holds the row's settings.
+		if ( $sized === $attributes && $has_text ) {
+			$attributes['style'] = $style->to_style();
+
+			$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
+
+			return [ Spec::block( 'core/group', $attributes, array_merge( $text['before'], [ $columns_block ], $text['after'] ) ) ];
+		}
 
 		if ( $sized === $attributes ) {
 			foreach ( self::gap( $gap ) as $side => $value ) {
@@ -125,7 +142,7 @@ class Row extends Module implements Covered {
 
 		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
 
-		return [ Spec::block( 'core/group', $sized, [ $columns_block ] ) ];
+		return [ Spec::block( 'core/group', $sized, array_merge( $text['before'], [ $columns_block ], $text['after'] ) ) ];
 	}
 
 	/**
@@ -235,6 +252,51 @@ class Row extends Module implements Covered {
 		}
 
 		return $specs;
+	}
+
+	/**
+	 * Returns the text of a row or specialty section outside its columns,
+	 * as block specs to put before and after the Columns block.
+	 *
+	 * A Columns block holds only columns, so text between two columns
+	 * follows the Columns block, and the report notes it.
+	 *
+	 * @param Node      $node      Row or specialty section node.
+	 * @param Converter $converter Converter.
+	 * @return array{before: array[], after: array[]}
+	 */
+	public static function outside_text( Node $node, Converter $converter ): array {
+		$indexes = array_keys( array_filter( $node->children, fn( Node $child ) => str_starts_with( $child->tag, 'et_pb_column' ) ) );
+		$first   = [] !== $indexes ? min( $indexes ) : count( $node->children );
+		$last    = [] !== $indexes ? max( $indexes ) : count( $node->children );
+		$text    = [
+			'before' => [],
+			'after'  => [],
+		];
+
+		$positions = array_keys( $node->segments );
+		sort( $positions );
+
+		foreach ( $positions as $index ) {
+			$specs = $converter->text_before( $node, $index );
+
+			if ( [] === $specs ) {
+				continue;
+			}
+
+			if ( $index <= $first ) {
+				array_push( $text['before'], ...$specs );
+				continue;
+			}
+
+			if ( $index <= $last ) {
+				$converter->note( $node->tag, 'text between columns: placed after the columns' );
+			}
+
+			array_push( $text['after'], ...$specs );
+		}
+
+		return $text;
 	}
 
 	/**
