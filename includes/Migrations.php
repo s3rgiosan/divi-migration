@@ -110,7 +110,7 @@ class Migrations {
 	 */
 	const COLUMN_SUFFIXED_FIELDS = [
 		'background_color_%d__hover'         => 'background_color__hover',
-		'background_color_%d__hover_enabled' => 'background_color__hover_enabled',
+		'background_color_%d__hover_enabled' => 'background__hover_enabled',
 		'padding_%d_tablet'                  => 'custom_padding_tablet',
 		'padding_%d_phone'                   => 'custom_padding_phone',
 		'padding_%d_last_edited'             => 'custom_padding_last_edited',

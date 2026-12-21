@@ -99,6 +99,32 @@ class SharedModuleSettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A module that converts to a Cover gets a Group around the Cover for its
+	 * module link, so the link paragraph is a direct child of the Group. The
+	 * Group takes the Cover's full alignment.
+	 *
+	 * @return void
+	 */
+	public function test_module_link_wraps_a_cover(): void {
+		$specs = Converter::create()->convert_content( '[et_pb_fullwidth_header title="Lorem" link_option_url="/lorem/" background_image="https://example.com/a.jpg"][/et_pb_fullwidth_header]' );
+
+		$this->assertCount( 1, $specs );
+		$this->assertSame( 'core/group', $specs[0]['name'] );
+		$this->assertSame( 'has-divi-module-link', $specs[0]['attributes']['className'] );
+		$this->assertSame( 'full', $specs[0]['attributes']['align'] );
+		$this->assertCount( 2, $specs[0]['innerBlocks'] );
+
+		$cover = $specs[0]['innerBlocks'][0];
+		$link  = $specs[0]['innerBlocks'][1];
+
+		$this->assertSame( 'core/cover', $cover['name'] );
+		$this->assertArrayNotHasKey( 'align', $cover['attributes'] );
+		$this->assertStringNotContainsString( 'has-divi-module-link', (string) ( $cover['attributes']['className'] ?? '' ) );
+		$this->assertSame( 'divi-module-link', $link['attributes']['className'] );
+		$this->assertSame( '<a href="/lorem/">Lorem</a>', $link['attributes']['content'] );
+	}
+
+	/**
 	 * The text of a module link is the module's first heading, also when the
 	 * heading is in the module's HTML.
 	 *

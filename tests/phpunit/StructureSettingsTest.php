@@ -241,6 +241,20 @@ class StructureSettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row's per-column hover color and its switch move to the column, and
+	 * the switch is the background group's switch that Divi reads.
+	 *
+	 * @return void
+	 */
+	public function test_row_column_hover_color_moves_to_columns(): void {
+		$specs   = $this->specs( $this->section( '[et_pb_row background_color_1="#223344" background_color_1__hover="#112233" background_color_1__hover_enabled="on|hover"][et_pb_column type="4_4"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row]' ) );
+		$columns = $this->find( $specs, 'core/column' );
+
+		$this->assertSame( '#223344', $columns[0]['attributes']['style']['color']['background'] );
+		$this->assertStringContainsString( '#112233', wp_json_encode( $columns[0]['attributes']['style'][':hover']['color']['background'] ) );
+	}
+
+	/**
 	 * A row saved with Divi 3.25 or later keeps no settings per column.
 	 *
 	 * @return void

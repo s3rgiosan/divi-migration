@@ -56,7 +56,7 @@ Recompute `sectionPadding`, `rowPadding` and `moduleGap` when `content_width` is
 - `styles.elements.heading`: margin 0, `padding-bottom: 10px`, `line-height: 1em` (`style.dev.css`, `h1, h2, h3, h4, h5, h6`). Heading sizes, weights and colours are site design.
 - `styles.elements.button`: padding `0.3em 1em` (`style.dev.css`, `.et_pb_button`). Button colours, border and font are site design.
 - `styles.blocks["core/group"].variations` and `styles.blocks["core/columns"].variations`: the tablet and phone padding of `section`, `row` and `row-inner`, and the gap of the `row` and `row-inner` Columns (`top` 30px for stacked columns, `left` the gutter). WordPress 7.1 drops `@tablet` and `@mobile` from a partial, so they live here (layout-model.md, "Spacing").
-- `customTemplates`: the page templates below, with their titles and post types. Add a post type to `postTypes` when the site's own post types use the single templates (converter.md, "Page templates").
+- `customTemplates`: the page templates below, with their titles and post types. Add a post type to `postTypes` when the site's own post types use the single templates (converter.md, "Commands", paragraph "Page templates").
 - `templateParts`: `sidebar`, `post-header` and `post-comments`.
 
 Merge it key by key. Where the theme already sets a key, keep the theme's value only when it is the Divi site's measured value. Append the `customTemplates` and `templateParts` entries to the theme's own lists.
@@ -100,7 +100,7 @@ The selectors match the class names that the converter writes (`is-style-section
 
 ### Templates (`templates/`) and parts (`parts/`)
 
-`convert` sets these templates from Divi's page layout (converter.md, "Page templates"). Each template uses the theme's `header` and `footer` parts, and a constrained `main` Group, so the content is `min(80%, 1080px)` wide like Divi's container.
+`convert` sets these templates from Divi's page layout (converter.md, "Commands", paragraph "Page templates"). Each template uses the theme's `header` and `footer` parts, and a constrained `main` Group, so the content is `min(80%, 1080px)` wide like Divi's container.
 
 | File | Divi behaviour |
 |---|---|

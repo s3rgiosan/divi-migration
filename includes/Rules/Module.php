@@ -356,9 +356,12 @@ abstract class Module implements Rule {
 	 * stretches over the container, so the whole module is clickable.
 	 *
 	 * The link sits in a paragraph at the end of the container: a single
-	 * Group, Cover or Column the module converts into, or a new Group around
-	 * the module's blocks. Its text, which screen readers announce, is the
-	 * module's first heading, or the link's host, or the link itself.
+	 * Group or Column the module converts into, or a new Group around the
+	 * module's blocks. A Cover gets a new Group, because the Cover puts its
+	 * inner blocks in an inner container, and the theme kit needs the link
+	 * paragraph as a direct child of the container. Its text, which screen
+	 * readers announce, is the module's first heading, or the link's host, or
+	 * the link itself.
 	 *
 	 * @param Node    $node  Module node.
 	 * @param array[] $specs Block specs of the module.
@@ -380,19 +383,21 @@ abstract class Module implements Rule {
 			]
 		);
 
-		$is_container = 1 === count( $specs ) && in_array( $specs[0]['name'] ?? '', [ 'core/group', 'core/cover', 'core/column' ], true );
+		$is_container = 1 === count( $specs ) && in_array( $specs[0]['name'] ?? '', [ 'core/group', 'core/column' ], true );
 
 		if ( ! $is_container ) {
-			return [
-				Spec::block(
-					'core/group',
-					[
-						'className' => self::MODULE_LINK_WRAPPER_CLASS,
-						'layout'    => [ 'type' => 'default' ],
-					],
-					[ ...$specs, $link ]
-				),
+			$wrapper = [
+				'className' => self::MODULE_LINK_WRAPPER_CLASS,
+				'layout'    => [ 'type' => 'default' ],
 			];
+
+			// The new Group takes the wide or full alignment of a single block, so the module keeps its width.
+			if ( 1 === count( $specs ) && in_array( $specs[0]['attributes']['align'] ?? '', [ 'wide', 'full' ], true ) ) {
+				$wrapper['align'] = $specs[0]['attributes']['align'];
+				unset( $specs[0]['attributes']['align'] );
+			}
+
+			return [ Spec::block( 'core/group', $wrapper, [ ...$specs, $link ] ) ];
 		}
 
 		$specs[0]['attributes']    = self::with_class_and_css( $specs[0]['attributes'] ?? [], [ 'className' => self::MODULE_LINK_WRAPPER_CLASS ] );

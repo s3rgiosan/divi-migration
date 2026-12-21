@@ -180,6 +180,13 @@ class Cutover {
 	private array $options_before = [];
 
 	/**
+	 * Whether a dry run took its option snapshot.
+	 *
+	 * @var bool
+	 */
+	private bool $options_taken = false;
+
+	/**
 	 * STDOUT of the last WP-CLI call.
 	 *
 	 * @var string
@@ -229,6 +236,7 @@ class Cutover {
 
 		if ( $this->dry_run ) {
 			$this->options_before = Options::snapshot();
+			$this->options_taken  = true;
 		}
 
 		if ( $this->from > 1 && ! $this->dry_run ) {
@@ -254,11 +262,7 @@ class Cutover {
 		$this->log->line( 'Total time: ' . ( time() - $this->run_start ) . ' seconds.' );
 
 		if ( $this->dry_run ) {
-			$this->log->line( '== Option check ==' );
-			$diff = Options::diff( $this->options_before, Options::snapshot(), $this->config['runtime_options'] );
-			foreach ( Options::report( $diff ) as $line ) {
-				$this->log->line( $line );
-			}
+			$this->option_check();
 			$this->log->line( '' );
 			$this->log->line( 'Dry run finished. The command changed no content, theme or plugin. The option check above lists the options that changed while it ran.' );
 			return;
@@ -1198,7 +1202,25 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	private function stop( string $message ): never {
 		$where = $this->step > 0 ? "step {$this->step}" : 'before step 1';
 		$this->log->error_line( "STOP ({$where}): {$message}" );
+
+		if ( $this->dry_run && $this->options_taken ) {
+			$this->option_check();
+		}
+
 		WP_CLI::halt( 1 );
+	}
+
+	/**
+	 * Logs the options that changed since the dry run started.
+	 *
+	 * @return void
+	 */
+	private function option_check(): void {
+		$this->log->line( '== Option check ==' );
+		$diff = Options::diff( $this->options_before, Options::snapshot(), $this->config['runtime_options'] );
+		foreach ( Options::report( $diff ) as $line ) {
+			$this->log->line( $line );
+		}
 	}
 
 	/**
