@@ -62,6 +62,7 @@ final class Saves {
 			'core/quote'                 => [ self::class, 'quote' ],
 			'core/separator'             => [ self::class, 'separator' ],
 			'core/shortcode'             => [ self::class, 'shortcode' ],
+			'core/social-links'          => [ self::class, 'social_links' ],
 			'core/table'                 => [ self::class, 'table' ],
 			'core/video'                 => [ self::class, 'video' ],
 
@@ -856,6 +857,26 @@ final class Saves {
 	 */
 	public static function shortcode( array $attributes, Supports $supports ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Every save takes the block supports.
 		return [ Html::strip_comments( (string) ( $attributes['text'] ?? '' ) ), '' ];
+	}
+
+	/**
+	 * Social icons. Each icon is a dynamic Social Icon block.
+	 *
+	 * @param array    $attributes Attributes.
+	 * @param Supports $supports   Block supports.
+	 * @return array{0: string, 1: string}
+	 */
+	public static function social_links( array $attributes, Supports $supports ): array {
+		$classes = Html::classes(
+			[
+				(string) ( $attributes['size'] ?? '' ),
+				'has-visible-labels'        => ! empty( $attributes['showLabels'] ),
+				'has-icon-color'            => ! empty( $attributes['iconColorValue'] ),
+				'has-icon-background-color' => ! empty( $attributes['iconBackgroundColorValue'] ),
+			]
+		);
+
+		return [ Html::open( 'ul', $supports->props( $attributes, [ 'class' => $classes ] ) ), '</ul>' ];
 	}
 
 	/**

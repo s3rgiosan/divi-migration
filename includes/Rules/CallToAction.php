@@ -18,11 +18,6 @@ defined( 'ABSPATH' ) || exit;
 class CallToAction extends Module implements Covered {
 
 	/**
-	 * Divi's accent color when the theme's `accent_color` option is not set.
-	 */
-	const DEFAULT_ACCENT = '#7ebec5';
-
-	/**
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
@@ -91,20 +86,5 @@ class CallToAction extends Module implements Covered {
 				)
 				->handled( [ 'title', 'header_level', 'header_text_align', 'button_text', 'button_url', 'use_background_color' ] ),
 		];
-	}
-
-	/**
-	 * Returns the accent color of the Divi theme: the `accent_color` setting
-	 * in the `et_divi` option, or Divi's default.
-	 *
-	 * @return string
-	 */
-	private static function accent_color(): string {
-		$options = get_option( 'et_divi' );
-		$color   = is_array( $options ) ? ( $options['accent_color'] ?? '' ) : '';
-		$color   = is_string( $color ) ? trim( $color ) : '';
-		$valid   = 1 === preg_match( '/^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i', $color );
-
-		return $valid ? $color : self::DEFAULT_ACCENT;
 	}
 }

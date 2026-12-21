@@ -131,6 +131,8 @@ class Converter {
 			'et_pb_fullwidth_slider' => new Rules\Slider(),
 			'et_pb_blurb'            => new Rules\Blurb(),
 			'et_pb_cta'              => new Rules\CallToAction(),
+			'et_pb_fullwidth_header' => new Rules\FullwidthHeader(),
+			'et_pb_team_member'      => new Rules\TeamMember(),
 			'et_pb_testimonial'      => new Rules\Testimonial(),
 			'et_pb_counters'         => new Rules\Counters(),
 			'et_pb_number_counter'   => new Rules\NumberCounter(),

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The coverage report lists the other shortcodes in the modules' text, such as those of other plugins, and says in which modules convert keeps them and in which it drops them. Divi's `[button]` and the shortcodes that the map replaces are `partial`, because convert replaces them only when they stand alone.
 - The coverage report counts only the values that change the page in `uses`, and every value in `uses_all`. A value equal to Divi's default, or one that its hover, sticky, responsive or shadow switch turns off, counts in `uses_all` only. A row with only such values is `default-only` and comes last.
 - Each conversion rule declares the Divi settings it reads through the `Rules\Covered` interface, so the coverage report follows the rules. A rule that converts into a target implements `Rules\Targeted`, so the report lists as `ignored` the settings that the picked target drops, such as autoplay and navigation with the `core-cover` carousel target and the title line height with the `core-accordion` target.
+- The full-width header module (`et_pb_fullwidth_header`) converts into a full-width Cover when it has a background image or video or fills the screen, and into a full-width Group otherwise. It keeps the logo, the title, the subtitle, the text, both buttons and the header image, with Divi's text and image positions, padding, colors, gradient and overlay. The scroll down icon is not converted, and the report notes it.
+- The person module (`et_pb_team_member`) converts into a Group with the image beside or above the text, as in Divi, then the name, the position, the text and Social Icons for the Facebook, Twitter and LinkedIn links. A Twitter link uses the X icon. The report notes a Google+ link, because Social Icons has no Google+ service.
+- The serializer writes the Social Icons block (`core/social-links`).
 
 ### Fixed
 

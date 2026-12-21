@@ -834,20 +834,20 @@ class RulesTest extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_fallback_keeps_module_attributes(): void {
-		$specs = $this->specs( '[et_pb_team_member name="Lorem" position="" facebook_url="https://example.com/ipsum"][/et_pb_team_member]' );
+		$specs = $this->specs( '[et_pb_circle_counter title="Lorem" number="" bar_bg_color="#123456"][/et_pb_circle_counter]' );
 
 		$this->assertSame( 'core/html', $specs[0]['name'] );
 
 		$content = $specs[0]['attributes']['content'];
 
-		$this->assertStringContainsString( 'data-divi-module="et_pb_team_member"', $content );
+		$this->assertStringContainsString( 'data-divi-module="et_pb_circle_counter"', $content );
 		$this->assertSame( 1, preg_match( '/data-divi-attrs="([^"]*)"/', $content, $matches ) );
 
 		$attrs = json_decode( html_entity_decode( $matches[1] ), true );
 
-		$this->assertSame( 'Lorem', $attrs['name'] );
-		$this->assertSame( 'https://example.com/ipsum', $attrs['facebook_url'] );
-		$this->assertArrayNotHasKey( 'position', $attrs );
+		$this->assertSame( 'Lorem', $attrs['title'] );
+		$this->assertSame( '#123456', $attrs['bar_bg_color'] );
+		$this->assertArrayNotHasKey( 'number', $attrs );
 	}
 
 	/**

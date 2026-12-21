@@ -81,7 +81,7 @@ class CoreCover implements CarouselTarget {
 				$attributes['id'] = $slide->background['id'];
 			}
 
-			$focal_point = $this->focal_point( $slide->background['position'] ?? '' );
+			$focal_point = self::focal_point( $slide->background['position'] ?? '' );
 
 			if ( null !== $focal_point ) {
 				$attributes['focalPoint'] = $focal_point;
@@ -113,7 +113,7 @@ class CoreCover implements CarouselTarget {
 	 * @param string $position Background position keywords.
 	 * @return array{x: float, y: float}|null
 	 */
-	private function focal_point( string $position ): ?array {
+	public static function focal_point( string $position ): ?array {
 		$parts = explode( ' ', trim( $position ) );
 		$count = count( $parts );
 
