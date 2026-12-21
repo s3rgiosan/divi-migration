@@ -9,6 +9,7 @@ use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Targets\FormData;
 use S3S\WP\DiviMigration\Targets\FormTarget;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -21,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi's math captcha has no counterpart; the form plugin's spam protection
  * applies.
  */
-class ContactForm extends Module implements Covered {
+class ContactForm extends Module implements Covered, Targeted {
 
 	/**
 	 * Divi's default fields, used when the module has none of its own.
@@ -116,6 +117,20 @@ class ContactForm extends Module implements Covered {
 			'et_pb_contact_field' => ( new Declaration() )
 				->handled( [ 'field_type', 'field_title', 'required_mark', 'fullwidth_field', 'select_options', 'radio_options', 'checkbox_options' ] ),
 		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function for_targets( Targets $targets ): ?Rule {
+		$rule = $this->with_target( $targets, 'form', FormTarget::class );
+
+		// The form target is used only when its blocks are registered.
+		if ( null === $rule || ! $targets->is_available( $rule->target ) ) {
+			return null;
+		}
+
+		return $rule;
 	}
 
 	/**

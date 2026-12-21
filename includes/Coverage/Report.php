@@ -8,6 +8,7 @@ use S3S\WP\DiviMigration\Map;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Rules;
 use S3S\WP\DiviMigration\Shortcodes\Census;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -17,9 +18,11 @@ defined( 'ABSPATH' ) || exit;
  *
  * Each row is a module tag, a setting family and a variant, with its status:
  * the status the module's rule declares (see `Declaration`), `ignored` for a
- * setting no rule declares, or `no-rule` for a module without a rule. Divi's
- * page settings (`_et_pb_*` post meta) and the other shortcodes in the
- * modules' text have rows of their own.
+ * setting no rule declares, or `no-rule` for a module without a rule. A
+ * module that the map skips or replaces has one `handled` row, and the
+ * modules and text inside it have no rows. Divi's page settings (`_et_pb_*`
+ * post meta) and the other shortcodes in the modules' text have rows of
+ * their own.
  *
  * `uses` counts the values that change how the page looks (see `Effect`),
  * and `uses_all` counts every value. A row whose values all have no effect
@@ -130,12 +133,26 @@ class Report {
 	/**
 	 * Creates a report.
 	 *
+	 * A rule that converts into a target declares the settings of the target
+	 * that the registry picks. A rule without a target is left out, so its
+	 * modules are `no-rule`, as `convert()` hands them to the fallback.
+	 * Without a registry, a rule declares every setting it can read.
+	 *
 	 * @param array<string, Rules\Rule> $rules         Rules keyed by shortcode tag.
 	 * @param Map                       $map           Migration map, for the modules it skips or replaces and the shortcodes it replaces.
 	 * @param array<string, string>     $page_defaults Page setting defaults of the site, keyed by meta key (see `Effect::page()`).
+	 * @param Targets|null              $targets       Target registry of the converter, or null.
 	 */
-	public function __construct( array $rules, private Map $map = new Map(), private array $page_defaults = [] ) {
+	public function __construct( array $rules, private Map $map = new Map(), private array $page_defaults = [], ?Targets $targets = null ) {
 		foreach ( $rules as $tag => $rule ) {
+			if ( null !== $targets && $rule instanceof Rules\Targeted ) {
+				$rule = $rule->for_targets( $targets );
+			}
+
+			if ( null === $rule ) {
+				continue;
+			}
+
 			$this->ruled[ $tag ] = $rule instanceof Rules\Covered;
 
 			if ( ! $rule instanceof Rules\Covered ) {
@@ -166,7 +183,9 @@ class Report {
 
 	/**
 	 * Adds the modules of a post's parsed content, and the other shortcodes
-	 * in their text.
+	 * in their text. A module that the map skips or replaces counts with its
+	 * own settings, but convert does not read the modules and text inside
+	 * it, so they are not added.
 	 *
 	 * @param int  $id   Post ID.
 	 * @param Node $node Parsed content.
@@ -188,6 +207,12 @@ class Report {
 				[ $family, $variant ] = Declaration::split( (string) $name );
 
 				$this->settings[ $child->tag ][ $family ][ $variant ] = self::tally( $this->settings[ $child->tag ][ $family ][ $variant ] ?? null, $id, Effect::module( (string) $name, $value, $child->attrs ) );
+			}
+
+			$action = $this->map->module( $child->tag );
+
+			if ( null !== $action ) {
+				continue;
 			}
 
 			$this->add_content( $id, $child );
@@ -220,7 +245,9 @@ class Report {
 
 				$entry['values'] = $this->page[ $key ]['values'] ?? [];
 
-				if ( strlen( $value ) <= self::VALUE_LENGTH ) {
+				$value_length = strlen( $value );
+
+				if ( $value_length <= self::VALUE_LENGTH ) {
 					$entry['values'][ $value ] = ( $entry['values'][ $value ] ?? 0 ) + 1;
 				}
 
@@ -356,24 +383,26 @@ class Report {
 	}
 
 	/**
-	 * Returns the rows of one module type: one row for a module that the map
-	 * skips or replaces or that has no rule, otherwise one row per setting
-	 * family and variant.
+	 * Returns the rows of one module type: one `handled` row for a module
+	 * that the map skips or replaces, with or without a rule, one `no-rule`
+	 * row for a module without a rule, otherwise one row per setting family
+	 * and variant.
 	 *
 	 * @param string $tag    Module tag.
 	 * @param array  $module Module uses, from `tally()`.
 	 * @return array[]
 	 */
 	private function module_rows( string $tag, array $module ): array {
-		$action   = $this->map->module( $tag );
-		$declared = $this->declared[ $tag ] ?? null;
-		$has_rule = isset( $this->ruled[ $tag ] ) || null !== $declared;
+		$action = $this->map->module( $tag );
 
 		if ( null !== $action ) {
 			$note = 'skip' === $action ? 'map: skip' : 'map: replace';
 
-			return [ self::row( $tag, self::WHOLE_MODULE, '', $has_rule ? Declaration::HANDLED : self::NO_RULE, $module, $note ) ];
+			return [ self::row( $tag, self::WHOLE_MODULE, '', Declaration::HANDLED, $module, $note ) ];
 		}
+
+		$declared = $this->declared[ $tag ] ?? null;
+		$has_rule = isset( $this->ruled[ $tag ] ) || null !== $declared;
 
 		if ( ! $has_rule ) {
 			return [ self::row( $tag, self::WHOLE_MODULE, '', self::NO_RULE, $module, 'fallback: kept in a hidden marker' ) ];
@@ -398,7 +427,9 @@ class Report {
 	/**
 	 * Returns the row of a shortcode that is not a Divi module. Its note says
 	 * which modules' text convert keeps, with the shortcode in it, and which
-	 * it drops.
+	 * it drops. A shortcode that the map's `shortcodes` replaces, and Divi's
+	 * `[button]`, are `partial`: convert replaces them only when they stand
+	 * alone.
 	 *
 	 * @param string $tag   Shortcode tag.
 	 * @param array  $entry Shortcode uses, from `tally()`, with the tags of the modules that hold it.
@@ -420,10 +451,15 @@ class Report {
 		sort( $dropped );
 
 		$is_mapped = isset( $this->map->shortcodes[ $tag ] );
+		$is_button = 'button' === $tag;
 		$notes     = [ self::NOT_DIVI ];
 
 		if ( $is_mapped ) {
-			$notes[] = 'map: shortcodes';
+			$notes[] = $this->map_note( $tag );
+		}
+
+		if ( $is_button ) {
+			$notes[] = 'convert turns it into a Button block only when it stands alone in a paragraph';
 		}
 
 		if ( [] !== $kept ) {
@@ -434,14 +470,40 @@ class Report {
 			$notes[] = 'convert drops it in ' . implode( ', ', $dropped );
 		}
 
-		return self::row( $tag, self::WHOLE_MODULE, '', $is_mapped ? Declaration::HANDLED : self::NO_RULE, $entry, implode( '; ', $notes ) );
+		$status = $is_mapped || $is_button ? Declaration::PARTIAL : self::NO_RULE;
+
+		return self::row( $tag, self::WHOLE_MODULE, '', $status, $entry, implode( '; ', $notes ) );
+	}
+
+	/**
+	 * Returns the note of a shortcode that the map's `shortcodes` replaces.
+	 * The map replaces a shortcode only when it stands alone in a paragraph
+	 * or block, and an entry with `attrs` only when the shortcode's
+	 * attributes match them.
+	 *
+	 * @param string $tag Shortcode tag.
+	 * @return string
+	 */
+	private function map_note( string $tag ): string {
+		$entries = $this->map->shortcodes[ $tag ];
+		$entries = is_array( $entries ) && array_is_list( $entries ) ? $entries : [ $entries ];
+
+		foreach ( $entries as $entry ) {
+			$attrs = is_array( $entry ) ? (array) ( $entry['attrs'] ?? [] ) : [];
+
+			if ( [] === $attrs ) {
+				return 'map: shortcodes, only when it stands alone in a paragraph or block';
+			}
+		}
+
+		return 'map: shortcodes, only when it stands alone in a paragraph or block and its attrs match';
 	}
 
 	/**
 	 * Whether convert keeps the text of a module: the root text, the text of a
 	 * module without a rule (the fallback keeps it), and the text of a module
 	 * whose rule declares its `content`. The text of a module that the map
-	 * skips or replaces is dropped.
+	 * skips or replaces is not added (see `add_content()`).
 	 *
 	 * @param string $tag Module tag, or `root`.
 	 * @return bool
@@ -449,12 +511,6 @@ class Report {
 	private function keeps_text( string $tag ): bool {
 		if ( 'root' === $tag ) {
 			return true;
-		}
-
-		$action = $this->map->module( $tag );
-
-		if ( null !== $action ) {
-			return false;
 		}
 
 		$declared = $this->declared[ $tag ] ?? null;

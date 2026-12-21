@@ -11,7 +11,9 @@ use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
 use S3S\WP\DiviMigration\Targets\CarouselData;
 use S3S\WP\DiviMigration\Targets\CarouselTarget;
+use S3S\WP\DiviMigration\Targets\CoreCover;
 use S3S\WP\DiviMigration\Targets\Slide;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * Each slide's background, title, text, button and image become a slide's
  * blocks; the target decides which carousel block holds them.
  */
-class Slider extends Module implements Covered {
+class Slider extends Module implements Covered, Targeted {
 
 	/**
 	 * Default time between slides, in milliseconds, when autoplay is on.
@@ -126,10 +128,24 @@ class Slider extends Module implements Covered {
 			->handled( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'min_height', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ] )
 			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'applies to each slide' );
 
+		// Stacked Cover blocks have no autoplay or navigation, and a cover shows its color only without an image.
+		if ( $this->target instanceof CoreCover ) {
+			$slider->ignored( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ], $this->target_drops() );
+			$slide->ignored( [ 'background_size', 'background_repeat' ], $this->target_drops() )
+				->partial( [ 'background_color' ], Declaration::DESKTOP, sprintf( 'the %s target uses it only on a slide without a background image', $this->target_name ) );
+		}
+
 		return [
 			$tag          => $slider,
 			'et_pb_slide' => $slide,
 		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function for_targets( Targets $targets ): ?Rule {
+		return $this->with_target( $targets, 'carousel', CarouselTarget::class );
 	}
 
 	/**

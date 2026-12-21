@@ -10,6 +10,8 @@ use S3S\WP\DiviMigration\Styles\Values;
 use S3S\WP\DiviMigration\Targets\AccordionData;
 use S3S\WP\DiviMigration\Targets\AccordionItem;
 use S3S\WP\DiviMigration\Targets\AccordionTarget;
+use S3S\WP\DiviMigration\Targets\CoreAccordion;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -19,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi applies the module's border to each toggle, pads each toggle, and
  * gives closed and open toggles their own background and title color.
  */
-class Accordion extends Module implements Covered {
+class Accordion extends Module implements Covered, Targeted {
 
 	/**
 	 * Divi's padding inside each toggle, and above its content.
@@ -150,6 +152,11 @@ class Accordion extends Module implements Covered {
 			->handled( [ $title_prefix . '_level', 'closed_toggle_background_color', 'open_toggle_background_color', 'closed_toggle_text_color', 'open_toggle_text_color', 'icon_color' ] )
 			->handled( [ 'border_width_all', 'border_style_all', 'border_color_all', ...$sides ] );
 
+		// The Accordion Heading block has no line height support.
+		if ( $this->target instanceof CoreAccordion ) {
+			$declared->ignored( [ $title_prefix . '_line_height' ], $this->target_drops() );
+		}
+
 		if ( $is_toggle ) {
 			return [ $tag => $declared->merge( $this->body_coverage() )->handled( [ 'title', 'open' ] ) ];
 		}
@@ -160,6 +167,13 @@ class Accordion extends Module implements Covered {
 				->handled( [ 'title' ] )
 				->ignored( [ 'open' ], 'the first item of an accordion opens' ),
 		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function for_targets( Targets $targets ): ?Rule {
+		return $this->with_target( $targets, 'accordion', AccordionTarget::class );
 	}
 
 	/**

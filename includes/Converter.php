@@ -512,6 +512,15 @@ class Converter {
 	}
 
 	/**
+	 * Returns the registry that picks the target of each kind.
+	 *
+	 * @return Targets\Targets
+	 */
+	public function targets(): Targets\Targets {
+		return $this->targets;
+	}
+
+	/**
 	 * Declares the settings of every module that the converter reads before
 	 * a rule does: the module's Global Preset, and the Library item of a
 	 * global module with the tabs the page copy syncs.

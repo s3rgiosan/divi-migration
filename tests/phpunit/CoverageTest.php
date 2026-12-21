@@ -161,7 +161,8 @@ class CoverageTest extends TestCase {
 	}
 
 	/**
-	 * A module that the map skips or replaces says so.
+	 * A module that the map skips or replaces is handled, with or without a
+	 * rule, and says so.
 	 *
 	 * @return void
 	 */
@@ -190,8 +191,235 @@ class CoverageTest extends TestCase {
 		$member = $this->find_row( 'et_pb_team_member', Report::WHOLE_MODULE, '' );
 		$code   = $this->find_row( 'et_pb_code', Report::WHOLE_MODULE, '' );
 
-		$this->assertSame( [ Report::NO_RULE, 'map: skip' ], [ $member['status'], $member['note'] ] );
+		$this->assertSame( [ Declaration::HANDLED, 'map: skip' ], [ $member['status'], $member['note'] ] );
 		$this->assertSame( [ Declaration::HANDLED, 'map: replace' ], [ $code['status'], $code['note'] ] );
+		$this->assertContains( 'Posts with modules or shortcodes without a rule: 0', $this->messages( 'log' ) );
+	}
+
+	/**
+	 * Convert does not read the modules and text inside a module that the
+	 * map skips, so they have no rows and no posts in the totals.
+	 *
+	 * @return void
+	 */
+	public function test_map_skipped_module_hides_its_contents(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_slider][et_pb_slide heading="Lorem" box_shadow_style="preset1"]<p>[ipsum_list count="2"]</p>[/et_pb_slide][/et_pb_slider]' ) );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'modules' => [ 'et_pb_slider' => 'skip' ] ] ) ] );
+
+		$slider = $this->find_row( 'et_pb_slider', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( [ Declaration::HANDLED, 'map: skip' ], [ $slider['status'], $slider['note'] ] );
+		$this->assertNotContains( 'et_pb_slide', array_column( WP_CLI::$rows, 'module' ) );
+		$this->assertNull( $this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' ) );
+		$this->assertContains( 'Posts with ignored settings: 0', $this->messages( 'log' ) );
+		$this->assertContains( 'Posts with modules or shortcodes without a rule: 0', $this->messages( 'log' ) );
+	}
+
+	/**
+	 * With the `core-cover` target, the slider's autoplay and navigation
+	 * settings and the slide's background size and repeat are ignored, with
+	 * a note that names the target. The `outstand-carousel` target keeps them.
+	 *
+	 * @return void
+	 */
+	public function test_core_cover_target_drops_carousel_settings(): void {
+		$families = [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ];
+
+		$this->insert_post( $this->divi_page( '[et_pb_slider auto="on" auto_speed="5000" auto_ignore_hover="on" show_arrows="off" show_pagination="off" arrows_custom_color="#000000" dot_nav_custom_color="#000000" min_height="400px"][et_pb_slide heading="Lorem" background_color="#000000" background_size="contain" background_repeat="repeat"]<p>Ipsum</p>[/et_pb_slide][/et_pb_slider]' ) );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'carousel' => 'core-cover' ] ] ) ] );
+
+		foreach ( $families as $family ) {
+			$row = $this->find_row( 'et_pb_slider', $family, 'desktop' );
+
+			$this->assertSame( [ Declaration::IGNORED, 'the core-cover target drops it' ], [ $row['status'], $row['note'] ], $family );
+		}
+
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_slide', 'background_size', 'desktop' )['status'] );
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_slide', 'background_repeat', 'desktop' )['status'] );
+		$this->assertSame( Declaration::PARTIAL, $this->find_row( 'et_pb_slide', 'background_color', 'desktop' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_slider', 'min_height', 'desktop' )['status'] );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'carousel' => 'outstand-carousel' ] ] ) ] );
+
+		foreach ( $families as $family ) {
+			$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_slider', $family, 'desktop' )['status'], $family );
+		}
+	}
+
+	/**
+	 * With the `core-accordion` target, the title line height of an
+	 * accordion and of a toggle is ignored, in every viewport.
+	 *
+	 * @return void
+	 */
+	public function test_core_accordion_target_drops_title_line_height(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_accordion toggle_font_size="20px" toggle_line_height="2em" toggle_line_height_tablet="1.5em" toggle_line_height_last_edited="on|tablet"][et_pb_accordion_item title="Lorem"]<p>Ipsum</p>[/et_pb_accordion_item][/et_pb_accordion][et_pb_toggle title="Dolor" title_line_height="2em"]<p>Sit</p>[/et_pb_toggle]' ) );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'accordion' => 'core-accordion' ] ] ) ] );
+
+		$dropped = [ Declaration::IGNORED, 'the core-accordion target drops it' ];
+
+		foreach ( [ [ 'et_pb_accordion', 'toggle_line_height', 'desktop' ], [ 'et_pb_accordion', 'toggle_line_height', 'tablet' ], [ 'et_pb_toggle', 'title_line_height', 'desktop' ] ] as [ $module, $family, $variant ] ) {
+			$row = $this->find_row( $module, $family, $variant );
+
+			$this->assertSame( $dropped, [ $row['status'], $row['note'] ], $module . ' ' . $family . ' ' . $variant );
+		}
+
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_accordion', 'toggle_font_size', 'desktop' )['status'] );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'accordion' => 'outstand-accordion' ] ] ) ] );
+
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_toggle', 'title_line_height', 'desktop' )['status'] );
+	}
+
+	/**
+	 * A module whose rule has no target falls back, so it is `no-rule` like a
+	 * module without a rule, and its settings have no rows.
+	 *
+	 * @return void
+	 */
+	public function test_module_without_target_is_no_rule(): void {
+		add_filter( 's3s_divi_migration_targets', fn( array $targets ) => array_merge( $targets, [ 'carousel' => [] ] ) );
+
+		$this->insert_post( $this->divi_page( '[et_pb_slider auto="on"][et_pb_slide heading="Lorem"]<p>Ipsum</p>[/et_pb_slide][/et_pb_slider]' ) );
+
+		$this->analyze();
+
+		$fallback = [ Report::NO_RULE, 'fallback: kept in a hidden marker' ];
+		$slider   = $this->find_row( 'et_pb_slider', Report::WHOLE_MODULE, '' );
+		$slide    = $this->find_row( 'et_pb_slide', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( $fallback, [ $slider['status'], $slider['note'] ] );
+		$this->assertSame( $fallback, [ $slide['status'], $slide['note'] ] );
+		$this->assertNull( $this->find_row( 'et_pb_slider', 'auto', 'desktop' ) );
+		$this->assertContains( 'Posts with modules or shortcodes without a rule: 1', $this->messages( 'log' ) );
+	}
+
+	/**
+	 * The column padding that a specialty section sets per column is handled.
+	 *
+	 * @return void
+	 */
+	public function test_specialty_section_column_padding_is_handled(): void {
+		$this->insert_post( '[et_pb_section specialty="on" padding_top_1="10px" padding_right_2="20px"][et_pb_column type="1_2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_section]' );
+
+		$this->analyze();
+
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_top_1', 'desktop' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_right_2', 'desktop' )['status'] );
+	}
+
+	/**
+	 * `--map` works only with `--coverage`.
+	 *
+	 * @return void
+	 */
+	public function test_map_needs_coverage(): void {
+		$this->expectException( \WP_CLI_Error::class );
+		$this->expectExceptionMessage( 'The --map option works only with --coverage.' );
+
+		$this->command(
+			'analyze',
+			[],
+			[
+				'post_type' => self::ANALYZE_TYPES,
+				'format'    => 'table',
+				'map'       => $this->map_file( [] ),
+			]
+		);
+	}
+
+	/**
+	 * A setting whose rule converts some of its values only is `partial`,
+	 * with a note that says what is lost.
+	 *
+	 * @return void
+	 */
+	public function test_partial_setting(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text text_font="Lorem|700|||||||"]<p>Lorem</p>[/et_pb_text]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'et_pb_text', 'text_font', 'desktop' );
+
+		$this->assertSame( [ Declaration::PARTIAL, 'small caps and the line color and style are lost' ], [ $row['status'], $row['note'] ] );
+	}
+
+	/**
+	 * A sticky switch has a `sticky_enabled` row of its own, and turns the
+	 * sticky value on.
+	 *
+	 * @return void
+	 */
+	public function test_sticky_switch_has_a_row(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text custom_margin__sticky="4px|||" custom_margin__sticky_enabled="on|sticky"]<p>Lorem</p>[/et_pb_text]' ) );
+
+		$this->analyze();
+
+		$switch = $this->find_row( 'et_pb_text', 'custom_margin', 'sticky_enabled' );
+		$sticky = $this->find_row( 'et_pb_text', 'custom_margin', 'sticky' );
+
+		$this->assertSame( [ Declaration::IGNORED_META, 1, 1 ], [ $switch['status'], $switch['uses'], $switch['uses_all'] ] );
+		$this->assertSame( [ 1, 1 ], [ $sticky['uses'], $sticky['uses_all'] ] );
+	}
+
+	/**
+	 * A module setting equal to Divi's default counts in `uses_all` only,
+	 * and stays out of the totals and of the posts with ignored settings.
+	 *
+	 * @return void
+	 */
+	public function test_module_default_value_is_default_only(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text animation_style="none"]<p>Lorem</p>[/et_pb_text]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'et_pb_text', 'animation_style', 'desktop' );
+
+		$this->assertSame( [ 0, 1, 1 ], [ $row['uses'], $row['uses_all'], $row['posts'] ] );
+		$this->assertSame( Report::DEFAULT_ONLY, $row['note'] );
+		$this->assertContains( 'Default-only settings, not in the totals: 1 (1 uses)', $this->messages( 'log' ) );
+		$this->assertContains( 'Posts with ignored settings: 0', $this->messages( 'log' ) );
+	}
+
+	/**
+	 * With `--format=csv`, the rows have the report's fields and no summary
+	 * lines are printed.
+	 *
+	 * @return void
+	 */
+	public function test_csv_format_shape(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text text_font_size="20px"]<p>Lorem</p>[/et_pb_text]' ) );
+
+		$this->analyze( [ 'format' => 'csv' ] );
+
+		$this->assertSame( Report::FIELDS, WP_CLI::$fields );
+		$this->assertNotSame( [], WP_CLI::$rows );
+		$this->assertSame( [], $this->messages( 'log' ) );
+
+		foreach ( WP_CLI::$rows as $row ) {
+			$this->assertSame( Report::FIELDS, array_keys( $row ) );
+		}
+	}
+
+	/**
+	 * An unknown `--format` stops the output before the summary lines.
+	 *
+	 * @return void
+	 */
+	public function test_unknown_format_prints_no_summary(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text text_font_size="20px"]<p>Lorem</p>[/et_pb_text]' ) );
+
+		try {
+			$this->analyze( [ 'format' => 'xml' ] );
+			$this->fail( 'An unknown format must stop the output.' );
+		} catch ( \InvalidArgumentException $e ) {
+			$this->assertSame( 'Unknown format: xml', $e->getMessage() );
+		}
+
+		$this->assertSame( [], $this->messages( 'log' ) );
 	}
 
 	/**
@@ -369,26 +597,55 @@ class CoverageTest extends TestCase {
 	}
 
 	/**
-	 * A shortcode that the map's `shortcodes` replaces is handled.
+	 * A shortcode that the map's `shortcodes` replaces is partial: the map
+	 * replaces it only when it stands alone, and only when its attributes
+	 * match an entry's `attrs`.
 	 *
 	 * @return void
 	 */
-	public function test_mapped_shortcode_is_handled(): void {
-		$this->insert_post( $this->divi_page( '[et_pb_text]<p>[ipsum_list count="2"]</p>[/et_pb_text]' ) );
+	public function test_mapped_shortcode_is_partial(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text]<p>[ipsum_list count="2"]</p><p>[lorem_form id="1"]</p>[/et_pb_text]' ) );
 
-		$map = wp_tempnam( 'divi-migration-map' );
-
-		$this->files[] = $map;
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A test fixture.
-		file_put_contents( $map, (string) wp_json_encode( [ 'shortcodes' => [ 'ipsum_list' => 'skip' ] ] ) );
+		$map = $this->map_file(
+			[
+				'shortcodes' => [
+					'ipsum_list' => 'skip',
+					'lorem_form' => [
+						[
+							'attrs'  => [ 'id' => '1' ],
+							'markup' => '<p>Lorem</p>',
+						],
+					],
+				],
+			]
+		);
 
 		$this->analyze( [ 'map' => $map ] );
 
-		$row = $this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' );
+		$list = $this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' );
+		$form = $this->find_row( 'lorem_form', Report::WHOLE_MODULE, '' );
 
-		$this->assertSame( Declaration::HANDLED, $row['status'] );
-		$this->assertSame( 'not a Divi module; map: shortcodes; convert keeps it in the text of et_pb_text', $row['note'] );
+		$this->assertSame( Declaration::PARTIAL, $list['status'] );
+		$this->assertSame( 'not a Divi module; map: shortcodes, only when it stands alone in a paragraph or block; convert keeps it in the text of et_pb_text', $list['note'] );
+		$this->assertSame( Declaration::PARTIAL, $form['status'] );
+		$this->assertSame( 'not a Divi module; map: shortcodes, only when it stands alone in a paragraph or block and its attrs match; convert keeps it in the text of et_pb_text', $form['note'] );
+	}
+
+	/**
+	 * Divi's `[button]` is partial: convert turns it into a Button block only
+	 * when it stands alone in a paragraph.
+	 *
+	 * @return void
+	 */
+	public function test_button_shortcode_is_partial(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text]<p>[button link="https://example.org"]Lorem[/button]</p>[/et_pb_text]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'button', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( Declaration::PARTIAL, $row['status'] );
+		$this->assertSame( 'not a Divi module; convert turns it into a Button block only when it stands alone in a paragraph; convert keeps it in the text of et_pb_text', $row['note'] );
 	}
 
 	/**
@@ -568,5 +825,22 @@ class CoverageTest extends TestCase {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Writes a migration map to a temporary file, removed after the test.
+	 *
+	 * @param array $data Map data.
+	 * @return string File path.
+	 */
+	private function map_file( array $data ): string {
+		$map = wp_tempnam( 'divi-migration-map' );
+
+		$this->files[] = $map;
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A test fixture.
+		file_put_contents( $map, (string) wp_json_encode( (object) $data ) );
+
+		return $map;
 	}
 }

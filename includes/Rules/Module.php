@@ -9,6 +9,8 @@ use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
+use S3S\WP\DiviMigration\Targets\Target;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -37,6 +39,21 @@ abstract class Module implements Rule {
 	 * The theme's content size, which a row without a width has.
 	 */
 	const THEME_CONTENT_SIZE = 'var(--wp--style--global--content-size)';
+
+	/**
+	 * Target that the rule's coverage follows, or null when the coverage
+	 * lists every setting the rule can read.
+	 *
+	 * @var Target|null
+	 */
+	protected ?Target $target = null;
+
+	/**
+	 * Name of the target that the rule's coverage follows.
+	 *
+	 * @var string
+	 */
+	protected string $target_name = '';
 
 	/**
 	 * Returns the attributes every converted block shares: anchor, class
@@ -866,6 +883,39 @@ abstract class Module implements Rule {
 				'style'   => $style->to_style(),
 			]
 		);
+	}
+
+	/**
+	 * Returns a copy of the rule whose coverage follows the target that the
+	 * registry picks for a kind, as `convert()` does, or null when the
+	 * registry has no target of the type.
+	 *
+	 * @param Targets $targets Target registry.
+	 * @param string  $kind    Kind, such as `carousel`.
+	 * @param string  $type    Interface the target implements, such as `CarouselTarget::class`.
+	 * @return static|null
+	 */
+	protected function with_target( Targets $targets, string $kind, string $type ): ?static {
+		$resolved = $targets->resolve( $kind );
+
+		if ( null === $resolved || ! $resolved[1] instanceof $type ) {
+			return null;
+		}
+
+		$rule              = clone $this;
+		$rule->target_name = $resolved[0];
+		$rule->target      = $resolved[1];
+
+		return $rule;
+	}
+
+	/**
+	 * Returns the note of a setting that the rule's target drops.
+	 *
+	 * @return string
+	 */
+	protected function target_drops(): string {
+		return sprintf( 'the %s target drops it', $this->target_name );
 	}
 
 	/**

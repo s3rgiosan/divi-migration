@@ -61,10 +61,16 @@ class CLI extends BaseModule {
 	 * `partial` (some values or viewports only), `noted` (not converted, and
 	 * the conversion report says so), `ignored-meta` (a builder setting
 	 * without a visual effect) or `ignored` (no rule reads it). A module
-	 * without a rule is `no-rule`. Responsive, hover and sticky values have a
-	 * row per variant. Divi's page settings (`_et_pb_*` post meta) have rows
-	 * with the module `(page)`, and the other shortcodes in the modules' text
-	 * have a row each, with the modules whose text convert keeps or drops.
+	 * without a rule, or whose rule has no target and falls back, is
+	 * `no-rule`. A module that the map skips or replaces is `handled`, and
+	 * the modules and text inside it have no rows. A rule that converts into
+	 * a target, such as a carousel, declares only the settings that the
+	 * target keeps. Responsive, hover and sticky values have a row per
+	 * variant. Divi's page settings (`_et_pb_*` post meta) have rows with the
+	 * module `(page)`, and the other shortcodes in the modules' text have a
+	 * row each, with the modules whose text convert keeps or drops. Divi's
+	 * `[button]` and the shortcodes that the map replaces are `partial`,
+	 * because convert replaces them only when they stand alone.
 	 * `uses` counts the values that change how the page looks, and
 	 * `uses_all` counts every value: a value equal to Divi's default, or one
 	 * that its switch turns off, makes no change. The settings to decide come
@@ -82,7 +88,7 @@ class CLI extends BaseModule {
 	 * : List each setting the content uses, with how the converter handles it.
 	 *
 	 * [--map=<file>]
-	 * : Migration map JSON file. With `--coverage`, the modules that the map skips or replaces say so.
+	 * : Migration map JSON file. Works only with `--coverage`: the modules that the map skips or replaces, and the shortcodes that it replaces, say so.
 	 *
 	 * [--format=<format>]
 	 * : Output format.
@@ -99,6 +105,12 @@ class CLI extends BaseModule {
 	 * @return void
 	 */
 	public function analyze( array $args, array $assoc_args ): void {
+		$has_coverage = self::flag( $assoc_args, 'coverage' );
+
+		if ( isset( $assoc_args['map'] ) && ! $has_coverage ) {
+			WP_CLI::error( 'The --map option works only with --coverage.' );
+		}
+
 		$ids      = Content::find( $this->list_option( $assoc_args, 'post_type' ), [ 'publish', 'draft', 'private', 'future', 'pending' ] );
 		$parser   = new Parser();
 		$counts   = [];
@@ -106,10 +118,11 @@ class CLI extends BaseModule {
 		$coverage = null;
 		$presets  = null;
 
-		if ( self::flag( $assoc_args, 'coverage' ) ) {
-			$map      = $this->map( $assoc_args );
-			$coverage = new Coverage\Report( Converter::create( $map )->rules(), $map, $this->page_defaults() );
-			$presets  = ModulePresets::from_options();
+		if ( $has_coverage ) {
+			$map       = $this->map( $assoc_args );
+			$converter = Converter::create( $map );
+			$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets() );
+			$presets   = ModulePresets::from_options();
 		}
 
 		foreach ( $ids as $index => $id ) {
