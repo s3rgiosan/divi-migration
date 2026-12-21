@@ -13,26 +13,17 @@ defined( 'ABSPATH' ) || exit;
  * off, a shadow length whose shadow style is `none`, an old border value
  * without `use_border_color`, or a value equal to Divi's default.
  *
- * The defaults are a fixed list taken from the Divi 4.9.11 field
- * definitions. Divi builds its module fields on the `wp` action, which
- * WP-CLI does not run, so they are not read from the site.
+ * The defaults are a fixed list of the Divi 4.9.11 defaults. Divi builds
+ * its module fields on the `wp` action, which WP-CLI does not run, so they
+ * are not read from the site.
  */
 class Effect {
 
 	/**
-	 * Desktop values that Divi renders as if the setting were empty, keyed
-	 * by setting family. Divi 4.9.11 sources:
-	 *
-	 * - `animation_style`: includes/builder/class-et-builder-element.php:6118
-	 * - `hover_transition_*`: class-et-builder-element.php:6645, 6666, 6682
-	 * - `filter_*` and `mix_blend_mode`: class-et-builder-element.php:6835-7018
-	 * - `child_filter_*` and `child_mix_blend_mode`: class-et-builder-element.php:7068-7250
-	 * - `link_option_url_new_window`: class-et-builder-element.php:8213
-	 * - `use_background_color_gradient`: class-et-builder-element.php:9555
-	 * - `parallax`: class-et-builder-element.php:9825
-	 * - `allow_player_pause`, `background_video_pause_outside_viewport`:
-	 *   includes/builder/main-structure-elements.php:102, 105
-	 * - `disabled`: class-et-builder-element.php:12065
+	 * Divi 4.9.11 desktop defaults that Divi renders as if the setting were
+	 * empty, keyed by setting family: animation, hover transition, filters
+	 * and blend modes, link target, background gradient, parallax and video,
+	 * and the module's disabled switch.
 	 */
 	const DEFAULTS = [
 		'animation_style'                         => 'none',
@@ -66,20 +57,16 @@ class Effect {
 	];
 
 	/**
-	 * Default of every text shadow style (`*text_shadow_style`), from
-	 * includes/builder/module/field/TextShadow.php:269, and of every box
-	 * shadow style (`box_shadow_style*`), from
-	 * includes/builder/module/field/BoxShadow.php:163.
+	 * Default of every text shadow style (`*text_shadow_style`) and of every
+	 * box shadow style (`box_shadow_style*`).
 	 */
 	const NO_SHADOW = 'none';
 
 	/**
-	 * Page settings that Divi compares with a default, keyed by meta key.
-	 * Divi treats a value equal to the default as unset
-	 * (includes/builder/class-et-builder-settings.php:660-699). Sources:
-	 * the field defaults in class-et-builder-settings.php:428 (gutter width,
-	 * the site's `gutter_width` theme option, `3` when unset), 438, 446, 551
-	 * and 560.
+	 * Divi 4.9.11 defaults of the page settings that Divi compares with a
+	 * default, keyed by meta key. Divi treats a value equal to the default
+	 * as unset. The gutter width default is the site's `gutter_width` theme
+	 * option, `3` when unset.
 	 */
 	const PAGE_DEFAULTS = [
 		'_et_pb_gutter_width'                  => '3',
@@ -91,10 +78,9 @@ class Effect {
 
 	/**
 	 * Page settings that have an effect with some values only, keyed by
-	 * meta key. Sources, in the Divi theme's functions.php: dot navigation
-	 * shows when the value is `on` (7557); the header navigation hides until
-	 * scroll when the value is `on` (7630), and `no` keeps it when the theme
-	 * hides it (7594).
+	 * meta key: dot navigation shows when the value is `on`, and the header
+	 * navigation hides until scroll when the value is `on`, or stays when
+	 * the value is `no` and the theme hides it.
 	 */
 	const PAGE_VALUES = [
 		'_et_pb_side_nav'      => [ 'on' ],
@@ -103,7 +89,7 @@ class Effect {
 
 	/**
 	 * Old border settings that Divi reads only when `use_border_color` is
-	 * `on` (includes/builder/module/settings/migration/BorderOptions.php:280-288).
+	 * `on`.
 	 */
 	const OLD_BORDER = [ 'border_color', 'border_style', 'border_width' ];
 
@@ -174,8 +160,7 @@ class Effect {
 	 * Returns the family whose switch turns a family's responsive, hover and
 	 * sticky values on. Divi switches the module background as one group,
 	 * with `background_last_edited`, `background__hover_enabled` and
-	 * `background__sticky_enabled` (includes/builder/class-et-builder-element.php:13936,
-	 * 14179; includes/builder/module/helpers/HoverOptions.php:68-71).
+	 * `background__sticky_enabled`.
 	 *
 	 * @param string $family Setting family.
 	 * @return string
@@ -194,12 +179,16 @@ class Effect {
 	 * @return bool
 	 */
 	private static function is_read( string $family, array $attrs ): bool {
-		if ( 1 === preg_match( '/^(.*text_shadow_)(horizontal_length|vertical_length|blur_strength|color)$/', $family, $parts ) ) {
-			return self::has_shadow( $attrs, $parts[1] . 'style' );
+		$is_text_shadow = preg_match( '/^(.*text_shadow_)(horizontal_length|vertical_length|blur_strength|color)$/', $family, $text_parts );
+
+		if ( 1 === $is_text_shadow ) {
+			return self::has_shadow( $attrs, $text_parts[1] . 'style' );
 		}
 
-		if ( 1 === preg_match( '/^box_shadow_(horizontal|vertical|blur|spread|color|position)(.*)$/', $family, $parts ) ) {
-			return self::has_shadow( $attrs, 'box_shadow_style' . $parts[2] );
+		$is_box_shadow = preg_match( '/^box_shadow_(horizontal|vertical|blur|spread|color|position)(.*)$/', $family, $box_parts );
+
+		if ( 1 === $is_box_shadow ) {
+			return self::has_shadow( $attrs, 'box_shadow_style' . $box_parts[2] );
 		}
 
 		if ( in_array( $family, self::OLD_BORDER, true ) ) {
