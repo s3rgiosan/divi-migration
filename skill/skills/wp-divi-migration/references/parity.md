@@ -58,6 +58,12 @@ Also remove the live keys from the copy (payment, mail, analytics, form services
 
    `capture-editor.mjs` follows the same certificate rule as `capture.mjs`: a remote HTTPS site with an untrusted certificate needs `--insecure`.
 
+   On a large site the editor check can run longer than the time limit of the tool that starts it, for example an MCP `exec` call. Start it in the background, write its exit code to a file, and wait for that file:
+
+   ```bash
+   ( WP_USER=<admin> WP_PASSWORD=<password> node <core>/scripts/capture-editor.mjs --routes routes.txt --base <copy-url> --breakpoints 1440,900,390 --out ./capture/editor > capture-editor.log 2>&1; echo $? > capture-editor.exit ) &
+   ```
+
 Each gate reports PASS, FAIL or NOT RUN. NOT RUN is never a pass: list it in the hand-over notes with the reason.
 
 ## Accepted differences
