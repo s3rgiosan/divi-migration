@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
  * Converts a post title module into the post's featured image, title and
  * meta (author, date, categories and comments link), as the module shows them.
  */
-class PostTitle extends Module {
+class PostTitle extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -99,5 +99,16 @@ class PostTitle extends Module {
 		$attributes = $this->group_attributes( $node, $style );
 
 		return [ Spec::block( 'core/group', $attributes, $inner ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage(), $this->typography_coverage( 'title' ), $this->alignment_coverage( 'text_orientation' ) )
+				->handled( [ 'featured_placement', 'featured_image', 'title', 'meta', 'author', 'date', 'categories', 'comments', 'title_all_caps' ] ),
+		];
 	}
 }

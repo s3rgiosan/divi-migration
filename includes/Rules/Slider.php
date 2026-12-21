@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
@@ -21,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * Each slide's background, title, text, button and image become a slide's
  * blocks; the target decides which carousel block holds them.
  */
-class Slider extends Module {
+class Slider extends Module implements Covered {
 
 	/**
 	 * Default time between slides, in milliseconds, when autoplay is on.
@@ -106,6 +107,28 @@ class Slider extends Module {
 				attributes: $attributes,
 			)
 		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		$slide = $this->slide_content_coverage()
+			->merge( $this->common_coverage(), $this->design_coverage( [ 'margin', 'background', 'padding' ] ), $this->new_tab_coverage() )
+			->handled( [ 'heading', 'show_button', 'button_text', 'button_link', 'image', 'image_alt' ] )
+			->handled( [ 'background_enable_color', 'background_color', 'background_enable_image', 'background_image', 'background_size', 'background_position', 'background_repeat' ] )
+			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE )
+			->noted( [ 'video_url' ], 'slide video' );
+
+		$slider = $this->slide_content_coverage()
+			->merge( $this->common_coverage(), $this->design_coverage( [ 'background', 'height', 'padding' ] ) )
+			->handled( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'min_height', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ] )
+			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'applies to each slide' );
+
+		return [
+			$tag          => $slider,
+			'et_pb_slide' => $slide,
+		];
 	}
 
 	/**
@@ -433,5 +456,19 @@ class Slider extends Module {
 		}
 
 		return $is_zero ? 'calc(50% - ' . $box . ' / 2)' : 'calc(50% - ' . $box . ' / 2 + ' . $value . ')';
+	}
+
+	/**
+	 * Declares the settings a slide reads that a slide without its own
+	 * value takes from its slider.
+	 *
+	 * @return Declaration
+	 */
+	private function slide_content_coverage(): Declaration {
+		return $this->button_styles_coverage( 'button' )
+			->merge( $this->typography_coverage( 'header' ), $this->typography_coverage( 'body' ), $this->alignment_coverage( 'text_orientation' ) )
+			->handled( [ 'header_level', 'button_text', 'button_link' ] )
+			->handled( [ 'button_alignment' ], Declaration::RESPONSIVE )
+			->handled( [ 'background_layout' ], Declaration::DESKTOP, 'dark sets white text' );
 	}
 }

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi gives the module the theme's accent color as its background unless
  * `use_background_color` is off, and centers the text by default.
  */
-class CallToAction extends Module {
+class CallToAction extends Module implements Covered {
 
 	/**
 	 * Divi's accent color when the theme's `accent_color` option is not set.
@@ -71,6 +71,25 @@ class CallToAction extends Module {
 		$attributes = $this->group_attributes( $node, $style, $converter->settings->class_name( 'text' ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge(
+					$this->design_coverage(),
+					$this->sized_layout_coverage(),
+					$this->background_layout_coverage(),
+					$this->typography_coverage( 'header' ),
+					$this->typography_coverage( 'body' ),
+					$this->alignment_coverage( 'text_orientation' ),
+					$this->button_block_coverage( 'button' )
+				)
+				->handled( [ 'title', 'header_level', 'header_text_align', 'button_text', 'button_url', 'use_background_color' ] ),
+		];
 	}
 
 	/**

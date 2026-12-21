@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `wp divi-migration analyze --coverage` lists each Divi setting the content uses and how the converter handles it: `handled`, `partial`, `noted`, `ignored-meta` or `ignored`, with one row per responsive, hover and sticky variant. A module without a rule is `no-rule`, Divi's page settings (`_et_pb_*` post meta) have their own rows, and `--map` marks the modules the map skips or replaces.
+- Each conversion rule declares the Divi settings it reads through the `Rules\Covered` interface, so the coverage report follows the rules.
+
+### Fixed
+
+- The skill's module map names Divi's post navigation module `et_pb_post_nav`, its real shortcode tag. It said `et_pb_posts_nav`.
+
 ## [1.3.1] - 2026-12-21
 
 ### Fixed

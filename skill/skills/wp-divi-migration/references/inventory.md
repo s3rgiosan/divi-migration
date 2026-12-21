@@ -18,6 +18,10 @@ wp db query "SELECT p.post_type, p.post_status, COUNT(DISTINCT p.ID) FROM wp_pos
 # Module census: uses, posts, distinct settings per module (builder post types and the Divi Library; --post_type for others)
 # Use the default table format: csv and json hide the version lines.
 wp divi-migration analyze
+
+# Settings coverage: each setting in use and whether the converter handles it.
+# Decide every ignored or no-rule row with uses before a full run.
+wp divi-migration analyze --coverage
 ```
 
 Post types to include:

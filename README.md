@@ -65,10 +65,11 @@ git clone https://github.com/s3rgiosan/divi-migration.git wp-content/plugins/div
 
 Run these on a copy of the site.
 
-1. Count the Divi modules in use:
+1. Count the Divi modules in use, then list the settings the converter drops:
 
    ```bash
    wp divi-migration analyze
+   wp divi-migration analyze --coverage
    ```
 
 2. Activate the block theme.
@@ -96,7 +97,7 @@ The [migration map](#migration-map) is optional. Pass it with `--map=<file>` to 
 
 | Command | Does |
 |---|---|
-| `wp divi-migration analyze [--post_type=<types>] [--format=<format>]` | Counts the Divi modules in use, the posts that use them, and their settings. `--post_type` defaults to `post,page,product,et_pb_layout,et_header_layout,et_body_layout,et_footer_layout`. `--format` is `table` (default), `json` or `csv`. Also prints the installed, tested and content builder versions. |
+| `wp divi-migration analyze [--post_type=<types>] [--coverage] [--map=<file>] [--format=<format>]` | Counts the Divi modules in use, the posts that use them, and their settings. `--post_type` defaults to `post,page,product,et_pb_layout,et_header_layout,et_body_layout,et_footer_layout`. `--format` is `table` (default), `json` or `csv`. Also prints the installed, tested and content builder versions. `--coverage` lists each setting in use, per variant, with its status: `handled`, `partial`, `noted`, `ignored-meta`, `ignored` (no rule reads it) or `no-rule` (module without a rule), plus Divi's page settings as `(page)` rows. Columns: `module`, `family`, `variant`, `status`, `uses`, `posts`, `sample` (lowest post ID), `note`. `ignored` and `no-rule` rows come first. `--map` marks the modules the map skips or replaces. The table format ends with totals per status and the posts that use ignored settings. |
 | `wp divi-migration list [--post_type=<types>] [--status=<statuses>] [--format=<format>]` | Lists posts with Divi content, and posts converted from Divi content, with a `converted` column. `--post_type` defaults to `post,page,product`, `--status` to `publish,draft,private,future,pending`, `--format` to `table` (`json` and `csv` also work). Posts converted from classic content are not listed. |
 | `wp divi-migration preview <id> [--tree] [--map=<file>]` | Prints the block specs and the conversion report for a post. `--tree` prints only the parsed Divi tree. It creates no forms. |
 | `wp divi-migration convert [<id>...] [--classic] [--dry-run] [--force] [--include-classic-editor-types] [--post_type=<types>] [--status=<statuses>] [--map=<file>] [--format=<format>]` | Converts posts and saves the blocks. `--post_type` defaults to `post,page,product` (`post,page` with `--classic`), `--status` to `publish,draft,private,future,pending`, `--format` to `table` (`json` and `csv` also work). `--dry-run` reports without saving. `--force` saves posts with missing blocks, empty results and posts edited after conversion. `--include-classic-editor-types` also converts post types that do not use the block editor, such as products. With a form target, run it with `--user=<admin>`. |
@@ -411,6 +412,8 @@ add_filter(
 	}
 );
 ```
+
+A rule that also implements `S3S\WP\DiviMigration\Rules\Covered` declares the settings it reads, for `analyze --coverage`. Without it, the report lists the module's settings as `ignored`.
 
 ### Targets
 

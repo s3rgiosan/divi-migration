@@ -503,6 +503,28 @@ class Converter {
 	}
 
 	/**
+	 * Returns the rules, keyed by shortcode tag.
+	 *
+	 * @return array<string, Rules\Rule>
+	 */
+	public function rules(): array {
+		return $this->rules;
+	}
+
+	/**
+	 * Declares the settings of every module that the converter reads before
+	 * a rule does: the module's Global Preset, and the Library item of a
+	 * global module with the tabs the page copy syncs.
+	 *
+	 * @return Coverage\Declaration
+	 */
+	public static function coverage(): Coverage\Declaration {
+		return ( new Coverage\Declaration() )
+			->handled( [ '_module_preset', 'global_module', 'saved_tabs' ] )
+			->meta( Coverage\Declaration::BUILDER_META );
+	}
+
+	/**
 	 * Whether a layout holds only sections, rows, columns and WooCommerce modules.
 	 *
 	 * @param Node $node Parsed layout.

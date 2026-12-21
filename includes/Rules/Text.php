@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -18,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  * spacing between paragraphs and holds the body text settings its blocks
  * inherit. Heading settings, set per level in Divi, go on each heading.
  */
-class Text extends Module {
+class Text extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -77,6 +78,26 @@ class Text extends Module {
 		);
 
 		return $this->wrap( $node, $specs, $wrapper, $this->common_attributes( $node, $converter->settings->class_name( 'text' ) ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		$declared = $this->common_coverage()->merge(
+			$this->design_coverage(),
+			$this->sized_layout_coverage(),
+			$this->typography_coverage( 'text' ),
+			$this->background_layout_coverage(),
+			$this->viewport_contents_coverage(),
+			$this->alignment_coverage( 'text_orientation', Declaration::RESPONSIVE )
+		);
+
+		foreach ( range( 1, 6 ) as $level ) {
+			$declared->merge( $this->typography_coverage( 1 === $level ? 'header' : 'header_' . $level ) );
+		}
+
+		return [ $tag => $declared->handled( [ 'link_text_color' ] ) ];
 	}
 
 	/**

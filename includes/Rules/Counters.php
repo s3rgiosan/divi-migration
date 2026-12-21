@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -18,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi animates the bars as they scroll into view; the bars here show their
  * final width.
  */
-class Counters extends Module {
+class Counters extends Module implements Covered {
 
 	/**
 	 * Divi's counter title size and line height.
@@ -167,5 +168,19 @@ class Counters extends Module {
 		$attributes = $this->group_attributes( $node, $style );
 
 		return [ Spec::block( 'core/group', $attributes, $bars ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		$declared = $this->common_coverage()
+			->merge( $this->design_coverage( [ 'background' ] ), $this->background_layout_coverage(), $this->typography_coverage( 'title' ) )
+			->handled( [ 'background_color', 'bar_bg_color', 'use_percentages' ] );
+
+		return [
+			$tag            => $declared,
+			'et_pb_counter' => ( new Declaration() )->handled( [ 'percent', 'background_color', 'bar_background_color' ] ),
+		];
 	}
 }

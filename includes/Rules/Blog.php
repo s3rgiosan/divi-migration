@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  * full-width layout lists them. The featured image, title, meta and excerpt
  * follow the module's show settings.
  */
-class Blog extends Module {
+class Blog extends Module implements Covered {
 
 	/**
 	 * Column types where Divi shows one grid post per row on desktops.
@@ -297,6 +297,18 @@ class Blog extends Module {
 		);
 
 		return [ Spec::block( 'core/query', $attributes, $inner ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage(), $this->typography_coverage( 'header' ) )
+				->handled( [ 'fullwidth', 'show_thumbnail', 'show_author', 'show_date', 'show_categories', 'show_excerpt', 'show_pagination', 'show_content', 'show_more', 'excerpt_length', 'posts_number', 'offset_number', 'include_categories' ] )
+				->noted( [ 'use_manual_excerpt' ], 'ignore manual excerpts' ),
+		];
 	}
 
 	/**
