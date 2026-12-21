@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-21
+
 ### Added
 
 - The gallery module (`et_pb_gallery`) converts into a Gallery block with the module's images in their order, as many per row as Divi shows for the column, cropped to Divi's landscape (400 by 284) or portrait (400 by 516) shape, with their captions and the lightbox. A random order stays random. The slider layout becomes a carousel of the carousel target, one image per slide; with the `core-cover` target it stays a one-column Gallery, and the report notes it. The report also notes the pagination, the image titles, the overlay settings and the IDs that are not images.
@@ -182,7 +184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.4.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.5.0...HEAD
+[1.5.0]: https://github.com/s3rgiosan/divi-migration/compare/1.4.1...1.5.0
 [1.4.1]: https://github.com/s3rgiosan/divi-migration/compare/1.4.0...1.4.1
 [1.4.0]: https://github.com/s3rgiosan/divi-migration/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/s3rgiosan/divi-migration/compare/1.3.0...1.3.1
