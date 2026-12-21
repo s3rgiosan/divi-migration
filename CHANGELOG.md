@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-21
+
 ### Fixed
 
 - A row's side margins on tablets and phones apply again in a section that holds a row with its own width. Such a row now sits in a wide-aligned Group, because the section's centring of its rows replaced the margins.
@@ -116,7 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.3.1...HEAD
+[1.3.1]: https://github.com/s3rgiosan/divi-migration/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/s3rgiosan/divi-migration/compare/1.2.3...1.3.0
 [1.2.3]: https://github.com/s3rgiosan/divi-migration/compare/1.2.2...1.2.3
 [1.2.2]: https://github.com/s3rgiosan/divi-migration/compare/1.2.1...1.2.2
