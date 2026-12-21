@@ -127,11 +127,38 @@ class Census {
 	 * @return void
 	 */
 	public function add_text( string $text, string $place ): void {
+		foreach ( self::matches( $text ) as $match ) {
+			$tag = $match['tag'];
+
+			if ( ! $match['shortcode'] ) {
+				$this->text[ $tag ] = ( $this->text[ $tag ] ?? 0 ) + 1;
+				continue;
+			}
+
+			$this->tags[ $tag ]['uses'] = ( $this->tags[ $tag ]['uses'] ?? 0 ) + 1;
+
+			if ( ! in_array( $place, $this->tags[ $tag ]['places'] ?? [], true ) ) {
+				$this->tags[ $tag ]['places'][] = $place;
+			}
+		}
+	}
+
+	/**
+	 * Returns each opening tag in a text that the conversion rules do not
+	 * read, in order, and whether it counts as a shortcode (see
+	 * `is_shortcode()`).
+	 *
+	 * @param string $text Text.
+	 * @return array<int, array{tag: string, shortcode: bool}>
+	 */
+	public static function matches( string $text ): array {
 		$found = preg_match_all( self::TAG_PATTERN, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
 
 		if ( ! $found ) {
-			return;
+			return [];
 		}
+
+		$tags = [];
 
 		foreach ( $matches as $match ) {
 			$tag = $match[1][0];
@@ -143,17 +170,13 @@ class Census {
 			$offset   = (int) $match[0][1];
 			$previous = $offset > 0 ? $text[ $offset - 1 ] : '';
 
-			if ( ! self::is_shortcode( $tag, $match[2][0], $previous, $text ) ) {
-				$this->text[ $tag ] = ( $this->text[ $tag ] ?? 0 ) + 1;
-				continue;
-			}
-
-			$this->tags[ $tag ]['uses'] = ( $this->tags[ $tag ]['uses'] ?? 0 ) + 1;
-
-			if ( ! in_array( $place, $this->tags[ $tag ]['places'] ?? [], true ) ) {
-				$this->tags[ $tag ]['places'][] = $place;
-			}
+			$tags[] = [
+				'tag'       => $tag,
+				'shortcode' => self::is_shortcode( $tag, $match[2][0], $previous, $text ),
+			];
 		}
+
+		return $tags;
 	}
 
 	/**

@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Serializer\RawHandler;
 use S3S\WP\DiviMigration\Spec;
@@ -15,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  * provider, or a Video block for a file. The overlay image and the WebM
  * source have no block attribute, so the report notes them.
  */
-class Video extends Module {
+class Video extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -66,6 +67,19 @@ class Video extends Module {
 		);
 
 		return [ Spec::block( 'core/embed', $attributes ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage( [ 'background', 'padding' ] ) )
+				->handled( [ 'src' ] )
+				->partial( [ 'src_webm' ], Declaration::DESKTOP, 'used without src; noted as "webm video source" with src' )
+				->noted( [ 'image_src' ], 'video overlay image' ),
+		];
 	}
 
 	/**

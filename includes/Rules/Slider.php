@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
@@ -10,7 +11,9 @@ use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
 use S3S\WP\DiviMigration\Targets\CarouselData;
 use S3S\WP\DiviMigration\Targets\CarouselTarget;
+use S3S\WP\DiviMigration\Targets\CoreCover;
 use S3S\WP\DiviMigration\Targets\Slide;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -21,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * Each slide's background, title, text, button and image become a slide's
  * blocks; the target decides which carousel block holds them.
  */
-class Slider extends Module {
+class Slider extends Module implements Covered, Targeted {
 
 	/**
 	 * Default time between slides, in milliseconds, when autoplay is on.
@@ -106,6 +109,43 @@ class Slider extends Module {
 				attributes: $attributes,
 			)
 		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		$slide = $this->slide_content_coverage()
+			->merge( $this->common_coverage(), $this->design_coverage( [ 'margin', 'background', 'padding' ] ), $this->new_tab_coverage(), $this->body_coverage() )
+			->handled( [ 'heading', 'show_button', 'button_text', 'button_link', 'image', 'image_alt' ] )
+			->meta( [ 'admin_title' ], 'the slide name in the builder' )
+			->handled( [ 'background_enable_color', 'background_color', 'background_enable_image', 'background_image', 'background_size', 'background_position', 'background_repeat' ] )
+			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE )
+			->noted( [ 'video_url' ], 'slide video' );
+
+		$slider = $this->slide_content_coverage()
+			->merge( $this->common_coverage(), $this->design_coverage( [ 'background', 'height', 'padding' ] ) )
+			->handled( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'min_height', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ] )
+			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'applies to each slide' );
+
+		// Stacked Cover blocks have no autoplay or navigation, and a cover shows its color only without an image.
+		if ( $this->target instanceof CoreCover ) {
+			$slider->ignored( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ], $this->target_drops() );
+			$slide->ignored( [ 'background_size', 'background_repeat' ], $this->target_drops() )
+				->partial( [ 'background_color' ], Declaration::DESKTOP, sprintf( 'the %s target uses it only on a slide without a background image', $this->target_name ) );
+		}
+
+		return [
+			$tag          => $slider,
+			'et_pb_slide' => $slide,
+		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function for_targets( Targets $targets ): ?Rule {
+		return $this->with_target( $targets, 'carousel', CarouselTarget::class );
 	}
 
 	/**
@@ -433,5 +473,19 @@ class Slider extends Module {
 		}
 
 		return $is_zero ? 'calc(50% - ' . $box . ' / 2)' : 'calc(50% - ' . $box . ' / 2 + ' . $value . ')';
+	}
+
+	/**
+	 * Declares the settings a slide reads that a slide without its own
+	 * value takes from its slider.
+	 *
+	 * @return Declaration
+	 */
+	private function slide_content_coverage(): Declaration {
+		return $this->button_styles_coverage( 'button' )
+			->merge( $this->typography_coverage( 'header' ), $this->typography_coverage( 'body' ), $this->alignment_coverage( 'text_orientation' ) )
+			->handled( [ 'header_level', 'button_text', 'button_link' ] )
+			->handled( [ 'button_alignment' ], Declaration::RESPONSIVE )
+			->handled( [ 'background_layout' ], Declaration::DESKTOP, 'dark sets white text' );
 	}
 }

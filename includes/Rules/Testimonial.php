@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  * the theme registers it and draws the quote mark, which Divi renders from an
  * icon font.
  */
-class Testimonial extends Module {
+class Testimonial extends Module implements Covered {
 
 	/**
 	 * Divi's line height of a testimonial.
@@ -116,6 +116,25 @@ class Testimonial extends Module {
 		$attributes = $this->group_attributes( $node, $style, $converter->settings->class_name( 'testimonial' ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge(
+					$this->design_coverage(),
+					$this->sized_layout_coverage(),
+					$this->background_layout_coverage(),
+					$this->typography_coverage( 'body' ),
+					$this->typography_coverage( 'author' ),
+					$this->new_tab_coverage(),
+					$this->body_coverage()
+				)
+				->handled( [ 'portrait_url', 'portrait_width', 'author', 'job_title', 'company_name', 'url' ] ),
+		];
 	}
 
 	/**

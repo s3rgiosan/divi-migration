@@ -56,6 +56,26 @@ class CLI extends BaseModule {
 	/**
 	 * Counts the Divi modules used across posts, and the settings each one uses.
 	 *
+	 * With `--coverage`, it lists each setting the modules use, after Divi's
+	 * Global Presets fill them, with how the converter handles it: `handled`,
+	 * `partial` (some values or viewports only), `noted` (not converted, and
+	 * the conversion report says so), `ignored-meta` (a builder setting
+	 * without a visual effect) or `ignored` (no rule reads it). A module
+	 * without a rule, or whose rule has no target and falls back, is
+	 * `no-rule`. A module that the map skips or replaces is `handled`, and
+	 * the modules and text inside it have no rows. A rule that converts into
+	 * a target, such as a carousel, declares only the settings that the
+	 * target keeps. Responsive, hover and sticky values have a row per
+	 * variant. Divi's page settings (`_et_pb_*` post meta) have rows with the
+	 * module `(page)`, and the other shortcodes in the modules' text have a
+	 * row each, with the modules whose text convert keeps or drops. Divi's
+	 * `[button]` and the shortcodes that the map replaces are `partial`,
+	 * because convert replaces them only when they stand alone.
+	 * `uses` counts the values that change how the page looks, and
+	 * `uses_all` counts every value: a value equal to Divi's default, or one
+	 * that its switch turns off, makes no change. The settings to decide come
+	 * first, and the rows without such a value (`default-only`) come last.
+	 *
 	 * ## OPTIONS
 	 *
 	 * [--post_type=<types>]
@@ -63,6 +83,12 @@ class CLI extends BaseModule {
 	 * ---
 	 * default: post,page,product,et_pb_layout,et_header_layout,et_body_layout,et_footer_layout
 	 * ---
+	 *
+	 * [--coverage]
+	 * : List each setting the content uses, with how the converter handles it.
+	 *
+	 * [--map=<file>]
+	 * : Migration map JSON file. Works only with `--coverage`: the modules that the map skips or replaces, and the shortcodes that it replaces, say so.
 	 *
 	 * [--format=<format>]
 	 * : Output format.
@@ -79,10 +105,25 @@ class CLI extends BaseModule {
 	 * @return void
 	 */
 	public function analyze( array $args, array $assoc_args ): void {
-		$ids    = Content::find( $this->list_option( $assoc_args, 'post_type' ), [ 'publish', 'draft', 'private', 'future', 'pending' ] );
-		$parser = new Parser();
-		$counts = [];
-		$builds = [];
+		$has_coverage = self::flag( $assoc_args, 'coverage' );
+
+		if ( isset( $assoc_args['map'] ) && ! $has_coverage ) {
+			WP_CLI::error( 'The --map option works only with --coverage.' );
+		}
+
+		$ids      = Content::find( $this->list_option( $assoc_args, 'post_type' ), [ 'publish', 'draft', 'private', 'future', 'pending' ] );
+		$parser   = new Parser();
+		$counts   = [];
+		$builds   = [];
+		$coverage = null;
+		$presets  = null;
+
+		if ( $has_coverage ) {
+			$map       = $this->map( $assoc_args );
+			$converter = Converter::create( $map );
+			$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets() );
+			$presets   = ModulePresets::from_options();
+		}
 
 		foreach ( $ids as $index => $id ) {
 			Content::flush_runtime_cache( $index );
@@ -95,11 +136,25 @@ class CLI extends BaseModule {
 
 			$source = Content::source( $post );
 			$builds = DiviVersion::merge( $builds, DiviVersion::census( $source ) );
+			$root   = $parser->parse( $source );
 
-			$this->count( $parser->parse( $source ), $id, $counts );
+			if ( null === $coverage ) {
+				$this->count( $root, $id, $counts );
+				continue;
+			}
+
+			// The converter reads the Global Presets' settings as the module's own.
+			$presets?->apply( $root );
+			$coverage->add_content( $id, $root );
+			$coverage->add_meta( $id, (array) get_post_meta( $id ) );
 		}
 
 		$this->report_versions( $builds, 'table' === $assoc_args['format'] );
+
+		if ( null !== $coverage ) {
+			$this->report_coverage( $coverage, $assoc_args['format'] );
+			return;
+		}
 
 		$rows = [];
 
@@ -1817,6 +1872,51 @@ class CLI extends BaseModule {
 
 			$this->count( $child, $id, $counts );
 		}
+	}
+
+	/**
+	 * Prints the settings coverage rows. The table format adds the totals per
+	 * status and the posts that use ignored settings or modules without a rule.
+	 *
+	 * @param Coverage\Report $coverage Coverage report.
+	 * @param string          $format   Output format.
+	 * @return void
+	 */
+	private function report_coverage( Coverage\Report $coverage, string $format ): void {
+		WP_CLI\Utils\format_items( $format, $coverage->rows(), Coverage\Report::FIELDS );
+
+		if ( 'table' !== $format ) {
+			return;
+		}
+
+		$summary = $coverage->summary();
+		$totals  = [];
+
+		foreach ( $summary['statuses'] as $status => $total ) {
+			$totals[] = sprintf( '%s %d (%d uses)', $status, $total['rows'], $total['uses'] );
+		}
+
+		WP_CLI::log( sprintf( 'Settings per status: %s', implode( ', ', $totals ) ) );
+		WP_CLI::log( sprintf( 'Default-only settings, not in the totals: %d (%d uses)', $summary['default_only']['rows'], $summary['default_only']['uses'] ) );
+		WP_CLI::log( sprintf( 'Posts with ignored settings: %d', $summary['ignored_posts'] ) );
+		WP_CLI::log( sprintf( 'Posts with modules or shortcodes without a rule: %d', $summary['no_rule_posts'] ) );
+	}
+
+	/**
+	 * Returns the page setting defaults that depend on the site: the gutter
+	 * width of Divi's theme options, which pages use when their own is
+	 * empty.
+	 *
+	 * @return array<string, string>
+	 */
+	private function page_defaults(): array {
+		if ( ! function_exists( 'et_get_option' ) ) {
+			return [];
+		}
+
+		$gutter_width = et_get_option( 'gutter_width', '3' );
+
+		return is_scalar( $gutter_width ) ? [ '_et_pb_gutter_width' => (string) $gutter_width ] : [];
 	}
 
 	/**

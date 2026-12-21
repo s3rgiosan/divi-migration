@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -23,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * `wp divi-migration site` sets up either one; without it, the block
  * shows WordPress's fallback menu.
  */
-class Menu extends Module {
+class Menu extends Module implements Covered {
 
 	/**
 	 * Menu location of a menu module without a menu ID.
@@ -84,6 +85,19 @@ class Menu extends Module {
 		}
 
 		return [ Spec::block( 'core/navigation', $attributes ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage(), $this->typography_coverage( 'menu' ) )
+				->handled( [ 'menu_id' ] )
+				->partial( [ 'menu_style' ], Declaration::DESKTOP, 'left_aligned, centered and inline_centered_logo only' )
+				->noted( [ 'logo' ], 'menu logo' ),
+		];
 	}
 
 	/**

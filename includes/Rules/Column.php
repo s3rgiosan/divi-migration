@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi hides an empty column at 980px and below, so the Column block of an
  * empty column is hidden on tablets and phones.
  */
-class Column extends Module {
+class Column extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -36,5 +36,16 @@ class Column extends Module {
 		}
 
 		return [ Spec::block( 'core/column', $attributes, $inner ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage( [ 'margin' ] ) )
+				->handled( [ 'type' ] ),
+		];
 	}
 }

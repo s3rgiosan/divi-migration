@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Converts an image module, or a full-width image module, into an Image block.
  */
-class Image extends Module {
+class Image extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -65,5 +65,16 @@ class Image extends Module {
 		$this->design( $node, $wrapper, $converter->presets, [ 'margin', 'border' ], $converter );
 
 		return $this->wrap( $node, [ Spec::block( 'core/image', $attributes ) ], $wrapper );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->new_tab_coverage() )
+				->handled( [ 'src', 'alt', 'title_text', 'url', 'show_in_lightbox', 'align', 'force_fullwidth' ] ),
+		];
 	}
 }

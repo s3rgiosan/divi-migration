@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * post content after rendering its blocks. The quotes in the text of the HTML
  * are escaped, so they stay straight.
  */
-class Code extends Module {
+class Code extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -37,6 +37,13 @@ class Code extends Module {
 			: [ Spec::block( 'core/html', [ 'content' => self::straight_quotes( $code ) ] ) ];
 
 		return $this->wrap( $node, $specs, $style, $this->common_attributes( $node ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [ $tag => $this->common_coverage()->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->body_coverage() ) ];
 	}
 
 	/**

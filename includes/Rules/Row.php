@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * With the gutter as the Columns block's gap, the columns and gaps add up to
  * the full row width.
  */
-class Row extends Module {
+class Row extends Module implements Covered {
 
 	/**
 	 * Divi's space between columns stacked on tablets and phones.
@@ -126,6 +126,18 @@ class Row extends Module {
 		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
 
 		return [ Spec::block( 'core/group', $sized, [ $columns_block ] ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		$declared = $this->common_coverage()
+			->merge( $this->design_coverage(), $this->sized_layout_coverage() )
+			->handled( [ 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*' ] )
+			->meta( [ 'column_structure' ], 'the type of each column holds its width' );
+
+		return [ $tag => $declared ];
 	}
 
 	/**

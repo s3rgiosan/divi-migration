@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  * Block themes have no widget areas; the theme provides a `sidebar` template
  * part with the blocks the widget area held. The part slug is a setting.
  */
-class Sidebar extends Module {
+class Sidebar extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -28,6 +28,15 @@ class Sidebar extends Module {
 					[ 'slug' => $converter->settings->sidebar_part ]
 				)
 			),
+		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()->ignored( [ 'area' ], 'every sidebar becomes the template part the map names in sidebarPart' ),
 		];
 	}
 }

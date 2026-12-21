@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -18,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  * a blurb with an icon and no image keeps its heading and text. The content
  * is centred and at most 550px wide, or the blurb's content width.
  */
-class Blurb extends Module {
+class Blurb extends Module implements Covered {
 
 	/**
 	 * Divi's space below a blurb image placed above the text.
@@ -120,6 +121,29 @@ class Blurb extends Module {
 		$attributes = array_replace_recursive( $this->group_attributes( $node, $style ), $this->content_layout( $node ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge(
+					$this->design_coverage(),
+					$this->sized_layout_coverage(),
+					$this->background_layout_coverage(),
+					$this->viewport_contents_coverage(),
+					$this->body_coverage(),
+					$this->typography_coverage( 'header' ),
+					$this->typography_coverage( 'body' ),
+					$this->alignment_coverage( 'text_orientation' ),
+					$this->new_tab_coverage()
+				)
+				->handled( [ 'title', 'url', 'header_level', 'image', 'alt', 'image_max_width', 'icon_placement', 'use_icon' ] )
+				->handled( [ 'content_max_width' ], Declaration::RESPONSIVE )
+				->noted( [ 'font_icon' ], 'icon font' ),
+		];
 	}
 
 	/**

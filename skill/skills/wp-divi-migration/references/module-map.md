@@ -62,7 +62,7 @@ These common modules have no rule in Divi Migration, so they appear in the repor
 | `et_pb_login` | ask the owner |
 | `et_pb_fullwidth_header` | `core/cover` with heading, text and Buttons, or ask the owner |
 | `et_pb_shop` | ask the owner (woocommerce.md) |
-| `et_pb_posts_nav` | `core/post-navigation-link` |
+| `et_pb_post_nav` | `core/post-navigation-link` |
 | `et_pb_post_slider`, `et_pb_video_slider` | ask the owner |
 | `et_pb_fullwidth_map` | ask the owner |
 | `et_pb_fullwidth_portfolio` | `core/query`, or ask the owner |

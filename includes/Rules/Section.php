@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  * In that section, a row with a side margin on tablets or phones sits in a
  * wide-aligned Group, so the margin applies.
  */
-class Section extends Module {
+class Section extends Module implements Covered {
 
 	/**
 	 * {@inheritDoc}
@@ -85,6 +85,18 @@ class Section extends Module {
 				[ Spec::block( 'core/group', $attributes, $inner ) ]
 			),
 		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		$declared = $this->common_coverage()
+			->merge( $this->design_coverage(), $this->sized_layout_coverage() )
+			->handled( [ 'fullwidth', 'specialty', 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*' ] )
+			->meta( [ 'prev_background_color', 'next_background_color' ], 'colors of the neighbouring sections, for section dividers' );
+
+		return [ $tag => $declared ];
 	}
 
 	/**

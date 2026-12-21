@@ -3,11 +3,14 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
+use S3S\WP\DiviMigration\Targets\Target;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -36,6 +39,21 @@ abstract class Module implements Rule {
 	 * The theme's content size, which a row without a width has.
 	 */
 	const THEME_CONTENT_SIZE = 'var(--wp--style--global--content-size)';
+
+	/**
+	 * Target that the rule's coverage follows, or null when the coverage
+	 * lists every setting the rule can read.
+	 *
+	 * @var Target|null
+	 */
+	protected ?Target $target = null;
+
+	/**
+	 * Name of the target that the rule's coverage follows.
+	 *
+	 * @var string
+	 */
+	protected string $target_name = '';
 
 	/**
 	 * Returns the attributes every converted block shares: anchor, class
@@ -76,6 +94,15 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Declares the settings `common_attributes()` reads.
+	 *
+	 * @return Declaration
+	 */
+	protected function common_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'module_class', 'module_id', 'admin_label', 'disabled_on' ] );
+	}
+
+	/**
 	 * Adds a module's background, spacing, border and minimum height settings
 	 * to a style set.
 	 *
@@ -109,6 +136,54 @@ abstract class Module implements Rule {
 		if ( ! in_array( 'height', $skip, true ) ) {
 			$style->set( [ 'dimensions', 'minHeight' ], array_map( fn( $value ) => Values::is_length( $value ) ? ( is_numeric( $value ) ? $value . 'px' : $value ) : '', Values::responsive( $node, 'min_height' ) ) );
 		}
+	}
+
+	/**
+	 * Declares the settings `design()` reads, with the same settings to
+	 * leave out.
+	 *
+	 * @param array $skip Settings to leave out: `background`, `padding`, `margin`, `border`, `height`.
+	 * @return Declaration
+	 */
+	protected function design_coverage( array $skip = [] ): Declaration {
+		$declared = new Declaration();
+
+		if ( ! in_array( 'background', $skip, true ) ) {
+			$declared
+				->noted( [ 'use_background_color_gradient' ], 'background gradient' )
+				->handled( [ 'background_color', 'background_image', 'background_enable_image', 'background_size', 'background_position', 'background_repeat' ], Declaration::RESPONSIVE )
+				->handled( [ 'background_enable_color' ] )
+				->partial( [ 'background_color' ], [ 'hover' ], 'read only with background_color__hover_enabled on; Divi switches it with background__hover_enabled' );
+		}
+
+		foreach ( [
+			'padding' => 'custom_padding',
+			'margin'  => 'custom_margin',
+		] as $property => $attribute ) {
+			if ( ! in_array( $property, $skip, true ) ) {
+				$declared->handled( [ $attribute ], Declaration::RESPONSIVE );
+			}
+		}
+
+		if ( ! in_array( 'border', $skip, true ) ) {
+			$sides = [];
+
+			foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+				foreach ( [ 'width', 'color', 'style' ] as $property ) {
+					$sides[] = sprintf( 'border_%s_%s', $property, $side );
+				}
+			}
+
+			$declared
+				->handled( [ 'border_width_all', 'border_style_all', 'border_color_all', 'border_radii' ] )
+				->noted( $sides, 'border per side' );
+		}
+
+		if ( ! in_array( 'height', $skip, true ) ) {
+			$declared->handled( [ 'min_height' ], Declaration::RESPONSIVE );
+		}
+
+		return $declared;
 	}
 
 	/**
@@ -185,6 +260,18 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Declares the settings `typography()` reads for a text group.
+	 *
+	 * @param string $prefix Attribute prefix, such as `text` or `header_2`.
+	 * @return Declaration
+	 */
+	protected function typography_coverage( string $prefix ): Declaration {
+		return ( new Declaration() )
+			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'small caps and the line color and style are lost' )
+			->handled( [ $prefix . '_font_size', $prefix . '_line_height', $prefix . '_letter_spacing', $prefix . '_text_color' ], Declaration::RESPONSIVE );
+	}
+
+	/**
 	 * Adds a module's custom button styles, set with a prefix such as `button`
 	 * or `button_one` (`button_text_size`, `button_bg_color`, …).
 	 *
@@ -222,6 +309,23 @@ abstract class Module implements Rule {
 		}
 
 		$this->spacing( $node, $prefix . '_custom_padding', [ 'spacing', 'padding' ], $style );
+	}
+
+	/**
+	 * Declares the settings `button_styles()` reads, and the setting that
+	 * turns them on.
+	 *
+	 * @param string $prefix Attribute prefix, such as `button`.
+	 * @return Declaration
+	 */
+	protected function button_styles_coverage( string $prefix ): Declaration {
+		$suffixes = [ '_text_size', '_letter_spacing', '_text_color', '_bg_color', '_border_width', '_border_color', '_border_radius', '_custom_padding' ];
+
+		return ( new Declaration() )
+			->handled( [ 'custom_' . $prefix ] )
+			->handled( array_map( fn( string $suffix ) => $prefix . $suffix, $suffixes ), Declaration::RESPONSIVE )
+			->handled( [ $prefix . '_text_color', $prefix . '_bg_color', $prefix . '_border_color' ], [ 'hover' ] )
+			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'italic, underline, strikethrough and small caps are lost' );
 	}
 
 	/**
@@ -283,6 +387,19 @@ abstract class Module implements Rule {
 				[ Spec::block( 'core/button', $button ) ]
 			),
 		];
+	}
+
+	/**
+	 * Declares the settings `button_block()` reads, besides the button's text
+	 * and link.
+	 *
+	 * @param string $prefix Attribute prefix, such as `button`.
+	 * @return Declaration
+	 */
+	protected function button_block_coverage( string $prefix ): Declaration {
+		return $this->button_styles_coverage( $prefix )
+			->handled( [ $prefix . '_alignment' ], Declaration::RESPONSIVE )
+			->merge( $this->new_tab_coverage() );
 	}
 
 	/**
@@ -410,6 +527,15 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Declares the settings `sized_layout()` reads, which `wrap()` uses too.
+	 *
+	 * @return Declaration
+	 */
+	protected function sized_layout_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'width', 'max_width', 'module_alignment' ], Declaration::RESPONSIVE );
+	}
+
+	/**
 	 * Returns the smaller of up to two CSS lengths. Lengths with the same
 	 * unit are compared; others become a CSS `min()` call.
 	 *
@@ -484,6 +610,17 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Declares an alignment setting that `alignment()` reads.
+	 *
+	 * @param string   $attribute Attribute name, such as `text_orientation`.
+	 * @param string[] $variants  Variants the rule uses.
+	 * @return Declaration
+	 */
+	protected function alignment_coverage( string $attribute, array $variants = Declaration::DESKTOP ): Declaration {
+		return ( new Declaration() )->partial( [ $attribute ], $variants, 'justified becomes left' );
+	}
+
+	/**
 	 * Sets light text on a style set for Divi's dark background layout, unless
 	 * the style set has a text color.
 	 *
@@ -507,6 +644,15 @@ abstract class Module implements Rule {
 
 		$colors = array_map( fn( string $layout ) => 'dark' === $layout ? $presets->color( self::DARK_LAYOUT_TEXT ) : '', $layouts );
 		$style->set( [ 'color', 'text' ], $colors );
+	}
+
+	/**
+	 * Declares the setting `background_layout()` reads.
+	 *
+	 * @return Declaration
+	 */
+	protected function background_layout_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'background_layout' ], Declaration::RESPONSIVE, 'dark sets white text when no text color is set' );
 	}
 
 	/**
@@ -552,6 +698,26 @@ abstract class Module implements Rule {
 		}
 
 		return $variants;
+	}
+
+	/**
+	 * Declares the content per viewport that `viewport_contents()` reads.
+	 *
+	 * @return Declaration
+	 */
+	protected function viewport_contents_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'content' ], [ 'tablet', 'phone' ] );
+	}
+
+	/**
+	 * Declares the module's text, between its opening and closing tags, as
+	 * converted. The coverage report reads it to tell whether a shortcode in
+	 * the text stays.
+	 *
+	 * @return Declaration
+	 */
+	protected function body_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'content' ] );
 	}
 
 	/**
@@ -673,6 +839,15 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Declares the setting `with_new_tab()` reads.
+	 *
+	 * @return Declaration
+	 */
+	protected function new_tab_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'url_new_window' ] );
+	}
+
+	/**
 	 * Returns the attributes of a group block that wraps a module's content:
 	 * the common attributes, the default layout and the style.
 	 *
@@ -708,6 +883,39 @@ abstract class Module implements Rule {
 				'style'   => $style->to_style(),
 			]
 		);
+	}
+
+	/**
+	 * Returns a copy of the rule whose coverage follows the target that the
+	 * registry picks for a kind, as `convert()` does, or null when the
+	 * registry has no target of the type.
+	 *
+	 * @param Targets $targets Target registry.
+	 * @param string  $kind    Kind, such as `carousel`.
+	 * @param string  $type    Interface the target implements, such as `CarouselTarget::class`.
+	 * @return static|null
+	 */
+	protected function with_target( Targets $targets, string $kind, string $type ): ?static {
+		$resolved = $targets->resolve( $kind );
+
+		if ( null === $resolved || ! $resolved[1] instanceof $type ) {
+			return null;
+		}
+
+		$rule              = clone $this;
+		$rule->target_name = $resolved[0];
+		$rule->target      = $resolved[1];
+
+		return $rule;
+	}
+
+	/**
+	 * Returns the note of a setting that the rule's target drops.
+	 *
+	 * @return string
+	 */
+	protected function target_drops(): string {
+		return sprintf( 'the %s target drops it', $this->target_name );
 	}
 
 	/**

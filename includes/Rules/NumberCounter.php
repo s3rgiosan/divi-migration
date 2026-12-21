@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi counts the number up as it scrolls into view; the number here shows
  * its final value.
  */
-class NumberCounter extends Module {
+class NumberCounter extends Module implements Covered {
 
 	/**
 	 * Divi's default number size.
@@ -90,5 +90,16 @@ class NumberCounter extends Module {
 		$attributes = $this->group_attributes( $node, $wrapper, $converter->settings->class_name( 'text' ) );
 
 		return [ Spec::block( 'core/group', $attributes, $inner ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->design_coverage(), $this->background_layout_coverage(), $this->typography_coverage( 'number' ), $this->typography_coverage( 'title' ) )
+				->handled( [ 'number', 'percent_sign', 'counter_color', 'title', 'title_level' ] ),
+		];
 	}
 }

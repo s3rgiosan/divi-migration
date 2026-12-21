@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -16,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * The button's own styles apply only when the module turns on Divi's custom
  * button styles (`custom_button`); otherwise the theme's button styles apply.
  */
-class Button extends Module {
+class Button extends Module implements Covered {
 
 	/**
 	 * Divi button alignments, mapped to flex justification.
@@ -85,5 +86,17 @@ class Button extends Module {
 		);
 
 		return [ Spec::block( 'core/buttons', $attributes, [ Spec::block( 'core/button', $button ) ] ) ];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag => $this->common_coverage()
+				->merge( $this->button_styles_coverage( 'button' ), $this->new_tab_coverage() )
+				->handled( [ 'button_text', 'button_url' ] )
+				->handled( [ 'custom_padding', 'custom_margin', 'button_alignment' ], Declaration::RESPONSIVE ),
+		];
 	}
 }

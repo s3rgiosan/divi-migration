@@ -3,11 +3,13 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Targets\FormData;
 use S3S\WP\DiviMigration\Targets\FormTarget;
+use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * Divi's math captcha has no counterpart; the form plugin's spam protection
  * applies.
  */
-class ContactForm extends Module {
+class ContactForm extends Module implements Covered, Targeted {
 
 	/**
 	 * Divi's default fields, used when the module has none of its own.
@@ -101,6 +103,34 @@ class ContactForm extends Module {
 		$this->design( $node, $style, $converter->presets, [], $converter );
 
 		return $this->wrap( $node, $specs, $style, $this->common_attributes( $node ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function coverage( string $tag ): array {
+		return [
+			$tag                  => $this->common_coverage()
+				->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->typography_coverage( 'title' ) )
+				->handled( [ 'title', 'title_level', 'submit_button_text', 'success_message', 'email' ] )
+				->noted( [ 'use_redirect' ], 'redirect after submit' ),
+			'et_pb_contact_field' => ( new Declaration() )
+				->handled( [ 'field_type', 'field_title', 'required_mark', 'fullwidth_field', 'select_options', 'radio_options', 'checkbox_options' ] ),
+		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function for_targets( Targets $targets ): ?Rule {
+		$rule = $this->with_target( $targets, 'form', FormTarget::class );
+
+		// The form target is used only when its blocks are registered.
+		if ( null === $rule || ! $targets->is_available( $rule->target ) ) {
+			return null;
+		}
+
+		return $rule;
 	}
 
 	/**
