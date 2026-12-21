@@ -41,6 +41,11 @@ abstract class Module implements Rule {
 	const THEME_CONTENT_SIZE = 'var(--wp--style--global--content-size)';
 
 	/**
+	 * Divi's accent color when the theme's `accent_color` option is not set.
+	 */
+	const DEFAULT_ACCENT = '#7ebec5';
+
+	/**
 	 * Target that the rule's coverage follows, or null when the coverage
 	 * lists every setting the rule can read.
 	 *
@@ -344,19 +349,7 @@ abstract class Module implements Rule {
 			return [];
 		}
 
-		$style = new StyleSet();
-
-		if ( $node->is_on( 'custom_' . $prefix ) ) {
-			$this->button_styles( $node, $prefix, $style, $converter->presets );
-		}
-
-		$button = [
-			'text'  => esc_html( $text ),
-			'url'   => self::url( $url ),
-			'style' => $style->to_style(),
-		];
-
-		$button = $this->with_new_tab( $node, $button );
+		$button = $this->with_new_tab( $node, $this->button_attributes( $node, $prefix, $text, $url, $converter ) );
 
 		$alignment = Values::responsive( $node, $prefix . '_alignment' );
 		$layout    = [
@@ -386,6 +379,31 @@ abstract class Module implements Rule {
 				],
 				[ Spec::block( 'core/button', $button ) ]
 			),
+		];
+	}
+
+	/**
+	 * Returns the attributes of a Button block: its text, its link and, when
+	 * the module turns on the custom styles of the button, those styles.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $prefix    Attribute prefix, such as `button`.
+	 * @param string    $text      Button text.
+	 * @param string    $url       Button link.
+	 * @param Converter $converter Converter.
+	 * @return array
+	 */
+	protected function button_attributes( Node $node, string $prefix, string $text, string $url, Converter $converter ): array {
+		$style = new StyleSet();
+
+		if ( $node->is_on( 'custom_' . $prefix ) ) {
+			$this->button_styles( $node, $prefix, $style, $converter->presets );
+		}
+
+		return [
+			'text'  => esc_html( $text ),
+			'url'   => self::url( $url ),
+			'style' => $style->to_style(),
 		];
 	}
 
@@ -610,6 +628,23 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Returns the desktop value of a text alignment setting, or the fallback
+	 * when the setting is empty. Divi's `justified` becomes `left`, as in
+	 * `alignment()`.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $attribute Attribute name, such as `header_text_align`.
+	 * @param string    $fallback  Alignment when the setting is empty.
+	 * @param Converter $converter Converter, for the report.
+	 * @return string
+	 */
+	protected function text_align( Node $node, string $attribute, string $fallback, Converter $converter ): string {
+		$value = $this->alignment( $node, $attribute, $converter )['desktop'];
+
+		return '' !== $value ? $value : $fallback;
+	}
+
+	/**
 	 * Declares an alignment setting that `alignment()` reads.
 	 *
 	 * @param string   $attribute Attribute name, such as `text_orientation`.
@@ -786,6 +821,21 @@ abstract class Module implements Rule {
 		}
 
 		return substr( esc_url_raw( '/' . $url ), 1 );
+	}
+
+	/**
+	 * Returns the accent color of the Divi theme: the `accent_color` setting
+	 * in the `et_divi` option, or Divi's default.
+	 *
+	 * @return string
+	 */
+	protected static function accent_color(): string {
+		$options = get_option( 'et_divi' );
+		$color   = is_array( $options ) ? ( $options['accent_color'] ?? '' ) : '';
+		$color   = is_string( $color ) ? trim( $color ) : '';
+		$valid   = 1 === preg_match( '/^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i', $color );
+
+		return $valid ? $color : self::DEFAULT_ACCENT;
 	}
 
 	/**

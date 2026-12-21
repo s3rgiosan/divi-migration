@@ -54,6 +54,26 @@ class CoreCover implements CarouselTarget {
 	}
 
 	/**
+	 * Converts a CSS background position, such as `right center`, into a focal point.
+	 *
+	 * @param string $position Background position keywords.
+	 * @return array{x: float, y: float}|null
+	 */
+	public static function focal_point( string $position ): ?array {
+		$parts = explode( ' ', trim( $position ) );
+		$count = count( $parts );
+
+		if ( 2 !== $count || ! isset( self::FOCAL_POINTS[ $parts[0] ], self::FOCAL_POINTS[ $parts[1] ] ) ) {
+			return null;
+		}
+
+		return [
+			'x' => self::FOCAL_POINTS[ $parts[0] ],
+			'y' => self::FOCAL_POINTS[ $parts[1] ],
+		];
+	}
+
+	/**
 	 * Returns the Cover spec for one slide.
 	 *
 	 * @param Slide  $slide  Slide.
@@ -81,7 +101,7 @@ class CoreCover implements CarouselTarget {
 				$attributes['id'] = $slide->background['id'];
 			}
 
-			$focal_point = $this->focal_point( $slide->background['position'] ?? '' );
+			$focal_point = self::focal_point( $slide->background['position'] ?? '' );
 
 			if ( null !== $focal_point ) {
 				$attributes['focalPoint'] = $focal_point;
@@ -105,25 +125,5 @@ class CoreCover implements CarouselTarget {
 		}
 
 		return Spec::block( 'core/cover', $attributes, $slide->blocks );
-	}
-
-	/**
-	 * Converts a CSS background position, such as `right center`, into a focal point.
-	 *
-	 * @param string $position Background position keywords.
-	 * @return array{x: float, y: float}|null
-	 */
-	private function focal_point( string $position ): ?array {
-		$parts = explode( ' ', trim( $position ) );
-		$count = count( $parts );
-
-		if ( 2 !== $count || ! isset( self::FOCAL_POINTS[ $parts[0] ], self::FOCAL_POINTS[ $parts[1] ] ) ) {
-			return null;
-		}
-
-		return [
-			'x' => self::FOCAL_POINTS[ $parts[0] ],
-			'y' => self::FOCAL_POINTS[ $parts[1] ],
-		];
 	}
 }
