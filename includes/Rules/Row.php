@@ -15,7 +15,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Converts a row (or inner row) into a Columns block, or into a Group when
- * the row has a single column.
+ * the row has a single column. A row with text outside its columns becomes
+ * a Group that holds the text and the Columns block.
  *
  * Column widths follow Divi's grid: a k/n column spans k of n equal units
  * and the k - 1 gutters between them, so its width is f × (100% + gap) - gap.
@@ -85,13 +86,15 @@ class Row extends Module implements Covered {
 			$gap   = self::gutter_gap( $node, $converter );
 			$text  = self::outside_text( $node, $converter );
 			$inner = $converter->with_module_gap( self::module_gap( $gap, 100 ), fn() => $converter->convert_children( $columns[0] ) );
-			$inner = array_merge( $text['before'], $inner, $text['after'] );
 			$sized = $this->sized( $node, $attributes );
 			$size  = $sized['layout']['contentSize'] ?? '';
 
+			// The space between modules applies to the column's own blocks, so the row's text does not count.
 			if ( '' !== $size ) {
 				$inner = self::module_margins( $inner, self::sized_module_gap( $gap, $size ) );
 			}
+
+			$inner = array_merge( $text['before'], $inner, $text['after'] );
 
 			return [ Spec::block( 'core/group', $sized, $inner ) ];
 		}
@@ -101,6 +104,17 @@ class Row extends Module implements Covered {
 		$columns = $this->columns( $node, $converter, $gap );
 		$sized   = $this->sized( $node, $attributes );
 
+		$has_text = [] !== $text['before'] || [] !== $text['after'];
+
+		// A row with text outside its columns wraps the text and the columns in a Group that holds the row's settings.
+		if ( $sized === $attributes && $has_text ) {
+			$attributes['style'] = $style->to_style();
+
+			$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
+
+			return [ Spec::block( 'core/group', $attributes, array_merge( $text['before'], [ $columns_block ], $text['after'] ) ) ];
+		}
+
 		if ( $sized === $attributes ) {
 			foreach ( self::gap( $gap ) as $side => $value ) {
 				$style->set_value( [ 'spacing', 'blockGap', $side ], $value );
@@ -108,7 +122,7 @@ class Row extends Module implements Covered {
 
 			$attributes['style'] = $style->to_style();
 
-			return array_merge( $text['before'], [ Spec::block( 'core/columns', $attributes, $columns ) ], $text['after'] );
+			return [ Spec::block( 'core/columns', $attributes, $columns ) ];
 		}
 
 		// A row with its own width wraps its columns in a Group that holds the size.
