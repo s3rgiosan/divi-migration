@@ -86,7 +86,8 @@ class CallToAction extends Module implements Covered {
 					$this->typography_coverage( 'header' ),
 					$this->typography_coverage( 'body' ),
 					$this->alignment_coverage( 'text_orientation' ),
-					$this->button_block_coverage( 'button' )
+					$this->button_block_coverage( 'button' ),
+					$this->body_coverage()
 				)
 				->handled( [ 'title', 'header_level', 'header_text_align', 'button_text', 'button_url', 'use_background_color' ] ),
 		];

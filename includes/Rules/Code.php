@@ -43,7 +43,7 @@ class Code extends Module implements Covered {
 	 * {@inheritDoc}
 	 */
 	public function coverage( string $tag ): array {
-		return [ $tag => $this->common_coverage()->merge( $this->design_coverage(), $this->sized_layout_coverage() ) ];
+		return [ $tag => $this->common_coverage()->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->body_coverage() ) ];
 	}
 
 	/**

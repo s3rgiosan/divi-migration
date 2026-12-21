@@ -114,8 +114,9 @@ class Slider extends Module implements Covered {
 	 */
 	public function coverage( string $tag ): array {
 		$slide = $this->slide_content_coverage()
-			->merge( $this->common_coverage(), $this->design_coverage( [ 'margin', 'background', 'padding' ] ), $this->new_tab_coverage() )
+			->merge( $this->common_coverage(), $this->design_coverage( [ 'margin', 'background', 'padding' ] ), $this->new_tab_coverage(), $this->body_coverage() )
 			->handled( [ 'heading', 'show_button', 'button_text', 'button_link', 'image', 'image_alt' ] )
+			->meta( [ 'admin_title' ], 'the slide name in the builder' )
 			->handled( [ 'background_enable_color', 'background_color', 'background_enable_image', 'background_image', 'background_size', 'background_position', 'background_repeat' ] )
 			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE )
 			->noted( [ 'video_url' ], 'slide video' );

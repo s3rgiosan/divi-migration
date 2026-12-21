@@ -3,7 +3,6 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
-use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -152,12 +151,12 @@ class Accordion extends Module implements Covered {
 			->handled( [ 'border_width_all', 'border_style_all', 'border_color_all', ...$sides ] );
 
 		if ( $is_toggle ) {
-			return [ $tag => $declared->handled( [ 'title', 'open' ] ) ];
+			return [ $tag => $declared->merge( $this->body_coverage() )->handled( [ 'title', 'open' ] ) ];
 		}
 
 		return [
 			$tag                   => $declared,
-			'et_pb_accordion_item' => ( new Declaration() )
+			'et_pb_accordion_item' => $this->body_coverage()
 				->handled( [ 'title' ] )
 				->ignored( [ 'open' ], 'the first item of an accordion opens' ),
 		];

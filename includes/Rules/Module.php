@@ -693,6 +693,17 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Declares the module's text, between its opening and closing tags, as
+	 * converted. The coverage report reads it to tell whether a shortcode in
+	 * the text stays.
+	 *
+	 * @return Declaration
+	 */
+	protected function body_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'content' ] );
+	}
+
+	/**
 	 * Builds the blocks of each content variant. When the content differs per
 	 * viewport, each variant sits in a Group that is hidden where the variant
 	 * does not apply.

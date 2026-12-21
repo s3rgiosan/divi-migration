@@ -130,7 +130,8 @@ class Testimonial extends Module implements Covered {
 					$this->background_layout_coverage(),
 					$this->typography_coverage( 'body' ),
 					$this->typography_coverage( 'author' ),
-					$this->new_tab_coverage()
+					$this->new_tab_coverage(),
+					$this->body_coverage()
 				)
 				->handled( [ 'portrait_url', 'portrait_width', 'author', 'job_title', 'company_name', 'url' ] ),
 		];

@@ -90,6 +90,7 @@ class Text extends Module implements Covered {
 			$this->typography_coverage( 'text' ),
 			$this->background_layout_coverage(),
 			$this->viewport_contents_coverage(),
+			$this->body_coverage(),
 			$this->alignment_coverage( 'text_orientation', Declaration::RESPONSIVE )
 		);
 

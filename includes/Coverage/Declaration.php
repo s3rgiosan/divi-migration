@@ -80,11 +80,12 @@ class Declaration {
 
 	/**
 	 * Builder settings that every module can have and that do not change how
-	 * it looks: the builder version, the list of dynamic values, global color
-	 * links, the hover and sticky tabs of the builder, and the builder's lock,
-	 * collapse and layout state.
+	 * it looks: the builder version, the marks of the builder that saved the
+	 * module, the list of dynamic values, global color links, the hover and
+	 * sticky tabs of the builder, and the builder's lock, collapse and layout
+	 * state.
 	 */
-	const BUILDER_META = [ '_builder_version', '_dynamic_attributes', 'fb_built', 'global_colors_info', 'hover_enabled', 'sticky_enabled', 'locked', 'collapsed', 'global_parent', 'theme_builder_area', 'template_type', 'specialty_columns' ];
+	const BUILDER_META = [ '_builder_version', '_dynamic_attributes', 'fb_built', 'bb_built', 'global_colors_info', 'hover_enabled', 'sticky_enabled', 'locked', 'collapsed', 'global_parent', 'theme_builder_area', 'template_type', 'specialty_columns' ];
 
 	/**
 	 * Status and note per variant, keyed by family.

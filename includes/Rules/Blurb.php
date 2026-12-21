@@ -134,6 +134,7 @@ class Blurb extends Module implements Covered {
 					$this->sized_layout_coverage(),
 					$this->background_layout_coverage(),
 					$this->viewport_contents_coverage(),
+					$this->body_coverage(),
 					$this->typography_coverage( 'header' ),
 					$this->typography_coverage( 'body' ),
 					$this->alignment_coverage( 'text_orientation' ),

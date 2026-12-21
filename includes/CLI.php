@@ -63,7 +63,12 @@ class CLI extends BaseModule {
 	 * without a visual effect) or `ignored` (no rule reads it). A module
 	 * without a rule is `no-rule`. Responsive, hover and sticky values have a
 	 * row per variant. Divi's page settings (`_et_pb_*` post meta) have rows
-	 * with the module `(page)`. The settings to decide come first.
+	 * with the module `(page)`, and the other shortcodes in the modules' text
+	 * have a row each, with the modules whose text convert keeps or drops.
+	 * `uses` counts the values that change how the page looks, and
+	 * `uses_all` counts every value: a value equal to Divi's default, or one
+	 * that its switch turns off, makes no change. The settings to decide come
+	 * first, and the rows without such a value (`default-only`) come last.
 	 *
 	 * ## OPTIONS
 	 *
@@ -103,7 +108,7 @@ class CLI extends BaseModule {
 
 		if ( self::flag( $assoc_args, 'coverage' ) ) {
 			$map      = $this->map( $assoc_args );
-			$coverage = new Coverage\Report( Converter::create( $map )->rules(), $map );
+			$coverage = new Coverage\Report( Converter::create( $map )->rules(), $map, $this->page_defaults() );
 			$presets  = ModulePresets::from_options();
 		}
 
@@ -1879,8 +1884,26 @@ class CLI extends BaseModule {
 		}
 
 		WP_CLI::log( sprintf( 'Settings per status: %s', implode( ', ', $totals ) ) );
+		WP_CLI::log( sprintf( 'Default-only settings, not in the totals: %d (%d uses)', $summary['default_only']['rows'], $summary['default_only']['uses'] ) );
 		WP_CLI::log( sprintf( 'Posts with ignored settings: %d', $summary['ignored_posts'] ) );
-		WP_CLI::log( sprintf( 'Posts with modules without a rule: %d', $summary['no_rule_posts'] ) );
+		WP_CLI::log( sprintf( 'Posts with modules or shortcodes without a rule: %d', $summary['no_rule_posts'] ) );
+	}
+
+	/**
+	 * Returns the page setting defaults that depend on the site: the gutter
+	 * width of Divi's theme options, which pages use when their own is
+	 * empty.
+	 *
+	 * @return array<string, string>
+	 */
+	private function page_defaults(): array {
+		if ( ! function_exists( 'et_get_option' ) ) {
+			return [];
+		}
+
+		$gutter_width = et_get_option( 'gutter_width', '3' );
+
+		return is_scalar( $gutter_width ) ? [ '_et_pb_gutter_width' => (string) $gutter_width ] : [];
 	}
 
 	/**

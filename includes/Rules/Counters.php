@@ -180,7 +180,9 @@ class Counters extends Module implements Covered {
 
 		return [
 			$tag            => $declared,
-			'et_pb_counter' => ( new Declaration() )->handled( [ 'percent', 'background_color', 'bar_background_color' ] ),
+			'et_pb_counter' => ( new Declaration() )
+				->handled( [ 'percent', 'background_color', 'bar_background_color' ] )
+				->partial( [ 'content' ], Declaration::DESKTOP, 'the title keeps its text only' ),
 		];
 	}
 }
