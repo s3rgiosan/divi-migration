@@ -11,10 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A row's side margins on tablets and phones apply again in a section that holds a row with its own width. Such a row now sits in a wide-aligned Group, because the section's centring of its rows replaced the margins.
 - Blog grid cards have the height of their content, and their titles keep the theme's heading padding, as in Divi. The cards filled their grid cell, and the titles had 6px of bottom padding.
+- Modules in a row with its own width have Divi's space between them on desktop: half the row's column gap, as a share of the row's width. The theme's space between modules follows the theme's content width, so these modules were too far apart.
 
 ### Changed
 
 - The skill's layout model and module map say when a row sits in a wide-aligned Group to keep its side margins on tablets and phones.
+- The skill's layout model and module map say that modules in a row with its own width get their space as a bottom margin.
 
 ## [1.3.0] - 2026-12-20
 

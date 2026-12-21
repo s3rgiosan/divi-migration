@@ -611,6 +611,78 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In a row with its own width, each module but the last of a column has
+	 * Divi's desktop space below it: half the column gap of the row, as a
+	 * share of the row width. In a one-column row the row width is the row's
+	 * content size; in columns the space is a share of the column width. On
+	 * tablets and phones the space is 30px. A module's own bottom margin
+	 * stays, also on tablets and phones, and a row without its own width
+	 * gets no margins.
+	 *
+	 * @return void
+	 */
+	public function test_module_margins_in_sized_row(): void {
+		$modules = '[et_pb_text]A[/et_pb_text][et_pb_text custom_margin="|||" custom_margin_tablet="||12px|" custom_margin_last_edited="on|tablet"]B[/et_pb_text][et_pb_text custom_margin="||10px|"]C[/et_pb_text][et_pb_text]D[/et_pb_text]';
+		$single  = $this->specs( '[et_pb_row max_width="800px"][et_pb_column type="4_4"]' . $modules . '[/et_pb_column][/et_pb_row]' )[0]['innerBlocks'];
+		$columns = $this->specs( '[et_pb_row width="60%"][et_pb_column type="1_2"]' . $modules . '[/et_pb_column][et_pb_column type="1_2"][et_pb_text]E[/et_pb_text][/et_pb_column][/et_pb_row]' )[0]['innerBlocks'][0]['innerBlocks'];
+		$plain   = $this->specs( '[et_pb_row][et_pb_column type="4_4"]' . $modules . '[/et_pb_column][/et_pb_row]' )[0]['innerBlocks'];
+
+		$this->assertSame( 'calc(800px * 0.0275)', $single[0]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $single[0]['attributes']['style']['@tablet']['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $single[0]['attributes']['style']['@mobile']['spacing']['margin']['bottom'] );
+		$this->assertSame( 'calc(800px * 0.0275)', $single[1]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( '12px', $single[1]['attributes']['style']['@tablet']['spacing']['margin']['bottom'] );
+		$this->assertSame( '12px', $single[1]['attributes']['style']['@mobile']['spacing']['margin']['bottom'] );
+		$this->assertSame( '10px', $single[2]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertArrayNotHasKey( '@tablet', $single[2]['attributes']['style'] );
+		$this->assertArrayNotHasKey( 'margin', $single[3]['attributes']['style']['spacing'] ?? [] );
+
+		$this->assertSame( '5.82%', $columns[0]['innerBlocks'][0]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertArrayNotHasKey( 'margin', $columns[0]['innerBlocks'][3]['attributes']['style']['spacing'] ?? [] );
+		$this->assertArrayNotHasKey( 'margin', $columns[1]['innerBlocks'][0]['attributes']['style']['spacing'] ?? [] );
+
+		$this->assertArrayNotHasKey( 'margin', $plain[0]['attributes']['style']['spacing'] ?? [] );
+	}
+
+	/**
+	 * In a row with its own width, the saved markup of a module carries the
+	 * space below it. A Custom HTML block has no margin support, so it keeps
+	 * the theme's space. With gutter 1, modules have no desktop space and
+	 * 30px on tablets and phones. A row with a width on tablets and phones
+	 * only has the theme's content size on desktop, so its modules get no
+	 * margins.
+	 *
+	 * @return void
+	 */
+	public function test_module_margins_in_sized_row_markup(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[et_pb_row width="60%"][et_pb_column type="1_2"][et_pb_text]A[/et_pb_text][et_pb_code]<span>raw</span>[/et_pb_code][et_pb_text]B[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]C[/et_pb_text][/et_pb_column][/et_pb_row]' );
+		$column    = $specs[0]['innerBlocks'][0]['innerBlocks'][0]['innerBlocks'];
+		$markup    = $converter->serializer()->serialize( $specs );
+
+		$this->assertSame( 'core/html', $column[1]['name'] );
+		$this->assertArrayNotHasKey( 'style', $column[1]['attributes'] );
+		$this->assertStringContainsString( '<div class="wp-block-group is-style-text" style="margin-bottom:5.82%">', $markup );
+		$this->assertStringContainsString( '"@tablet":{"spacing":{"margin":{"bottom":"30px"}}}', $markup );
+		$this->assertStringContainsString( "<!-- wp:html -->\n<span>raw</span>\n<!-- /wp:html -->", $markup );
+
+		$gutter_1 = $this->specs( '[et_pb_row max_width="800px" use_custom_gutter="on" gutter_width="1"][et_pb_column type="4_4"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][/et_pb_row]' )[0]['innerBlocks'][0]['attributes']['style'];
+
+		$this->assertSame( '0px', $gutter_1['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $gutter_1['@tablet']['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $gutter_1['@mobile']['spacing']['margin']['bottom'] );
+
+		$tablet  = 'width_tablet="80%" width_phone="" width_last_edited="on|tablet"';
+		$single  = $this->specs( '[et_pb_row ' . $tablet . '][et_pb_column type="4_4"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][/et_pb_row]' )[0];
+		$columns = $this->specs( '[et_pb_row ' . $tablet . '][et_pb_column type="1_2"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]C[/et_pb_text][/et_pb_column][/et_pb_row]' )[0];
+
+		$this->assertSame( 'wide', $single['attributes']['align'] );
+		$this->assertArrayNotHasKey( 'margin', $single['innerBlocks'][0]['attributes']['style']['spacing'] ?? [] );
+		$this->assertSame( 'wide', $columns['attributes']['align'] );
+		$this->assertArrayNotHasKey( 'margin', $columns['innerBlocks'][0]['innerBlocks'][0]['innerBlocks'][0]['attributes']['style']['spacing'] ?? [] );
+	}
+
+	/**
 	 * In a section with a sized row, a row with a side margin on tablets or
 	 * phones sits in a wide-aligned Group, so the section's centring does not
 	 * replace the margin. A sized row's wrapper has the default layout, and
