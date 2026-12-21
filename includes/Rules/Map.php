@@ -158,7 +158,7 @@ class Map extends Module implements Covered {
 				->merge( $this->design_coverage( [ 'height' ] ), $this->sized_layout_coverage() )
 				->handled( [ 'address_lat', 'address_lng', 'zoom_level' ] )
 				->handled( [ 'height' ], Declaration::RESPONSIVE )
-				->ignored( [ 'address' ], 'the address text; the map uses address_lat and address_lng' )
+				->partial( [ 'address' ], Declaration::DESKTOP, 'the iframe title; the map uses address_lat and address_lng' )
 				->ignored( [ 'google_api_key' ], 'the OpenStreetMap embed needs no key' )
 				->noted( [ 'min_height', 'max_height' ], 'map minimum and maximum height' )
 				->noted( [ 'mouse_wheel', 'mobile_dragging' ], 'map controls' )
@@ -167,7 +167,8 @@ class Map extends Module implements Covered {
 				->handled( [ 'pin_address_lat', 'pin_address_lng' ], Declaration::DESKTOP )
 				->ignored( [ 'pin_address' ], 'the address text; the marker uses pin_address_lat and pin_address_lng' )
 				->ignored( [ 'zoom_level' ], 'Divi does not read it' )
-				->noted( [ 'title', 'content' ], 'pin title and text' ),
+				->partial( [ 'title' ], Declaration::DESKTOP, 'the iframe title when the map has no address' )
+				->noted( [ 'content' ], 'pin text' ),
 		];
 	}
 

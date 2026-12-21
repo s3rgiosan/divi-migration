@@ -19,8 +19,8 @@
  * - `--ignore`: comma-separated properties to leave out, such as `x,height,font-family`.
  * - `--pages`: comma-separated gallery pages to compare.
  *
- * Exit code: 0 when the captures match, 1 when they differ, 2 on a usage
- * or read error.
+ * Exit code: 0 when the captures match, 1 when they differ, a page did not
+ * load or no case was compared, 2 on a usage or read error.
  */
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
@@ -126,8 +126,9 @@ function same( property, source, target, tolerance ) {
 		return sourceColor.every( ( channel, index ) => Math.abs( channel - targetColor[ index ] ) <= tolerance );
 	}
 
-	// Compares lists of lengths, such as `10px 4px`, number by number.
-	const lengths = /^-?[\d.]+(px)?(\s+-?[\d.]+(px)?)*$/;
+	// Compares lists of pixel lengths, such as `10px 4px`, number by number.
+	// Values without a unit, such as `opacity` and `font-weight`, compare as text.
+	const lengths = /^-?[\d.]+px(\s+-?[\d.]+px)*$/;
 
 	if ( lengths.test( source ) && lengths.test( target ) ) {
 		const sourceNumbers = source.split( /\s+/ ).map( parseFloat );
@@ -372,10 +373,16 @@ function summary( result ) {
 		.sort( ( a, b ) => b[ 1 ] - a[ 1 ] )
 		.slice( 0, 10 );
 
-	const lines = [
+	const lines = [];
+
+	if ( 0 === counts.cases ) {
+		lines.push( 'No case was compared. Check that both captures hold the same pages and widths.' );
+	}
+
+	lines.push(
 		`Compared ${ counts.cases } case captures (${ result.pages.length } pages at ${ widths.join( ', ' ) }px).`,
-		`${ counts.differing.size } cases differ, with ${ rows.length } differences; ${ counts.missing } case captures are missing on one side.`,
-	];
+		`${ counts.differing.size } cases differ, with ${ rows.length } differences; ${ counts.missing } case captures are missing on one side.`
+	);
 
 	if ( byProperty.length ) {
 		lines.push( `Most frequent: ${ byProperty.map( ( [ property, count ] ) => `${ property } ${ count }` ).join( ', ' ) }.` );
@@ -516,7 +523,7 @@ function main() {
 	process.stdout.write( textReport( result ) );
 	process.stdout.write( `Reports: ${ out }.md, ${ out }.json\n` );
 
-	process.exit( result.rows.length > 0 || result.counts.errors.length > 0 ? 1 : 0 );
+	process.exit( result.rows.length > 0 || result.counts.errors.length > 0 || 0 === result.counts.cases ? 1 : 0 );
 }
 
 main();

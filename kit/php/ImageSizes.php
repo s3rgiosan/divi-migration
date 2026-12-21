@@ -9,8 +9,8 @@ defined( 'ABSPATH' ) || exit;
  * writes on post lists: `post-wide` (1080 by 675) for full-width lists and
  * `post-card` (400 by 250) for grid lists.
  *
- * Until the sizes are regenerated, an upload uses the file of the same crop
- * that the Divi theme made, so post lists show the cropped image.
+ * Until the sizes are regenerated, an upload shows the file of the same crop
+ * that the Divi theme made. The stored attachment metadata stays as it is.
  */
 class ImageSizes {
 
@@ -29,7 +29,7 @@ class ImageSizes {
 	 */
 	public function register(): void {
 		add_action( 'init', [ $this, 'register_image_sizes' ] );
-		add_filter( 'wp_get_attachment_metadata', [ $this, 'use_legacy_crops' ] );
+		add_filter( 'image_downsize', [ $this, 'use_legacy_crops' ], 10, 3 );
 	}
 
 	/**
@@ -43,23 +43,43 @@ class ImageSizes {
 	}
 
 	/**
-	 * Uses the Divi crop for an upload that has no `post-wide` or `post-card`
-	 * file. Both crops have the same size.
+	 * Serves the Divi crop of an upload that has no `post-wide` or `post-card`
+	 * file. Both crops have the same size. The stored metadata is not changed,
+	 * so `wp media regenerate --only-missing` creates the real sizes.
 	 *
-	 * @param mixed $metadata Attachment metadata.
-	 * @return mixed
+	 * @param mixed $downsize Image data from an earlier filter, or false.
+	 * @param mixed $id       Attachment ID.
+	 * @param mixed $size     Requested size name, or a width and height.
+	 * @return mixed Image data (URL, width, height and an intermediate flag), or the incoming value.
 	 */
-	public function use_legacy_crops( $metadata ) {
-		if ( ! is_array( $metadata ) || empty( $metadata['sizes'] ) || ! is_array( $metadata['sizes'] ) ) {
-			return $metadata;
+	public function use_legacy_crops( $downsize, $id = 0, $size = '' ) {
+		if ( false !== $downsize || ! is_string( $size ) || ! isset( self::LEGACY[ $size ] ) ) {
+			return $downsize;
 		}
 
-		foreach ( self::LEGACY as $size => $legacy_size ) {
-			if ( empty( $metadata['sizes'][ $size ] ) && ! empty( $metadata['sizes'][ $legacy_size ] ) ) {
-				$metadata['sizes'][ $size ] = $metadata['sizes'][ $legacy_size ];
-			}
+		$metadata = wp_get_attachment_metadata( (int) $id, true );
+
+		if ( ! is_array( $metadata ) || ! isset( $metadata['sizes'] ) || ! is_array( $metadata['sizes'] ) ) {
+			return $downsize;
 		}
 
-		return $metadata;
+		$legacy = $metadata['sizes'][ self::LEGACY[ $size ] ] ?? null;
+
+		if ( ! empty( $metadata['sizes'][ $size ] ) || ! is_array( $legacy ) || ! isset( $legacy['file'], $legacy['width'], $legacy['height'] ) || ! is_string( $legacy['file'] ) ) {
+			return $downsize;
+		}
+
+		$url = wp_get_attachment_url( (int) $id );
+
+		if ( ! is_string( $url ) || '' === $url ) {
+			return $downsize;
+		}
+
+		return [
+			str_replace( wp_basename( $url ), $legacy['file'], $url ),
+			(int) $legacy['width'],
+			(int) $legacy['height'],
+			true,
+		];
 	}
 }

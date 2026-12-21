@@ -513,19 +513,23 @@ class CoverageTest extends TestCase {
 			[ 'et_pb_map', 'address_lat', Declaration::HANDLED ],
 			[ 'et_pb_map', 'zoom_level', Declaration::HANDLED ],
 			[ 'et_pb_map', 'height', Declaration::HANDLED ],
-			[ 'et_pb_map', 'address', Declaration::IGNORED ],
+			[ 'et_pb_map', 'address', Declaration::PARTIAL ],
 			[ 'et_pb_map', 'google_api_key', Declaration::IGNORED ],
 			[ 'et_pb_map', 'mouse_wheel', Declaration::NOTED ],
 			[ 'et_pb_map', 'use_grayscale_filter', Declaration::NOTED ],
 			[ 'et_pb_map_pin', 'pin_address_lat', Declaration::HANDLED ],
 			[ 'et_pb_map_pin', 'pin_address', Declaration::IGNORED ],
-			[ 'et_pb_map_pin', 'title', Declaration::NOTED ],
+			[ 'et_pb_map_pin', 'title', Declaration::PARTIAL ],
+			[ 'et_pb_map_pin', 'content', Declaration::NOTED ],
 		];
 
 		foreach ( $expected as [ $module, $family, $status ] ) {
 			$this->assertSame( $status, $this->find_row( $module, $family, 'desktop' )['status'], $module . ' ' . $family );
 		}
 
+		$this->assertSame( 'the iframe title; the map uses address_lat and address_lng', $this->find_row( 'et_pb_map', 'address', 'desktop' )['note'] );
+		$this->assertSame( 'the iframe title when the map has no address', $this->find_row( 'et_pb_map_pin', 'title', 'desktop' )['note'] );
+		$this->assertSame( 'pin text', $this->find_row( 'et_pb_map_pin', 'content', 'desktop' )['note'] );
 		$this->assertNull( $this->find_row( 'et_pb_map', Report::WHOLE_MODULE, '' ) );
 		$this->assertNull( $this->find_row( 'et_pb_map_pin', Report::WHOLE_MODULE, '' ) );
 	}

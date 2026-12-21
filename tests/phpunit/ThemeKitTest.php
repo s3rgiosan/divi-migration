@@ -313,13 +313,51 @@ class ThemeKitTest extends TestCase {
 		$this->assertSame( '<div class="wp-block-buttons is-layout-flex"></div>', $buttons->remove_justification_class( $markup, $block ) );
 		$this->assertSame( $markup, $buttons->remove_justification_class( $markup, [ 'attrs' => [] ] ) );
 
-		// Image sizes: the Divi crop fills a missing size.
-		$sizes    = $this->module( 'ImageSizes' );
-		$metadata = $sizes->use_legacy_crops( [ 'sizes' => [ 'et-pb-post-main-image' => [ 'file' => 'a-400x250.jpg' ] ] ] );
+		// Image sizes: the Divi crop shows where a size is missing, and the metadata is unchanged.
+		$sizes = $this->module( 'ImageSizes' );
 
-		$this->assertSame( [ 'file' => 'a-400x250.jpg' ], $metadata['sizes']['post-card'] );
-		$this->assertArrayNotHasKey( 'post-wide', $metadata['sizes'] );
-		$this->assertFalse( $sizes->use_legacy_crops( false ) );
+		$attachment_id = self::factory()->attachment->create_object(
+			[
+				'file'           => 'lorem.jpg',
+				'post_mime_type' => 'image/jpeg',
+			]
+		);
+
+		$legacy = [
+			'file'   => 'lorem-400x250.jpg',
+			'width'  => 400,
+			'height' => 250,
+		];
+
+		wp_update_attachment_metadata( $attachment_id, [ 'sizes' => [ 'et-pb-post-main-image' => $legacy ] ] );
+
+		$url       = wp_get_attachment_url( $attachment_id );
+		$directory = substr( $url, 0, strlen( $url ) - strlen( wp_basename( $url ) ) );
+
+		$this->assertSame( [ $directory . 'lorem-400x250.jpg', 400, 250, true ], $sizes->use_legacy_crops( false, $attachment_id, 'post-card' ) );
+		$this->assertFalse( $sizes->use_legacy_crops( false, $attachment_id, 'post-wide' ) );
+		$this->assertFalse( $sizes->use_legacy_crops( false, $attachment_id, 'medium' ) );
+		$this->assertFalse( $sizes->use_legacy_crops( false, $attachment_id, [ 400, 250 ] ) );
+		$this->assertSame( [ 'lorem' ], $sizes->use_legacy_crops( [ 'lorem' ], $attachment_id, 'post-card' ) );
+		$this->assertSame( [ 'et-pb-post-main-image' ], array_keys( wp_get_attachment_metadata( $attachment_id, true )['sizes'] ) );
+
+		$real = [
+			'file'   => 'lorem-real-400x250.jpg',
+			'width'  => 400,
+			'height' => 250,
+		];
+
+		wp_update_attachment_metadata(
+			$attachment_id,
+			[
+				'sizes' => [
+					'et-pb-post-main-image' => $legacy,
+					'post-card'             => $real,
+				],
+			]
+		);
+
+		$this->assertFalse( $sizes->use_legacy_crops( false, $attachment_id, 'post-card' ) );
 
 		// Comments: Divi's texts, and the labels as placeholders.
 		$comments = $this->module( 'Comments' );

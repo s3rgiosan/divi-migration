@@ -321,6 +321,31 @@ class GalleryTest extends TestCase {
 	}
 
 	/**
+	 * An unknown kind stops `list` and names the allowed kinds.
+	 *
+	 * @return void
+	 */
+	public function test_list_unknown_kind_is_an_error(): void {
+		$this->expectException( \WP_CLI_Error::class );
+		$this->expectExceptionMessage( 'Unknown gallery kind: pages. Allowed kinds: ' . implode( ', ', Gallery::KINDS ) . '.' );
+
+		$this->run_gallery( 'list', [ 'kind' => 'page,pages' ] );
+	}
+
+	/**
+	 * `list --format=ids` with no matching item is an error, so a `convert`
+	 * call after it does not run without IDs.
+	 *
+	 * @return void
+	 */
+	public function test_list_ids_without_rows_is_an_error(): void {
+		$this->expectException( \WP_CLI_Error::class );
+		$this->expectExceptionMessage( 'No gallery item matches. Run `wp divi-migration gallery seed` first.' );
+
+		$this->run_gallery( 'list', [ 'format' => 'ids' ] );
+	}
+
+	/**
 	 * The fixture content gets the builder version on each module without
 	 * one, and its placeholders' values. Closing tags, a module with its own
 	 * version and unknown placeholders stay as they are.

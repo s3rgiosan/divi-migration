@@ -142,7 +142,7 @@ class Command extends BaseModule {
 	 * ## EXAMPLES
 	 *
 	 *     wp divi-migration gallery list
-	 *     wp divi-migration convert $(wp divi-migration gallery list --kind=page --format=ids)
+	 *     ids=$(wp divi-migration gallery list --kind=page --format=ids) && wp divi-migration convert $ids --map=<file>
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
@@ -150,7 +150,14 @@ class Command extends BaseModule {
 	 */
 	public function list( array $args, array $assoc_args ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- WP-CLI passes both arguments.
 		$kinds = array_values( array_filter( array_map( 'trim', explode( ',', (string) ( $assoc_args['kind'] ?? '' ) ) ), fn( string $kind ) => '' !== $kind ) );
-		$rows  = $this->gallery->items();
+
+		$unknown = array_values( array_diff( $kinds, Gallery::KINDS ) );
+
+		if ( [] !== $unknown ) {
+			WP_CLI::error( sprintf( 'Unknown gallery kind: %s. Allowed kinds: %s.', implode( ', ', $unknown ), implode( ', ', Gallery::KINDS ) ) );
+		}
+
+		$rows = $this->gallery->items();
 
 		if ( [] !== $kinds ) {
 			$rows = array_values( array_filter( $rows, fn( array $row ) => in_array( $row['kind'], $kinds, true ) ) );
@@ -159,6 +166,10 @@ class Command extends BaseModule {
 		$format = $assoc_args['format'] ?? 'table';
 
 		if ( 'ids' === $format ) {
+			if ( [] === $rows ) {
+				WP_CLI::error( 'No gallery item matches. Run `wp divi-migration gallery seed` first.' );
+			}
+
 			WP_CLI::line( implode( ' ', array_column( $rows, 'ID' ) ) );
 
 			return;
@@ -168,8 +179,8 @@ class Command extends BaseModule {
 	}
 
 	/**
-	 * Deletes every gallery item: the pages, posts, media files, category
-	 * and menu that `seed` created, found by their meta.
+	 * Deletes every gallery item: the pages, posts, projects, media files,
+	 * categories and menu that `seed` created, found by their meta.
 	 *
 	 * Blocks and posts that `convert` created from the gallery pages, such as
 	 * synced patterns or navigation menus, are not gallery items and stay.

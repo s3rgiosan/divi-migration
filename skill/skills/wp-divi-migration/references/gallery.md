@@ -56,7 +56,7 @@ Use the two copies of the parity loop (`parity.md`, "Setup"): the Divi copy (sou
 
    ```bash
    wp divi-migration gallery seed
-   wp divi-migration convert $(wp divi-migration gallery list --kind=page --format=ids) --map=<file>
+   ids=$(wp divi-migration gallery list --kind=page --format=ids) && wp divi-migration convert $ids --map=<file>
    ```
 
 4. Capture the target:
@@ -119,7 +119,7 @@ dmg-contact-form-default (contact-form)
 
 The summary at the end counts the case captures, the cases that differ and the missing ones, and lists the most frequent properties. A property that differs in every case (a font family, a base font size, the content width) is a theme setting: fix it in theme.json or the stylesheet, not in a rule. A difference in only the cases with a given setting (`dmg-text-styled` but not `dmg-text-basic`) points to the rule that converts the setting.
 
-`--out=<path>` writes `<path>.md`, a table per case grouped by page, and `<path>.json`, every difference with its page, case, width, element, property and both values (default `gallery-diff`). The diff exits with 0 when the captures match, 1 when they differ or a page did not load, and 2 on a usage or read error.
+`--out=<path>` writes `<path>.md`, a table per case grouped by page, and `<path>.json`, every difference with its page, case, width, element, property and both values (default `gallery-diff`). The diff exits with 0 when the captures match, 1 when they differ, a page did not load or no case was compared, and 2 on a usage or read error.
 
 ### Diff options
 

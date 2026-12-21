@@ -25,6 +25,11 @@ class Gallery {
 	const GALLERY_META = '_s3s_divi_migration_gallery';
 
 	/**
+	 * Kinds of gallery items, as the `kind` of each row of `items()`.
+	 */
+	const KINDS = [ 'page', 'parent', 'post', 'project', 'media', 'category', 'project-category', 'menu' ];
+
+	/**
 	 * Slug of the parent page. The gallery pages have the path
 	 * `dm-gallery/<fixture name>`.
 	 */
