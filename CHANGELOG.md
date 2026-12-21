@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-21
+
 ### Added
 
 - The skill's parity loop says how to run the editor check in the background when it can take longer than the time limit of the tool that starts it: remove the old exit code file, start the check detached, wait for the new exit code file, and read it.
@@ -145,7 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.4.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.4.1...HEAD
+[1.4.1]: https://github.com/s3rgiosan/divi-migration/compare/1.4.0...1.4.1
 [1.4.0]: https://github.com/s3rgiosan/divi-migration/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/s3rgiosan/divi-migration/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/s3rgiosan/divi-migration/compare/1.2.3...1.3.0
