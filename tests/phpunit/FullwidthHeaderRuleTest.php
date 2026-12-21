@@ -174,7 +174,9 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 		$this->assertSame( 'center', $columns[0]['attributes']['verticalAlignment'] );
 		$this->assertSame( 'bottom', $columns[1]['attributes']['verticalAlignment'] );
 
-		$text = $columns[1]['innerBlocks'][0];
+		// The content width goes on a Group around the content, so the width includes the content padding.
+		$sized = $columns[1]['innerBlocks'][0];
+		$text  = $sized['innerBlocks'][0];
 
 		$this->assertSame(
 			[
@@ -182,8 +184,9 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 				'contentSize'    => '600px',
 				'justifyContent' => 'right',
 			],
-			$text['attributes']['layout']
+			$sized['attributes']['layout']
 		);
+		$this->assertSame( [ 'type' => 'default' ], $text['attributes']['layout'] );
 		$this->assertSame( '0px', $text['attributes']['style']['spacing']['padding']['right'] );
 
 		// A right-aligned logo sits in a flex Group.
@@ -383,8 +386,9 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 
 	/**
 	 * Centered text puts the header image below the content, which is 80% of
-	 * the container wide and at most 800px. Divi's `justified` becomes
-	 * `center`.
+	 * the container wide and at most 800px, padding included: a constrained
+	 * Group holds the content Group, whose blocks fill it. Divi's `justified`
+	 * becomes `center`.
 	 *
 	 * @return void
 	 */
@@ -396,8 +400,14 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->find( $specs, 'core/columns' ) );
 		$this->assertSame( 'core/group', $inner[0]['name'] );
 		$this->assertSame( 'min(80%, 800px)', $inner[0]['attributes']['layout']['contentSize'] );
-		$this->assertSame( '20px', $inner[0]['attributes']['style']['spacing']['margin']['top'] );
-		$this->assertSame( 'center', $inner[0]['innerBlocks'][0]['attributes']['align'] );
+		$this->assertSame( 'center', $inner[0]['attributes']['layout']['justifyContent'] );
+
+		$content = $inner[0]['innerBlocks'][0];
+
+		$this->assertSame( [ 'type' => 'default' ], $content['attributes']['layout'] );
+		$this->assertSame( '20px', $content['attributes']['style']['spacing']['margin']['top'] );
+		$this->assertSame( '10px', $content['attributes']['style']['spacing']['padding']['left'] );
+		$this->assertSame( 'center', $content['innerBlocks'][0]['attributes']['align'] );
 		$this->assertSame( 'core/image', $inner[1]['name'] );
 		$this->assertSame( 'center', $inner[1]['attributes']['align'] );
 		$this->assertSame( 'center', $this->find( $specs, 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );

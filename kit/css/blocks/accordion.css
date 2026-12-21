@@ -1,0 +1,9 @@
+/*
+ * Toggle and accordion titles have no padding below them: the heading
+ * padding of the theme does not apply. This covers the Outstand Accordion
+ * and the core Accordion targets.
+ */
+.wp-block-outstand-accordion-header,
+.wp-block-accordion-heading {
+	padding-bottom: 0;
+}

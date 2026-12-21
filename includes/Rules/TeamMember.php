@@ -7,8 +7,6 @@ use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
-use S3S\WP\DiviMigration\Styles\Values;
-use S3S\WP\DiviMigration\Targets\Css;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -72,16 +70,6 @@ class TeamMember extends Module implements Covered {
 	 * Divi's space above the social icons.
 	 */
 	const ICON_MARGIN = '20px';
-
-	/**
-	 * Social Icons sizes, in pixels.
-	 */
-	const ICON_SIZES = [
-		'has-small-icon-size'  => 16,
-		'has-normal-icon-size' => 24,
-		'has-large-icon-size'  => 36,
-		'has-huge-icon-size'   => 48,
-	];
 
 	/**
 	 * Divi's social link settings, in Divi's order, mapped to Social Icon
@@ -390,7 +378,7 @@ class TeamMember extends Module implements Covered {
 
 		$attributes = [
 			'className'      => 'is-style-logos-only',
-			'size'           => self::icon_size( $node ),
+			'size'           => self::social_icon_size( $node, self::ICON_SIZE ),
 			'iconColorValue' => $color,
 			'layout'         => [
 				'type'           => 'flex',
@@ -404,48 +392,14 @@ class TeamMember extends Module implements Covered {
 			],
 		];
 
-		if ( str_starts_with( $preset, Css::PRESET_PREFIX ) ) {
-			$attributes['iconColor'] = substr( $preset, strlen( Css::PRESET_PREFIX ) );
+		$slug = self::color_slug( $preset );
+
+		if ( '' !== $slug ) {
+			$attributes['iconColor'] = $slug;
 		} else {
 			$attributes['customIconColor'] = $color;
 		}
 
 		return [ Spec::block( 'core/social-links', $attributes, $links ) ];
-	}
-
-	/**
-	 * Returns the Social Icons size class nearest the module's icon size:
-	 * Divi's 16px, or `icon_font_size` in pixels when `use_icon_font_size`
-	 * is on.
-	 *
-	 * @param Node $node Module node.
-	 * @return string
-	 */
-	private static function icon_size( Node $node ): string {
-		$size = self::ICON_SIZE;
-
-		if ( $node->is_on( 'use_icon_font_size' ) ) {
-			$value = Values::with_unit( $node->attr( 'icon_font_size' ) );
-
-			$found = preg_match( '/^(\d*\.?\d+)px$/', $value, $matches );
-
-			if ( 1 === $found ) {
-				$size = (float) $matches[1];
-			}
-		}
-
-		$nearest = '';
-		$best    = INF;
-
-		foreach ( self::ICON_SIZES as $class_name => $pixels ) {
-			$distance = abs( $pixels - $size );
-
-			if ( $distance < $best ) {
-				$nearest = $class_name;
-				$best    = $distance;
-			}
-		}
-
-		return $nearest;
 	}
 }

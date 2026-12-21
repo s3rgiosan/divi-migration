@@ -1,0 +1,49 @@
+/*
+ * Stack the columns at 980px and below. An opt-in form keeps the columns of
+ * its own row side by side down to 768px; they stack at 767px and below.
+ */
+@media (max-width: 980px) {
+
+	/* Core sets the column basis inline. */
+	/* stylelint-disable declaration-no-important */
+	.wp-block-columns:not(.is-not-stacked-on-mobile):not(:has(> .wp-block-column > :is(.is-style-optin, .is-style-optin-light))) {
+		flex-wrap: wrap !important;
+	}
+
+	.wp-block-columns:not(.is-not-stacked-on-mobile):not(:has(> .wp-block-column > :is(.is-style-optin, .is-style-optin-light))) > .wp-block-column {
+		flex-basis: 100% !important;
+	}
+	/* stylelint-enable declaration-no-important */
+}
+
+@media (max-width: 767px) {
+
+	/* stylelint-disable declaration-no-important */
+	.wp-block-columns:not(.is-not-stacked-on-mobile) {
+		flex-wrap: wrap !important;
+	}
+
+	.wp-block-columns:not(.is-not-stacked-on-mobile) > .wp-block-column {
+		flex-basis: 100% !important;
+	}
+	/* stylelint-enable declaration-no-important */
+}
+
+/*
+ * Stacked row columns have 30px below them, except the last column of the
+ * row. When the last column is hidden, the last visible column keeps the
+ * space: the row gap does not count hidden columns, so a margin adds it.
+ */
+@media (min-width: 768px) and (max-width: 980px) {
+
+	:is(.is-style-row, .is-style-row-inner) > .wp-block-column:not(.wp-block-hidden-tablet, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-tablet))) {
+		margin-bottom: 30px;
+	}
+}
+
+@media (max-width: 767px) {
+
+	:is(.is-style-row, .is-style-row-inner) > .wp-block-column:not(.wp-block-hidden-mobile, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-mobile))) {
+		margin-bottom: 30px;
+	}
+}

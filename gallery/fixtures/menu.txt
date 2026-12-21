@@ -1,0 +1,4 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_menu module_class="dmg-menu-default" menu_id="{{menu}}"][/et_pb_menu]
+[et_pb_menu module_class="dmg-menu-styled" menu_id="{{menu}}" menu_font_size="18px" menu_text_color="#ffffff" background_color="#2b3a55" menu_font="|600||on|||||"][/et_pb_menu]
+[/et_pb_column][/et_pb_row][/et_pb_section]

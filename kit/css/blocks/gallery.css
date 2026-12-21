@@ -1,0 +1,30 @@
+/*
+ * Gallery images keep their width in a row that is not full: they do not
+ * grow to fill it.
+ */
+.wp-block-gallery.has-nested-images figure.wp-block-image:not(#individual-image) {
+	flex-grow: 0;
+}
+
+/*
+ * Images per row on tablets and phones, whatever the desktop count: three
+ * up to 980px, two up to 767px and one up to 479px. The selectors outrank
+ * the core widths for each column count.
+ */
+@media (max-width: 980px) {
+	:root .wp-block-gallery.has-nested-images[class*="columns-"] figure.wp-block-image:not(#individual-image) {
+		width: calc(33.3333333333% - var(--wp--style--unstable-gallery-gap, 16px) * 0.6666666667);
+	}
+}
+
+@media (max-width: 767px) {
+	:root .wp-block-gallery.has-nested-images[class*="columns-"] figure.wp-block-image:not(#individual-image) {
+		width: calc(50% - var(--wp--style--unstable-gallery-gap, 16px) / 2);
+	}
+}
+
+@media (max-width: 479px) {
+	:root .wp-block-gallery.has-nested-images[class*="columns-"] figure.wp-block-image:not(#individual-image) {
+		width: 100%;
+	}
+}

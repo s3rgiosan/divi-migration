@@ -1,0 +1,44 @@
+/*
+ * Text spacing inside text modules (the `text` Group style) and post content.
+ * Paragraphs have 1em below them, except the last paragraph of each parent.
+ * Add the theme's own text containers to these selectors.
+ */
+:where(.is-style-text, .wp-block-post-content) p {
+	padding-bottom: 1em;
+}
+
+:where(.is-style-text, .wp-block-post-content) p:not(.has-background):last-of-type {
+	padding-bottom: 0;
+}
+
+/*
+ * Lists have 23px below them, also the last list, and 26px lines. Bullet
+ * lists are indented 1em. Numbered lists have no indent and the numbers
+ * inside the text box.
+ */
+:where(.is-style-text, .wp-block-post-content) ul.wp-block-list {
+	line-height: 26px;
+	list-style-type: disc;
+	padding: 0 0 23px 1em;
+}
+
+:where(.is-style-text, .wp-block-post-content) ol.wp-block-list {
+	line-height: 26px;
+	list-style-position: inside;
+	list-style-type: decimal;
+	padding: 0 0 23px;
+}
+
+/* A list in a text module has 1em of space below. */
+:where(.is-style-text) :is(ul, ol).wp-block-list {
+	padding-bottom: 1em;
+}
+
+/* A list nested in a bullet list is indented 20px, in a numbered list 35px. */
+:where(.is-style-text, .wp-block-post-content) ul.wp-block-list li :is(ul, ol) {
+	padding: 2px 0 2px 20px;
+}
+
+:where(.is-style-text, .wp-block-post-content) ol.wp-block-list li :is(ul, ol) {
+	padding: 2px 0 2px 35px;
+}

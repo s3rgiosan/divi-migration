@@ -38,6 +38,7 @@ class Plugin {
 
 		$modules = [
 			new CLI(),
+			new Gallery\Command(),
 		];
 
 		foreach ( $modules as $module ) {

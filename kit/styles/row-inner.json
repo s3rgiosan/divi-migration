@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "title": "Inner row",
+  "slug": "row-inner",
+  "blockTypes": [
+    "core/group",
+    "core/columns"
+  ],
+  "styles": {
+    "spacing": {
+      "padding": {
+        "top": "0",
+        "bottom": "0"
+      },
+      "blockGap": "0"
+    }
+  }
+}

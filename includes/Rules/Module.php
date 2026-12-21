@@ -9,6 +9,7 @@ use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
+use S3S\WP\DiviMigration\Targets\Css;
 use S3S\WP\DiviMigration\Targets\Target;
 use S3S\WP\DiviMigration\Targets\Targets;
 
@@ -44,6 +45,16 @@ abstract class Module implements Rule {
 	 * Divi's accent color when the theme's `accent_color` option is not set.
 	 */
 	const DEFAULT_ACCENT = '#7ebec5';
+
+	/**
+	 * Social Icons sizes, in pixels.
+	 */
+	const SOCIAL_ICON_SIZES = [
+		'has-small-icon-size'  => 16,
+		'has-normal-icon-size' => 24,
+		'has-large-icon-size'  => 36,
+		'has-huge-icon-size'   => 48,
+	];
 
 	/**
 	 * Target that the rule's coverage follows, or null when the coverage
@@ -284,9 +295,10 @@ abstract class Module implements Rule {
 	 * @param string   $prefix  Attribute prefix.
 	 * @param StyleSet $style   Button styles.
 	 * @param Presets  $presets Theme presets.
+	 * @param bool     $padding Whether to read `<prefix>_custom_padding`. Divi's button module reads its button padding from `custom_padding`.
 	 * @return void
 	 */
-	protected function button_styles( Node $node, string $prefix, StyleSet $style, Presets $presets ): void {
+	protected function button_styles( Node $node, string $prefix, StyleSet $style, Presets $presets, bool $padding = true ): void {
 		$style->set( [ 'typography', 'fontSize' ], array_map( [ Values::class, 'with_unit' ], Values::responsive( $node, $prefix . '_text_size' ) ) );
 		$style->set( [ 'typography', 'letterSpacing' ], array_map( [ Values::class, 'with_unit' ], Values::responsive( $node, $prefix . '_letter_spacing' ) ) );
 		$style->set( [ 'color', 'text' ], $presets->responsive( Values::responsive( $node, $prefix . '_text_color' ) ) );
@@ -313,7 +325,9 @@ abstract class Module implements Rule {
 			$style->set_value( [ 'typography', 'textTransform' ], 'uppercase' );
 		}
 
-		$this->spacing( $node, $prefix . '_custom_padding', [ 'spacing', 'padding' ], $style );
+		if ( $padding ) {
+			$this->spacing( $node, $prefix . '_custom_padding', [ 'spacing', 'padding' ], $style );
+		}
 	}
 
 	/**
@@ -851,6 +865,54 @@ abstract class Module implements Rule {
 		$level = (int) ltrim( $node->attr( $key, 'h' . $fallback ), 'h' );
 
 		return $level >= 1 && $level <= 6 ? $level : $fallback;
+	}
+
+	/**
+	 * Returns the Social Icons size class nearest a module's icon size: the
+	 * default size, or `icon_font_size` in pixels when `use_icon_font_size`
+	 * is on.
+	 *
+	 * @param Node  $node    Module node.
+	 * @param float $fallback Divi's icon size, in pixels.
+	 * @return string
+	 */
+	protected static function social_icon_size( Node $node, float $fallback ): string {
+		$size = $fallback;
+
+		if ( $node->is_on( 'use_icon_font_size' ) ) {
+			$value = Values::with_unit( $node->attr( 'icon_font_size' ) );
+
+			$found = preg_match( '/^(\d*\.?\d+)px$/', $value, $matches );
+
+			if ( 1 === $found ) {
+				$size = (float) $matches[1];
+			}
+		}
+
+		$nearest = '';
+		$best    = INF;
+
+		foreach ( self::SOCIAL_ICON_SIZES as $class_name => $pixels ) {
+			$distance = abs( $pixels - $size );
+
+			if ( $distance < $best ) {
+				$nearest = $class_name;
+				$best    = $distance;
+			}
+		}
+
+		return $nearest;
+	}
+
+	/**
+	 * Returns the slug of a color preset reference, such as `primary` for
+	 * `var:preset|color|primary`, or an empty string for any other value.
+	 *
+	 * @param string $color Color from `Presets::color()`.
+	 * @return string
+	 */
+	protected static function color_slug( string $color ): string {
+		return str_starts_with( $color, Css::PRESET_PREFIX ) ? substr( $color, strlen( Css::PRESET_PREFIX ) ) : '';
 	}
 
 	/**

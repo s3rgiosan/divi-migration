@@ -1,0 +1,7 @@
+[et_pb_section][et_pb_row column_structure="1_3,1_3,1_3"][et_pb_column type="1_3"]
+[et_pb_blurb module_class="dmg-blurb-image-top" title="Example blurb" image="{{media:square}}" alt="Example image"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_blurb]
+[/et_pb_column][et_pb_column type="1_3"]
+[et_pb_blurb module_class="dmg-blurb-icon-left" title="Icon blurb" use_icon="on" font_icon="%%30%%" icon_color="#2b87da" icon_placement="left"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_blurb]
+[/et_pb_column][et_pb_column type="1_3"]
+[et_pb_blurb module_class="dmg-blurb-styled" title="Styled blurb" url="#lorem" header_level="h3" image="{{media:square}}" alt="Example image" image_max_width="120px" text_orientation="center" header_font_size="24px" header_text_color="#8a2be2" body_font_size="16px" body_text_color="#555555" background_color="#f7f7f7" custom_padding="30px|20px|30px|20px|true|true"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_blurb]
+[/et_pb_column][/et_pb_row][/et_pb_section]

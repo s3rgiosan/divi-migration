@@ -108,6 +108,7 @@ The [migration map](#migration-map) is optional. Pass it with `--map=<file>` to 
 | `wp divi-migration reset [<id>...] [--all] [--force]` | Restores the original content of converted posts. It needs IDs or `--all`, which restores every post with a backup. Posts keep their status, dates and modified dates. A post edited after conversion is skipped; `--force` restores it and discards the edits. The backup stays when the restored content does not match it. |
 | `wp divi-migration cutover --user=<admin> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--log-dir=<dir>]` | Moves a live site from Divi to the block theme in 13 steps. See [Cutover](#cutover). |
 | `wp divi-migration fixes [--dry-run]` | Runs the site fixes hooked to `s3s_divi_migration_cutover_fixes`. Step 13 of `cutover` runs it. |
+| `wp divi-migration theme-kit <theme-dir> --namespace=<namespace> [--text-domain=<domain>] [--prefix=<prefix>] [--php-dir=<dir>] [--css-dir=<dir>] [--dry-run] [--force]` | Copies the Divi compatibility kit into a block theme. See [Theme kit](#theme-kit). |
 | `wp divi-migration leftovers [<path>...] [--skip-scan] [--format=<format>]` | Reports the data that Divi and the other Elegant Themes products leave on the site, and the code that still uses it. See [Leftovers](#leftovers). |
 | `wp divi-migration cleanup [<path>...] [--dry-run] [--group=<groups>] [--include-backup] [--export=<file>] [--skip-export] [--yes]` | Deletes those leftovers after the owner accepts the migration. See [Leftovers](#leftovers). |
 
@@ -206,6 +207,7 @@ Rules target core blocks. Sliders, accordions and tables can convert into differ
 | Module | Targets, in order of preference | Map value |
 |---|---|---|
 | Sliders (`et_pb_slider`, `et_pb_fullwidth_slider`) | [Outstand Carousel](https://github.com/pixelalbatross/outstand-carousel), Cover (one per slide, stacked) | `outstand-carousel`, `core-cover` |
+| Gallery sliders (`et_pb_gallery` with `fullwidth="on"`) | [Outstand Carousel](https://github.com/pixelalbatross/outstand-carousel); with `core-cover`, a one-column Gallery | `outstand-carousel`, `core-cover` |
 | Accordions and toggles (`et_pb_accordion`, `et_pb_toggle`) | [Outstand Accordion](https://github.com/pixelalbatross/outstand-accordion), Accordion | `outstand-accordion`, `core-accordion` |
 | Tables in module HTML | Table, [Flexible Table Block](https://wordpress.org/plugins/flexible-table-block/) | `core-table`, `flexible-table` |
 | Contact forms (`et_pb_contact_form`) and Bloom opt-ins (`[et_bloom_inline]`) | [WS Form](https://wordpress.org/plugins/ws-form/) | `ws-form` |
@@ -350,6 +352,22 @@ add_action(
 ```
 
 `wp divi-migration fixes --dry-run` runs the fixes alone without saving.
+
+## Theme kit
+
+The `kit/` folder holds the theme parts that every converted Divi site needs: stylesheets with Divi 4.9.11's layout and text defaults for the blocks that `convert` writes, the style variation partials it names (`section`, `section-fullwidth`, `row`, `row-inner`, `text`), a theme.json fragment, and PHP modules for post image crops, 270-character excerpts, classic menus in Navigation blocks, Buttons justification, the comment form and the opt-in block styles. `theme-kit` copies it into a theme, so the theme keeps working after the plugin is removed:
+
+```sh
+wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme' --dry-run
+wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme'
+```
+
+- PHP files go to `includes/DiviCompat/` (`--php-dir`) in the namespace `<namespace>\DiviCompat`, with the theme's text domain (`--text-domain`, default the `Text Domain` header of style.css) and hook prefix (`--prefix`, default the text domain with underscores).
+- Stylesheets go to `assets/css/divi-compat/` (`--css-dir`), partials to `styles/`.
+- The command writes nothing when a file exists with other contents, unless `--force` is passed. A file with the same contents is `unchanged`.
+- It does not change `functions.php` or `theme.json`. It prints the lines to add, and the path of `kit/theme.json` to merge. Set the fragment's `settings.custom.diviCompat` values to the Divi site's options.
+
+The skill's `references/theme-kit.md` lists each file and the Divi default it uses.
 
 ## Leftovers
 

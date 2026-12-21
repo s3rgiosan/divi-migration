@@ -1,0 +1,5 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_search module_class="dmg-search-default"][/et_pb_search]
+[et_pb_search module_class="dmg-search-no-button" show_button="off" placeholder="Search lorem"][/et_pb_search]
+[et_pb_search module_class="dmg-search-styled" placeholder="Example search" button_color="#2b87da" placeholder_color="#8a2be2" background_color="#f2f4f7" border_width_all="2px" border_color_all="#2b3a55" border_radii="on|6px|6px|6px|6px"][/et_pb_search]
+[/et_pb_column][/et_pb_row][/et_pb_section]

@@ -1,0 +1,138 @@
+# Module gallery and style probe
+
+The gallery checks every converter rule against Divi in minutes: one page of fabricated Divi content per module family, rendered on the Divi copy and on the converted copy, with the box and the computed styles of each module case compared side by side. Run it after each converter release and on each site before a full run. Most findings of a full run are one element's computed style or one page's render, and the gallery finds them without a full run.
+
+## What the gallery holds
+
+`wp divi-migration gallery seed` creates, on the site where it runs:
+
+- the page `dm-gallery` and, under it, one published page per fixture in the plugin's `gallery/fixtures/` folder (`dm-gallery/text`, `dm-gallery/button`, ...);
+- the placeholder media in `gallery/media/` (three images and a short video), in the media library, which the image, gallery and other modules show;
+- three posts in the category `dm-gallery`, which the blog modules list;
+- four projects in the project category `dm-gallery-projects`, each with a featured image, which the portfolio and filterable portfolio modules list;
+- the menu `DM Gallery menu`, which the menu modules show.
+
+### Site requirement: the project post type
+
+Divi registers the `project` post type and the `project_category` taxonomy. The projects need them on both sites:
+
+- On the source, Divi is active, so `seed` creates the projects.
+- On the target, the block theme or the site plugin must register both, with the same names, as the site needs after the migration anyway (`module-map.md`, portfolio). Without them, the converted Query Loops list nothing. `seed` on a site without them skips the projects with a warning, and `remove` cannot delete the project category.
+
+Every module case has the CSS class `dmg-<module>-<case>` in Divi's CSS Class setting (`module_class`), such as `dmg-text-styled` or `dmg-button-responsive`. Divi prints the class on the module's element, and the converter keeps it in the `className` of the block that holds the module, so the probe finds the same case on both sites. A module that falls back (such as the contact form without a form plugin) loses the class, and the diff reports it as not found. The cases cover each module that has a converter rule, with the common settings: alignment, text colors, font sizes and weights, padding and margin, backgrounds, borders and radii, button styles, and tablet and phone values. `structure` holds sections, rows and columns.
+
+Each item has the post or term meta `_s3s_divi_migration_gallery`. `wp divi-migration gallery remove` deletes exactly the items with that meta, with their files and menu items. Posts that `convert` creates from the gallery pages, such as synced patterns or Navigation posts, are not gallery items and stay.
+
+`seed` leaves existing items as they are, so a second run creates only what is missing and keeps converted pages converted. To load changed fixtures, run `remove`, then `seed`. The pages and posts get the current user as author when that user may post unfiltered HTML, or else the first administrator. `convert` saves with the author's filters, so this keeps the markup as a real page keeps it.
+
+Seed only copies. Never seed production. Remove the gallery from both copies before a copy goes live.
+
+## Tools
+
+The probe and the diff are Node scripts in the plugin repository: `tests/gallery/probe.js` and `tests/gallery/diff.js`. The release ZIP leaves `tests/` out, so run them from a checkout of the plugin at the same version as the plugin on the sites. They use the repository's `@playwright/test` dev dependency and its Chromium:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+## Procedure
+
+Use the two copies of the parity loop (`parity.md`, "Setup"): the Divi copy (source) and the copy where the block theme is active and content converts (target). Run the plugin version under test on both.
+
+1. On the source, with Divi active, create the gallery:
+
+   ```bash
+   wp divi-migration gallery seed
+   ```
+
+2. Capture the source:
+
+   ```bash
+   node tests/gallery/probe.js --url=<source URL> --out=./capture/gallery-source.json
+   ```
+
+3. Convert the gallery on the target. When the target was copied from the source after step 1, the gallery pages are Divi content there, and the normal `wp divi-migration convert` run converts them with the rest. Otherwise seed the target, then convert only the gallery pages, with the block theme active and the same map as the site run:
+
+   ```bash
+   wp divi-migration gallery seed
+   wp divi-migration convert $(wp divi-migration gallery list --kind=page --format=ids) --map=<file>
+   ```
+
+4. Capture the target:
+
+   ```bash
+   node tests/gallery/probe.js --url=<target URL> --out=./capture/gallery-target.json
+   ```
+
+5. Compare:
+
+   ```bash
+   node tests/gallery/diff.js ./capture/gallery-source.json ./capture/gallery-target.json --out=./capture/gallery-diff
+   ```
+
+6. When the work on the copies is done, remove the gallery from both:
+
+   ```bash
+   wp divi-migration gallery remove
+   ```
+
+After a converter change, run the `convert` command of step 3 again on the target, then repeat steps 4 and 5. Each conversion starts over from the Divi content that the first one kept. The source capture stays valid while the source and the fixtures do not change.
+
+In zsh, `$(...)` does not split words: write `${=IDS}` for a variable that holds the IDs, or run the command in bash.
+
+### Probe options
+
+- `--widths=1440,900,390`: viewport widths (the default). 900 sits between Divi's 767px and 980px breakpoints. Use the same widths on both sites.
+- `--pages=text,button`: capture only these gallery pages.
+- `--hide=<selectors>`: also hide the site's own overlays. The probe hides common cookie banners and the admin bar.
+- `--auth=<user:password>`: HTTP basic authentication.
+- `--concurrency=4`, `--timeout=60000`: pages loaded at the same time, and the page load timeout in milliseconds.
+
+The probe loads each page from `<URL>/?pagename=dm-gallery/<page>`, which works with any permalink structure. It stops animations and transitions, shows Divi's scroll-triggered elements, scrolls through the page so lazy images load, and waits for the fonts and the images before it measures. It prints one line per page and width with the number of cases found and the markers not found.
+
+For each case and width, the probe records the first visible element with the marker class (its `root`): its box (`x`, `width`, `height`) and a fixed list of computed properties (display, colors, background image file, font family, size, weight and style, line height, letter spacing, text transform and decoration, text alignment, padding, margin, border widths, styles, colors and radii, box shadow, opacity). It records the same for the first five visible elements of each role inside the root: `heading` (h1 to h6), `text` (p), `link` (a, button, submit input), `image` (img, with its file name), `item` (li), `field` (form fields) and `media` (video, iframe). The root itself is the first part of its role when it has one: Divi prints a button's class on its link, and the block on the Buttons wrapper. Parts match by role and order, because Divi's wrappers and the block markup differ. The vertical position is not recorded: headers and page titles differ between the themes.
+
+## Reading the diff
+
+The console output has one block per case and one line per width and element. Each line lists the properties that differ, as `<property> <source> -> <target>` (lines shortened here):
+
+```
+dmg-text-styled (text)
+  1440  root         x 180px -> 397.5px; width 1080px -> 645px; text-align center -> start; margin-top 0px -> 19.2px
+  1440  heading#1 h2 width 996px -> 561px; line-height 36px -> 40.5px; letter-spacing 1px -> -0.1px; padding-bottom 10px -> 0px
+   900  heading#1 h2 font-size 36px -> 29.9882px
+dmg-contact-form-default (contact-form)
+  1440  case         found yes -> no
+```
+
+- `root` is the case's element. `heading#1 h2` is the first visible heading in it, an `h2` on the source.
+- A part's `x` is measured from its root, so a case that moves as a whole reports the move once. A part's difference that the root has with the same values (an inherited font family or color) is reported on the root only.
+- `found yes -> no` on `case`: the target has no element with the marker. The module converted into a block without the class, or into a fallback. Without a form plugin, the contact form becomes a hidden placeholder and reports this.
+- `found` on a part: one side has more elements of that role. The parts after it compare against different elements, so read the `text` values in the Markdown report before you trust their differences.
+- `visible yes -> no`: the element shows on the source and is hidden on the target at this width. Compare Divi's `disabled_on` setting with the block's viewport visibility.
+- `tag h2 -> h3`: a heading level changed.
+- `src`: the image file differs. Size suffixes (`-300x200`, `-scaled`) are ignored.
+- `text-align` treats `start` as `left` and `end` as `right`, because the gallery pages are left to right.
+- Colors print as hex, with the alpha as `#rrggbbaa`, and a fully transparent color as `transparent`.
+- The map cases (`dmg-map-*`, `dmg-fullwidth-map`) compare the map box only. Divi draws its map with the Google Maps API and the site's key, and the converted page loads an OpenStreetMap iframe, so the tiles differ.
+
+The summary at the end counts the case captures, the cases that differ and the missing ones, and lists the most frequent properties. A property that differs in every case (a font family, a base font size, the content width) is a theme setting: fix it in theme.json or the stylesheet, not in a rule. A difference in only the cases with a given setting (`dmg-text-styled` but not `dmg-text-basic`) points to the rule that converts the setting.
+
+`--out=<path>` writes `<path>.md`, a table per case grouped by page, and `<path>.json`, every difference with its page, case, width, element, property and both values (default `gallery-diff`). The diff exits with 0 when the captures match, 1 when they differ or a page did not load, and 2 on a usage or read error.
+
+### Diff options
+
+- `--tolerance=1`: pixels and color channel steps that count as equal, for rounding.
+- `--box-tolerance=2`: pixels of box position and size that count as equal.
+- `--ignore=<properties>`: leave out properties, such as `--ignore=font-family,letter-spacing` while the theme's fonts are still open, or `--ignore=x,width,height` to read styles only.
+- `--pages=<names>`: compare only these gallery pages.
+
+Two captures of the same site match with the default tolerances, so every reported difference comes from the site or the conversion, not from the probe.
+
+## Limits
+
+- The gallery checks module settings, not a site's content. A site's own child-theme CSS, Global Presets and custom code still need the full parity loop (`parity.md`).
+- Each case is one element and its first parts. Pseudo-elements (Divi's icons and toggle arrows) and hover states are not measured.
+- A Divi slider shows only its active slide, so the later slides are not measured on the source.
+- The cases use fabricated text and placeholder media. Their values are typical settings, not a site's values: add a fixture with the site's own settings when a finding needs them.

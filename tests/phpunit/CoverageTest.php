@@ -374,6 +374,163 @@ class CoverageTest extends TestCase {
 	}
 
 	/**
+	 * The search rule declares its text, button and exclusion settings. A
+	 * search of pages only and the excluded categories are partial.
+	 *
+	 * @return void
+	 */
+	public function test_search_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_search placeholder="Lorem" show_button="off" exclude_pages="on" exclude_posts="on" include_categories="3" button_color="#112233" placeholder_color="#223344" form_field_text_color="#334455"][/et_pb_search]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'placeholder', Declaration::HANDLED ],
+			[ 'show_button', Declaration::HANDLED ],
+			[ 'exclude_pages', Declaration::HANDLED ],
+			[ 'button_color', Declaration::HANDLED ],
+			[ 'exclude_posts', Declaration::PARTIAL ],
+			[ 'include_categories', Declaration::PARTIAL ],
+			[ 'placeholder_color', Declaration::NOTED ],
+			[ 'form_field_text_color', Declaration::IGNORED ],
+		];
+
+		foreach ( $expected as [ $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( 'et_pb_search', $family, 'desktop' )['status'], $family );
+		}
+
+		$this->assertNull( $this->find_row( 'et_pb_search', Report::WHOLE_MODULE, '' ) );
+	}
+
+	/**
+	 * The gallery rule declares its image, layout and caption settings.
+	 * Without a carousel block, the `core-cover` carousel target keeps the
+	 * slider layout as a gallery, so the slider settings are noted or
+	 * ignored. The `outstand-carousel` target handles them.
+	 *
+	 * @return void
+	 */
+	public function test_gallery_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_gallery gallery_ids="1,2" fullwidth="on" auto="on" orientation="portrait" show_title_and_caption="on" show_pagination="on" posts_number="8" hover_icon="%%3%%" gallery_orderby="rand"][/et_pb_gallery]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'gallery_ids', Declaration::HANDLED ],
+			[ 'orientation', Declaration::HANDLED ],
+			[ 'gallery_orderby', Declaration::HANDLED ],
+			[ 'fullwidth', Declaration::NOTED ],
+			[ 'auto', Declaration::IGNORED ],
+			[ 'show_title_and_caption', Declaration::PARTIAL ],
+			[ 'show_pagination', Declaration::PARTIAL ],
+			[ 'posts_number', Declaration::PARTIAL ],
+			[ 'hover_icon', Declaration::NOTED ],
+		];
+
+		foreach ( $expected as [ $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( 'et_pb_gallery', $family, 'desktop' )['status'], $family );
+		}
+
+		$this->assertSame( 'the core-cover target drops it', $this->find_row( 'et_pb_gallery', 'auto', 'desktop' )['note'] );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'carousel' => 'outstand-carousel' ] ] ) ] );
+
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_gallery', 'fullwidth', 'desktop' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_gallery', 'auto', 'desktop' )['status'] );
+		$this->assertSame( Declaration::PARTIAL, $this->find_row( 'et_pb_gallery', 'gallery_orderby', 'desktop' )['status'] );
+	}
+
+	/**
+	 * The portfolio rule declares the settings of both portfolio modules.
+	 *
+	 * @return void
+	 */
+	public function test_portfolio_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_portfolio fullwidth="off" posts_number="6" include_categories="3" show_title="on" show_categories="off" title_level="h3" title_font_size="20px" zoom_icon_color="#112233"][/et_pb_portfolio][et_pb_filterable_portfolio show_pagination="off" filter_font_size="16px"][/et_pb_filterable_portfolio]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'fullwidth', Declaration::HANDLED ],
+			[ 'posts_number', Declaration::HANDLED ],
+			[ 'include_categories', Declaration::HANDLED ],
+			[ 'show_title', Declaration::HANDLED ],
+			[ 'show_categories', Declaration::HANDLED ],
+			[ 'title_level', Declaration::HANDLED ],
+			[ 'title_font_size', Declaration::HANDLED ],
+			[ 'zoom_icon_color', Declaration::NOTED ],
+		];
+
+		foreach ( $expected as [ $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( 'et_pb_portfolio', $family, 'desktop' )['status'], $family );
+		}
+
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_filterable_portfolio', 'show_pagination', 'desktop' )['status'] );
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_filterable_portfolio', 'filter_font_size', 'desktop' )['status'] );
+	}
+
+	/**
+	 * The social media follow rule declares the module's settings and the
+	 * settings of its networks.
+	 *
+	 * @return void
+	 */
+	public function test_social_media_follow_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_social_media_follow url_new_window="off" follow_button="on" icon_color="#112233" use_icon_font_size="on" icon_font_size="24px"][et_pb_social_media_follow_network social_network="facebook" url="https://facebook.com/example" background_color="#3b5998" skype_url="example"]Facebook[/et_pb_social_media_follow_network][/et_pb_social_media_follow]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'et_pb_social_media_follow', 'url_new_window', Declaration::HANDLED ],
+			[ 'et_pb_social_media_follow', 'icon_color', Declaration::HANDLED ],
+			[ 'et_pb_social_media_follow', 'icon_font_size', Declaration::PARTIAL ],
+			[ 'et_pb_social_media_follow', 'follow_button', Declaration::NOTED ],
+			[ 'et_pb_social_media_follow_network', 'social_network', Declaration::HANDLED ],
+			[ 'et_pb_social_media_follow_network', 'url', Declaration::HANDLED ],
+			[ 'et_pb_social_media_follow_network', 'background_color', Declaration::PARTIAL ],
+			[ 'et_pb_social_media_follow_network', 'skype_url', Declaration::NOTED ],
+		];
+
+		foreach ( $expected as [ $module, $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( $module, $family, 'desktop' )['status'], $module . ' ' . $family );
+		}
+
+		$this->assertNull( $this->find_row( 'et_pb_social_media_follow_network', Report::WHOLE_MODULE, '' ) );
+	}
+
+	/**
+	 * The map rule declares the module's settings and the settings of its
+	 * pins.
+	 *
+	 * @return void
+	 */
+	public function test_map_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_map address="Example Street 1" address_lat="38.7" address_lng="-9.14" zoom_level="15" height="300px" mouse_wheel="off" use_grayscale_filter="on" grayscale_filter_amount="40" google_api_key="example"][et_pb_map_pin title="Lorem" pin_address="Example Street 2" pin_address_lat="38.71" pin_address_lng="-9.15" zoom_level="18"]Ipsum[/et_pb_map_pin][/et_pb_map]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'et_pb_map', 'address_lat', Declaration::HANDLED ],
+			[ 'et_pb_map', 'zoom_level', Declaration::HANDLED ],
+			[ 'et_pb_map', 'height', Declaration::HANDLED ],
+			[ 'et_pb_map', 'address', Declaration::IGNORED ],
+			[ 'et_pb_map', 'google_api_key', Declaration::IGNORED ],
+			[ 'et_pb_map', 'mouse_wheel', Declaration::NOTED ],
+			[ 'et_pb_map', 'use_grayscale_filter', Declaration::NOTED ],
+			[ 'et_pb_map_pin', 'pin_address_lat', Declaration::HANDLED ],
+			[ 'et_pb_map_pin', 'pin_address', Declaration::IGNORED ],
+			[ 'et_pb_map_pin', 'title', Declaration::NOTED ],
+		];
+
+		foreach ( $expected as [ $module, $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( $module, $family, 'desktop' )['status'], $module . ' ' . $family );
+		}
+
+		$this->assertNull( $this->find_row( 'et_pb_map', Report::WHOLE_MODULE, '' ) );
+		$this->assertNull( $this->find_row( 'et_pb_map_pin', Report::WHOLE_MODULE, '' ) );
+	}
+
+	/**
 	 * `--map` works only with `--coverage`.
 	 *
 	 * @return void

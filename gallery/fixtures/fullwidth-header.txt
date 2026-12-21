@@ -1,0 +1,4 @@
+[et_pb_section fullwidth="on"]
+[et_pb_fullwidth_header module_class="dmg-fullwidth-header-default" title="Example header" subhead="Example subheading" button_one_text="Lorem" button_one_url="#lorem"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_fullwidth_header]
+[et_pb_fullwidth_header module_class="dmg-fullwidth-header-image" title="Image header" subhead="Example subheading" text_orientation="center" background_image="{{media:landscape}}" background_overlay_color="rgba(0,0,0,0.4)" button_one_text="Lorem" button_one_url="#lorem" button_two_text="Ipsum" button_two_url="#ipsum" title_font_size="48px" custom_padding="100px||100px||false|false"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_fullwidth_header]
+[/et_pb_section]

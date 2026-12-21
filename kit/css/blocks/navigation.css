@@ -1,0 +1,14 @@
+/*
+ * Show the menu button, and hide the menu, up to 980px wide. Core shows the
+ * button below 600px only.
+ */
+@media (min-width: 600px) and (max-width: 980px) {
+
+	.wp-block-navigation .wp-block-navigation__responsive-container-open:not(.always-shown) {
+		display: flex;
+	}
+
+	.wp-block-navigation .wp-block-navigation__responsive-container:not(.hidden-by-default):not(.is-menu-open) {
+		display: none;
+	}
+}

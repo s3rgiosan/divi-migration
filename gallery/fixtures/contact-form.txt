@@ -1,0 +1,3 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_contact_form module_class="dmg-contact-form-default" title="Example form" captcha="off" submit_button_text="Send"][et_pb_contact_field field_id="name" field_title="Name" fullwidth_field="off"][/et_pb_contact_field][et_pb_contact_field field_id="email" field_title="Email" field_type="email" fullwidth_field="off"][/et_pb_contact_field][et_pb_contact_field field_id="message" field_title="Message" field_type="text" fullwidth_field="on"][/et_pb_contact_field][/et_pb_contact_form]
+[/et_pb_column][/et_pb_row][/et_pb_section]

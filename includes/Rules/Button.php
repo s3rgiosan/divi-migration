@@ -48,8 +48,9 @@ class Button extends Module implements Covered {
 		$style = new StyleSet();
 		$this->spacing( $node, 'custom_padding', [ 'spacing', 'padding' ], $style );
 
+		// Divi reads the button module's padding from `custom_padding`, above, and not from `button_custom_padding`.
 		if ( $node->is_on( 'custom_button' ) ) {
-			$this->button_styles( $node, 'button', $style, $converter->presets );
+			$this->button_styles( $node, 'button', $style, $converter->presets, false );
 		}
 
 		$button['style'] = $style->to_style();
@@ -96,7 +97,8 @@ class Button extends Module implements Covered {
 			$tag => $this->common_coverage()
 				->merge( $this->button_styles_coverage( 'button' ), $this->new_tab_coverage() )
 				->handled( [ 'button_text', 'button_url' ] )
-				->handled( [ 'custom_padding', 'custom_margin', 'button_alignment' ], Declaration::RESPONSIVE ),
+				->handled( [ 'custom_padding', 'custom_margin', 'button_alignment' ], Declaration::RESPONSIVE )
+				->meta( [ 'button_custom_padding' ], 'Divi does not read it; the button padding is custom_padding' ),
 		];
 	}
 }

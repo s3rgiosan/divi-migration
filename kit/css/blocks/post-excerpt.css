@@ -1,0 +1,7 @@
+/*
+ * A listed post's excerpt is the last paragraph of its text, so it has no
+ * bottom padding.
+ */
+.wp-block-post-excerpt__excerpt {
+	padding-bottom: 0;
+}
