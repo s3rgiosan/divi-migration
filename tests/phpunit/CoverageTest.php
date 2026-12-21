@@ -601,6 +601,24 @@ class CoverageTest extends TestCase {
 	}
 
 	/**
+	 * A shortcode that wraps modules in a column has a note that convert
+	 * drops it there. The same shortcode closed in the column's text stays.
+	 *
+	 * @return void
+	 */
+	public function test_wrapping_shortcode_note_says_convert_drops_it(): void {
+		$this->insert_post( $this->divi_page( '[lorem_restrict level="2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/lorem_restrict][lorem_restrict level="3"]Ipsum[/lorem_restrict]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'lorem_restrict', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( Report::NO_RULE, $row['status'] );
+		$this->assertSame( 2, $row['uses'] );
+		$this->assertSame( 'not a Divi module; convert keeps it in the text of et_pb_column; convert drops it where it wraps modules in et_pb_column', $row['note'] );
+	}
+
+	/**
 	 * A shortcode that the map's `shortcodes` replaces is partial: the map
 	 * replaces it only when it stands alone, and only when its attributes
 	 * match an entry's `attrs`.
