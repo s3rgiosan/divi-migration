@@ -589,6 +589,54 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In a section with a sized row, a row with a side margin on tablets or
+	 * phones sits in a wide-aligned Group, so the section's centring does not
+	 * replace the margin. A sized row's wrapper has the default layout, and
+	 * the row is not aligned. Another row's wrapper has a constrained layout
+	 * without sizes. Rows without side margins, and rows in a section without
+	 * a sized row, are not wrapped.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_in_section_with_sized_row(): void {
+		$margins = 'custom_margin_tablet="|50px||50px|false|false" custom_margin_phone="|20px||20px|false|false" custom_margin_last_edited="on|phone"';
+		$section = $this->specs( '[et_pb_section][et_pb_row max_width="800px" ' . $margins . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][et_pb_row ' . $margins . '][et_pb_column type="4_4"]Ipsum[/et_pb_column][/et_pb_row][et_pb_row][et_pb_column type="4_4"]Dolor[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+		$plain   = $this->specs( '[et_pb_section][et_pb_row][et_pb_column type="4_4"]Dolor[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+		$control = $this->specs( '[et_pb_section][et_pb_row ' . $margins . '][et_pb_column type="4_4"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		[ $sized_wrapper, $row_wrapper, $row ] = $section['innerBlocks'];
+
+		$this->assertSame( '100%', $section['attributes']['layout']['wideSize'] );
+
+		$this->assertSame( 'core/group', $sized_wrapper['name'] );
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [ 'type' => 'default' ],
+			],
+			$sized_wrapper['attributes']
+		);
+		$this->assertArrayNotHasKey( 'align', $sized_wrapper['innerBlocks'][0]['attributes'] );
+		$this->assertSame( '800px', $sized_wrapper['innerBlocks'][0]['attributes']['layout']['contentSize'] );
+		$this->assertSame( '50px', $sized_wrapper['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+		$this->assertSame( '20px', $sized_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin']['right'] );
+
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [ 'type' => 'constrained' ],
+			],
+			$row_wrapper['attributes']
+		);
+		$this->assertSame( '50px', $row_wrapper['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+
+		$this->assertSame( $plain['innerBlocks'][0], $row );
+
+		$this->assertCount( 1, $control['innerBlocks'] );
+		$this->assertSame( '50px', $control['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+	}
+
+	/**
 	 * A blurb's content is centred and at most 550px wide, as in Divi, or the
 	 * blurb's content width per viewport. A bare number is in pixels, and a
 	 * tablet width without a phone width applies to phones too.
