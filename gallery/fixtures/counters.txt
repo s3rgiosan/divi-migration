@@ -1,0 +1,4 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_counters module_class="dmg-counters-default"][et_pb_counter percent="80"]Lorem[/et_pb_counter][et_pb_counter percent="55"]Ipsum[/et_pb_counter][et_pb_counter percent="30"]Dolor[/et_pb_counter][/et_pb_counters]
+[et_pb_counters module_class="dmg-counters-styled" bar_bg_color="#8a2be2" background_color="#eeeeee" use_percentages="off" title_font_size="18px" title_text_color="#333333" border_radii="on|0px|0px|0px|0px"][et_pb_counter percent="70"]Lorem[/et_pb_counter][et_pb_counter percent="40" bar_background_color="#e09900"]Ipsum[/et_pb_counter][/et_pb_counters]
+[/et_pb_column][/et_pb_row][/et_pb_section]

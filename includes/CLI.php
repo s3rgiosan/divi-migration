@@ -1134,6 +1134,121 @@ class CLI extends BaseModule {
 	}
 
 	/**
+	 * Copies the Divi compatibility kit into a block theme.
+	 *
+	 * The kit holds the theme parts that every converted Divi site needs: PHP
+	 * modules (post image crops, character excerpts, classic menus in
+	 * Navigation blocks, Buttons justification, comment form texts, opt-in
+	 * block styles), stylesheets for Divi's layout and text defaults, and the
+	 * style variation partials (`section`, `section-fullwidth`, `row`,
+	 * `row-inner`, `text`). The copy does not need this plugin at runtime.
+	 *
+	 * The PHP files get the namespace `<namespace>\DiviCompat`, the theme's
+	 * text domain and the hook prefix. The command does not change
+	 * functions.php or theme.json: it prints the lines to add, and the path
+	 * of the theme.json fragment to merge.
+	 *
+	 * The command stops without writing when a file exists with other
+	 * contents, unless `--force` is passed. A file with the same contents is
+	 * `unchanged`.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <theme-dir>
+	 * : Theme folder. It must hold a style.css.
+	 *
+	 * --namespace=<namespace>
+	 * : PHP namespace of the theme, such as `Acme\Theme`. The kit classes go in `<namespace>\DiviCompat`.
+	 *
+	 * [--text-domain=<domain>]
+	 * : Text domain of the strings. Default: the `Text Domain` header of style.css, or the folder name.
+	 *
+	 * [--prefix=<prefix>]
+	 * : Prefix of the hook names. Default: the text domain with underscores.
+	 *
+	 * [--php-dir=<dir>]
+	 * : Folder of the PHP files, relative to the theme.
+	 * ---
+	 * default: includes/DiviCompat
+	 * ---
+	 *
+	 * [--css-dir=<dir>]
+	 * : Folder of the stylesheets, relative to the theme.
+	 * ---
+	 * default: assets/css/divi-compat
+	 * ---
+	 *
+	 * [--dry-run]
+	 * : List the files and what would happen to each. Write nothing.
+	 *
+	 * [--force]
+	 * : Overwrite files that exist with other contents.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme' --dry-run
+	 *     wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme'
+	 *
+	 * @subcommand theme-kit
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function theme_kit( array $args, array $assoc_args ): void {
+		if ( ! isset( $args[0] ) || '' === $args[0] ) {
+			WP_CLI::error( 'Pass the theme folder.' );
+		}
+
+		$kit     = new ThemeKit();
+		$dry_run = self::flag( $assoc_args, 'dry-run' );
+		$force   = self::flag( $assoc_args, 'force' );
+
+		try {
+			$options = $kit->options( (string) $args[0], $assoc_args );
+			$plan    = $kit->plan( $options, $force );
+		} catch ( \InvalidArgumentException | \RuntimeException $e ) {
+			WP_CLI::error( $e->getMessage() );
+		}
+
+		WP_CLI\Utils\format_items(
+			'table',
+			array_map( fn( array $row ) => array_intersect_key( $row, array_flip( [ 'file', 'status' ] ) ), $plan ),
+			[ 'file', 'status' ]
+		);
+
+		$conflicts = array_column( array_filter( $plan, fn( array $row ) => 'exists' === $row['status'] ), 'file' );
+
+		if ( [] !== $conflicts ) {
+			$message = sprintf( '%d files exist with other contents: %s. Pass --force to overwrite them.', count( $conflicts ), implode( ', ', $conflicts ) );
+
+			if ( ! $dry_run ) {
+				WP_CLI::error( "{$message} Nothing was written." );
+			}
+
+			WP_CLI::warning( $message );
+		}
+
+		if ( $dry_run ) {
+			WP_CLI::log( 'Dry run: nothing was written.' );
+		} else {
+			try {
+				$kit->write( $plan );
+			} catch ( \RuntimeException $e ) {
+				WP_CLI::error( $e->getMessage() );
+			}
+
+			$written = count( array_filter( $plan, fn( array $row ) => in_array( $row['status'], [ 'create', 'overwrite' ], true ) ) );
+
+			WP_CLI::success( sprintf( 'Wrote %d files to %s.', $written, $options['theme_dir'] ) );
+		}
+
+		foreach ( $kit->instructions( $options ) as $line ) {
+			WP_CLI::log( $line );
+		}
+	}
+
+	/**
 	 * Reports the data that Divi and the other Elegant Themes products leave
 	 * on the site, and the code that still uses it.
 	 *

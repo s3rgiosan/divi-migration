@@ -1,0 +1,4 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_blog module_class="dmg-blog-grid" fullwidth="off" posts_number="3" include_categories="{{category}}" show_thumbnail="on" show_excerpt="on" show_pagination="off"][/et_pb_blog]
+[et_pb_blog module_class="dmg-blog-list" fullwidth="on" posts_number="2" include_categories="{{category}}" show_thumbnail="off" show_author="on" show_date="on" show_pagination="off" header_font_size="26px"][/et_pb_blog]
+[/et_pb_column][/et_pb_row][/et_pb_section]

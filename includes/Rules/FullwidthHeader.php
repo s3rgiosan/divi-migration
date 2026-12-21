@@ -588,54 +588,80 @@ class FullwidthHeader extends Module implements Covered {
 			return [];
 		}
 
-		return [ Spec::block( 'core/group', $this->content_attributes( $node, $align ), $blocks ) ];
+		$group = Spec::block( 'core/group', $this->content_attributes( $align ), $blocks );
+		$width = $this->content_width( $node, $align );
+
+		if ( '' === $width ) {
+			return [ $group ];
+		}
+
+		// A constrained layout sizes its children, so a Group around the content gives the content Group Divi's width, padding included.
+		return [
+			Spec::block(
+				'core/group',
+				[
+					'layout' => [
+						'type'           => 'constrained',
+						'contentSize'    => $width,
+						'justifyContent' => $align,
+					],
+				],
+				[ $group ]
+			),
+		];
 	}
 
 	/**
-	 * Returns the attributes of the header content Group: Divi's padding, and
-	 * its width and margins.
+	 * Returns the attributes of the header content Group: Divi's padding,
+	 * and Divi's space above and below centered content. The content fills
+	 * the Group.
 	 *
-	 * Centered content is 80% of the container wide and at most 800px, or
-	 * the module's content width. Content on the left or right fills the
-	 * container, up to the module's content width.
-	 *
-	 * @param Node   $node  Header node.
 	 * @param string $align Text alignment.
 	 * @return array
 	 */
-	private function content_attributes( Node $node, string $align ): array {
-		$max_width = Values::css_length( $node->attr( 'content_max_width' ) );
-		$max_width = 'auto' !== $max_width ? $max_width : '';
-		$padding   = array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], self::CONTENT_PADDING );
-		$style     = [];
+	private function content_attributes( string $align ): array {
+		$padding = array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], self::CONTENT_PADDING );
+		$style   = [];
 
 		if ( 'center' === $align ) {
-			$size = sprintf( 'min(%s, %s)', self::CONTAINER_WIDTH, '' !== $max_width ? $max_width : self::CENTER_CONTENT_WIDTH );
-
 			$style['spacing']['margin'] = [
 				'top'    => self::CENTER_CONTENT_MARGIN,
 				'bottom' => self::CENTER_CONTENT_MARGIN,
 			];
 		} else {
-			$size = $max_width;
-
 			$padding[ $align ] = '0px';
 		}
 
 		$style['spacing']['padding'] = $padding;
 
-		$layout = '' !== $size
-			? [
-				'type'           => 'constrained',
-				'contentSize'    => $size,
-				'justifyContent' => $align,
-			]
-			: [ 'type' => 'default' ];
-
 		return [
-			'layout' => $layout,
+			'layout' => [ 'type' => 'default' ],
 			'style'  => $style,
 		];
+	}
+
+	/**
+	 * Returns the width of the header content Group, or an empty string
+	 * when the content fills the container.
+	 *
+	 * Centered content is 80% of the container wide and at most 800px, or
+	 * the module's content width. Content on the left or right fills the
+	 * container, up to the module's content width. The width includes the
+	 * content padding, as in Divi.
+	 *
+	 * @param Node   $node  Header node.
+	 * @param string $align Text alignment.
+	 * @return string
+	 */
+	private function content_width( Node $node, string $align ): string {
+		$max_width = Values::css_length( $node->attr( 'content_max_width' ) );
+		$max_width = 'auto' !== $max_width ? $max_width : '';
+
+		if ( 'center' === $align ) {
+			return sprintf( 'min(%s, %s)', self::CONTAINER_WIDTH, '' !== $max_width ? $max_width : self::CENTER_CONTENT_WIDTH );
+		}
+
+		return $max_width;
 	}
 
 	/**

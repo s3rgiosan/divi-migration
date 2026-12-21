@@ -1,0 +1,34 @@
+/*
+ * Slider controls sit over the slides: the arrows at the middle of each side,
+ * 22px from the edge and shown on hover, and the 7px dots 10px apart and 20px
+ * above the bottom edge. Colours come from the converted blocks.
+ */
+.wp-block-outstand-carousel {
+	position: relative;
+}
+
+.wp-block-outstand-carousel > .wp-block-outstand-carousel-navigation {
+	left: 0;
+	opacity: 0;
+	padding: 0 22px;
+	position: absolute;
+	right: 0;
+	top: 50%;
+	transform: translateY(-50%);
+	transition: opacity 0.2s;
+	z-index: 2;
+}
+
+.wp-block-outstand-carousel:hover > .wp-block-outstand-carousel-navigation {
+	opacity: 1;
+}
+
+.wp-block-outstand-carousel > .wp-block-outstand-carousel-pagination {
+	--outstand-carousel-dot-size: 7px;
+	bottom: 20px;
+	gap: 10px;
+	left: 0;
+	position: absolute;
+	right: 0;
+	z-index: 2;
+}

@@ -1,0 +1,22 @@
+/* Post grid: each post card keeps the height of its content. */
+.wp-block-post-template.is-layout-grid {
+	align-items: start;
+}
+
+/*
+ * Project titles in a grid are 18px with no bottom padding on desktops. On
+ * tablets they keep the heading size and padding.
+ */
+@media (min-width: 981px) {
+	.wp-block-post-template.is-layout-grid > .type-project .wp-block-post-title {
+		padding-bottom: 0;
+		font-size: 18px;
+	}
+}
+
+/* Project titles are 18px on phones, in a grid and in a list. */
+@media (max-width: 767px) {
+	.wp-block-post-template > .type-project .wp-block-post-title {
+		font-size: 18px;
+	}
+}

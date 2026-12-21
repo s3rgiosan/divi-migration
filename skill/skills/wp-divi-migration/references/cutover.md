@@ -1,0 +1,67 @@
+# Cutover command
+
+`wp divi-migration cutover` moves a site from Divi to the block theme in 13 steps, on the copy and on production. It replaces a hand-run list of commands with one command that logs each step, stops on a failure and can resume. Run it after the parity loop has reached parity on the copy (`parity.md`), and run it on production with the same site values.
+
+## When to run it
+
+- Run it on production, after the deploy: the block theme, the site plugin, the block plugins and Divi Migration are installed, and Divi and its child theme are still the active theme. Install the plugins as part of the deploy, because the command does not install anything.
+- Run it on the copy first with `--dry-run`, then for real, to rehearse the production run. Compare the counts of the copy run with the production run.
+- Do not use it to iterate on the converter or the theme. Use `convert`, `reset` and the parity loop for that.
+
+## Site values
+
+The command has no site values of its own. A disposable site plugin sets them with the `s3s_divi_migration_cutover_config` filter. Without valid values the command stops before step 1 and names the missing ones (`includes/Cutover/Config.php`).
+
+| Key | Type | Use |
+|---|---|---|
+| `old_theme` | string, required | The theme that is active before the cutover. A child theme of it is also valid. `site` reads its settings (`--theme`). |
+| `new_theme` | string, required | Theme that step 5 activates and step 11 checks. |
+| `map` | string, required | Absolute path of the migration map. |
+| `plugins` | string[] | Plugins that must be installed. Step 3 activates them. |
+| `required_files` | string[] | Paths relative to `ABSPATH` that must exist (step 4). |
+| `page_template_ids`, `page_template` | int[], string | Pages that get this template in step 7. `page_template` is required when the list is not empty. |
+| `builder_types` | string[] | Post types of the builder pass. Default: `post`, `page`, `product`, `et_pb_layout`, `et_header_layout`, `et_body_layout`, `et_footer_layout`. |
+| `classic_types` | string[] | Post types of the classic pass. Empty skips the pass. |
+| `include_classic_editor_types` | bool | Adds `--include-classic-editor-types` to the convert passes. Default `false`. Set it only when the owner chose blocks for builder products (SKILL.md, step 5). |
+| `form_shortcode` | string | Shortcode that step 9 turns into form markup. Empty skips step 9. It holds one shortcode. |
+| `verification_option` | string | Option that receives the site verification token in step 10. Empty skips step 10. |
+
+The site plugin also hooks its content fixes to the `s3s_divi_migration_cutover_fixes` action, which receives the dry-run flag. Step 13 runs them through `wp divi-migration fixes [--dry-run]`, which a site can also run alone. Fixes log with `WP_CLI::log()` and stop the run with `WP_CLI::error()`.
+
+## Command
+
+```bash
+wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--log-dir=<dir>]
+```
+
+| Flag | Effect |
+|---|---|
+| `--user` | The administrator. It is WP-CLI's global parameter, and the command stops when the user is not an administrator. |
+| `--from=<step>` | Start at this step (1 to 13). Use it to resume after a stop. |
+| `--dry-run` | Print every step and command. Run only read-only checks and the converter's own dry runs. |
+| `--yes` | Skip the typed confirmation. |
+| `--skip-export` | Skip step 1. |
+| `--skip-media` | Skip step 12. |
+| `--log-dir=<dir>` | Log directory. Default `$HOME/divi-cutover-<home host>`. |
+
+A real run asks for the site URL and changes nothing until it is typed. The log directory must be outside the web root, the WordPress directory and `wp-content`. A new one gets mode 700 and every file in it mode 600; an existing one must belong to the user and give no access to other users. It holds the log, the database export, the converter reports (`convert-*.json`), the `site` output, the markup output and the state file. Each step runs its WP-CLI calls in new processes, so the new theme is loaded for the conversion in step 8. The log and the screen hide the `content="…"` values and the administrator login.
+
+## Steps
+
+1. Export the database into the log directory.
+2. Clear Divi's static CSS cache (a warning when Divi is not loaded).
+3. Log the Divi Migration version, check that the `plugins` are installed, and activate them.
+4. Check the deploy: the new theme is installed, the `required_files` exist, the map is valid JSON. It logs whether site fixes are hooked.
+5. Activate the new theme. The command stops when `sidebars_widgets` differs after the switch (the before and after values stay in the log directory).
+6. Deactivate Classic Editor.
+7. Set the page template of the listed pages and read the stored value with SQL, because WooCommerce filters the value of the shop page.
+8. Convert: `site` (its full output, with the integration code, goes only to a file), a builder dry run, the builder pass, then the classic pass. The command stops when a real pass reports a failed post; a failure in a dry pass is a warning.
+9. Create the form markup from `form_shortcode` with `markup --portable`, and log the `form_id` values.
+10. Copy the Google site verification token from Divi's integration code to `verification_option`. The token never reaches the log.
+11. Deactivate Bloom and check that the active theme is the new one.
+12. Regenerate the missing image sizes: `wp media regenerate --only-missing --skip-delete --yes`.
+13. Run the site fixes.
+
+## After the run
+
+The command does not install anything, does not run the parity checks and does not deactivate Divi-only plugins other than Bloom. Do these by hand (`parity.md`, "Cutover notes"). With a real run that wrote an export, move the export to the backup store and delete it from the log directory.

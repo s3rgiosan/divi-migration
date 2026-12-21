@@ -1,0 +1,23 @@
+/**
+ * Divi compatibility styles: the layout and text defaults of Divi 4.9.11 on
+ * the blocks that Divi Migration writes. Import this file before the theme's
+ * own block and component styles, so the theme's rules win.
+ *
+ * Site values (spacing caps, gutter, tablet and phone body sizes) come from
+ * the `settings.custom.diviCompat` values in theme.json. Each rule falls back
+ * to Divi's default when the theme does not set them.
+ */
+
+@import "./base/elements.css";
+@import "./base/text.css";
+@import "./base/layout.css";
+@import "./blocks/accordion.css";
+@import "./blocks/carousel.css";
+@import "./blocks/columns.css";
+@import "./blocks/gallery.css";
+@import "./blocks/image.css";
+@import "./blocks/navigation.css";
+@import "./blocks/post-comments-form.css";
+@import "./blocks/post-excerpt.css";
+@import "./blocks/post-template.css";
+@import "./blocks/social-links.css";

@@ -1,0 +1,30 @@
+/*
+ * Space the modules of a row: each child of a row Group or of a row column
+ * gets a bottom margin, except the last one. A row with its own width is a
+ * row Group around a Columns block without the row class. On desktops the
+ * margin is 2.75% of the row width, and 30px at 980px and below. A margin on
+ * the block itself replaces it.
+ */
+.wp-block-group:is(.is-style-row, .is-style-row-inner) > :not(:last-child),
+.wp-block-columns:is(.is-style-row, .is-style-row-inner) > .wp-block-column > :not(:last-child),
+.wp-block-group:is(.is-style-row, .is-style-row-inner) > .wp-block-columns > .wp-block-column > :not(:last-child) {
+	margin-block-end: var(--wp--custom--divi-compat--module-gap, min(2.2vw, 29.7px));
+}
+
+@media (max-width: 980px) {
+
+	.wp-block-group:is(.is-style-row, .is-style-row-inner) > :not(:last-child),
+	.wp-block-columns:is(.is-style-row, .is-style-row-inner) > .wp-block-column > :not(:last-child),
+	.wp-block-group:is(.is-style-row, .is-style-row-inner) > .wp-block-columns > .wp-block-column > :not(:last-child) {
+		margin-block-end: 30px;
+	}
+}
+
+/*
+ * A row Group holds its modules in its own formatting context, so a negative
+ * top margin of a module moves the module and does not collapse into the
+ * section.
+ */
+.wp-block-group:is(.is-style-row, .is-style-row-inner) {
+	display: flow-root;
+}

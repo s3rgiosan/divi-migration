@@ -1,0 +1,12 @@
+/*
+ * An image module has no line box below the image. Images in text and in
+ * post content, and captions, keep the text line height.
+ */
+.wp-block-image {
+	line-height: 0;
+}
+
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image,
+.wp-block-image figcaption {
+	line-height: inherit;
+}

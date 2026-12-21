@@ -383,7 +383,7 @@ abstract class TestCase extends WP_UnitTestCase {
 	 * @param string $directory Directory.
 	 * @return void
 	 */
-	private function remove_directory( string $directory ): void {
+	protected function remove_directory( string $directory ): void {
 		$entries = scandir( $directory );
 
 		foreach ( false === $entries ? [] : array_diff( $entries, [ '.', '..' ] ) as $entry ) {

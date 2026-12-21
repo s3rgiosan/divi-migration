@@ -1,0 +1,4 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_testimonial module_class="dmg-testimonial-default" author="Example Author" job_title="Example Role" company_name="Example Company" portrait_url="{{media:square}}"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_testimonial]
+[et_pb_testimonial module_class="dmg-testimonial-styled" author="Example Author" job_title="Example Role" portrait_url="{{media:square}}" portrait_width="60px" text_orientation="center" background_color="#f2f4f7" body_font_size="18px" body_text_color="#2b3a55" author_text_color="#8a2be2" custom_padding="40px|40px|40px|40px|true|true"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>[/et_pb_testimonial]
+[/et_pb_column][/et_pb_row][/et_pb_section]

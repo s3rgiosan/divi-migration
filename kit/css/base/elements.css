@@ -1,0 +1,47 @@
+/* Include the padding and the border in the width of every box. */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+/*
+ * Divi's tablet and phone body text sizes. The root of theme.json has no
+ * viewport states, so this is CSS. `:root body` wins over the global styles
+ * `body` rule, whatever the load order.
+ */
+@media (max-width: 980px) {
+
+	:root body {
+		font-size: var(--wp--custom--divi-compat--body-font-size-tablet, 14px);
+	}
+}
+
+@media (max-width: 767px) {
+
+	:root body {
+		font-size: var(--wp--custom--divi-compat--body-font-size-phone, 14px);
+	}
+}
+
+img {
+	height: auto;
+	max-width: 100%;
+}
+
+/* Paragraphs and lists have no margin. Layouts set the block spacing. */
+:where(p, ul, ol) {
+	margin: 0;
+}
+
+/* Strong text is 700, also inside light headings. */
+:where(strong) {
+	font-weight: 700;
+}
+
+/* An image centred in classic content is a centred block. */
+img.aligncenter {
+	display: block;
+	margin-left: auto;
+	margin-right: auto;
+}

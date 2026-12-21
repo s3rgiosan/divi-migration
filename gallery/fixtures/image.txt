@@ -1,0 +1,7 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_image module_class="dmg-image-default" src="{{media:landscape}}" alt="Example image"][/et_pb_image]
+[et_pb_image module_class="dmg-image-center" src="{{media:square}}" alt="Example image" align="center" max_width="300px" module_alignment="center"][/et_pb_image]
+[et_pb_image module_class="dmg-image-fullwidth" src="{{media:square}}" alt="Example image" force_fullwidth="on"][/et_pb_image]
+[et_pb_image module_class="dmg-image-styled" src="{{media:landscape}}" alt="Example image" border_width_all="4px" border_color_all="#333333" border_radii="on|20px|20px|20px|20px" custom_margin="||60px||false|false"][/et_pb_image]
+[et_pb_image module_class="dmg-image-link" src="{{media:landscape}}" alt="Example image" url="#lorem" max_width="50%"][/et_pb_image]
+[/et_pb_column][/et_pb_row][/et_pb_section]

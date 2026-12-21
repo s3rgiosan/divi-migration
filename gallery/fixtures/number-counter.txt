@@ -1,0 +1,5 @@
+[et_pb_section][et_pb_row column_structure="1_2,1_2"][et_pb_column type="1_2"]
+[et_pb_number_counter module_class="dmg-number-counter-default" title="Lorem ipsum" number="75" percent_sign="on"][/et_pb_number_counter]
+[/et_pb_column][et_pb_column type="1_2"]
+[et_pb_number_counter module_class="dmg-number-counter-styled" title="Dolor sit" number="1200" percent_sign="off" title_level="h4" number_font_size="60px" number_text_color="#2b87da" title_font_size="20px" text_orientation="left"][/et_pb_number_counter]
+[/et_pb_column][/et_pb_row][/et_pb_section]

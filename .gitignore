@@ -27,6 +27,8 @@ Desktop.ini
 #---------------------------
 test-results/
 playwright-report/
+capture/
+gallery-diff.*
 .phpunit.result.cache
 
 #---------------------------

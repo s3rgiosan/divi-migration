@@ -1,0 +1,45 @@
+/*
+ * The comments section has 75px above it. The form has 17px above it and
+ * 50px below it. The submit button takes the theme's button styles.
+ */
+.wp-block-comments {
+	padding-top: 75px;
+}
+
+.wp-block-post-comments-form {
+	padding-top: 17px;
+}
+
+.wp-block-post-comments-form .comment-form {
+	padding-bottom: 50px;
+}
+
+/* Flat grey fields with large grey text and no border. */
+.wp-block-post-comments-form :is(textarea, input[type="text"], input[type="email"], input[type="url"]) {
+	background-color: #eee;
+	border-width: 0;
+	color: #999;
+	font-size: 18px;
+	line-height: 1em;
+	padding: 12px;
+}
+
+/*
+ * The name, e-mail and site fields are narrower than the comment box. The
+ * :not() parts give the selector the specificity of core's 100% width rule.
+ */
+.wp-block-post-comments-form :is(.comment-form-author, .comment-form-email, .comment-form-url) input:not([type="submit"]):not([type="checkbox"]):not([type="hidden"]) {
+	width: 47%;
+}
+
+/*
+ * Each part of the form is a paragraph with 1em below it, except the last
+ * one, which holds the submit button.
+ */
+.wp-block-post-comments-form .comment-form > p:not(:last-of-type) {
+	padding-bottom: 1em;
+}
+
+.wp-block-post-comments-form .form-submit {
+	text-align: right;
+}

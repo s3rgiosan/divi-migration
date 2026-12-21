@@ -17,6 +17,7 @@
 		<properties>
 			<property name="text_domain" type="array">
 				<element value="divi-migration" />
+				<element value="divi-compat" />
 			</property>
 		</properties>
 	</rule>

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "title": "Row",
+  "slug": "row",
+  "blockTypes": [
+    "core/group",
+    "core/columns"
+  ],
+  "styles": {
+    "spacing": {
+      "padding": {
+        "top": "var(--wp--custom--divi-compat--row-padding, min(2vw, 27px))",
+        "bottom": "var(--wp--custom--divi-compat--row-padding, min(2vw, 27px))"
+      },
+      "blockGap": "0"
+    }
+  }
+}

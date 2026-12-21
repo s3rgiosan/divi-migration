@@ -1,0 +1,5 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_gallery module_class="dmg-gallery-grid-landscape" gallery_ids="{{media-id:landscape}},{{media-id:square}},{{media-id:portrait}}" fullwidth="off" show_pagination="off"][/et_pb_gallery]
+[et_pb_gallery module_class="dmg-gallery-grid-portrait" gallery_ids="{{media-id:landscape}},{{media-id:square}},{{media-id:portrait}}" fullwidth="off" orientation="portrait" show_pagination="off"][/et_pb_gallery]
+[et_pb_gallery module_class="dmg-gallery-slider" gallery_ids="{{media-id:landscape}},{{media-id:square}},{{media-id:portrait}}" fullwidth="on" auto="off"][/et_pb_gallery]
+[/et_pb_column][/et_pb_row][/et_pb_section]

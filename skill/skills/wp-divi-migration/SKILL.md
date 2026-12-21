@@ -89,7 +89,27 @@ The Divi site stays untouched as the "before" reference. Work happens on a copy 
    - Keep ACF field groups only when the site already uses ACF. Otherwise register the meta with `register_post_meta()` and `show_in_rest`, and fill it in a sidebar panel on block-editor post types (core `references/content-model.md`, "Meta keys").
    - A custom block follows core step 6: its `edit` renders the front-end markup while the block is unselected, and shows its controls only when selected. Raise a custom block with the owner first.
 7. **Parity loop.** Compare captures before and after, route by route, desktop and phone; check the editor for invalid blocks; fix the theme, the map or the converter rule, convert again, repeat (`references/parity.md`). Log every difference you accept and why. The migration reproduces the old site: log its inconsistencies (broken links, untranslated strings, stray markup, unused widgets) as tasks in the project's tracker, and fix them after the migration.
-8. **Switch off Divi.** With parity reached, deactivate Divi, the child theme and the Divi-only plugins. Do this on the copy only; the same steps go in the production cutover list (`references/parity.md`, "Cutover notes"). Replace each Divi-only plugin with the choice recorded in step 4. Other plugins stay unless the owner asks. Run the checks again and hand over the list of production steps.
+8. **Switch off Divi.** With parity reached, deactivate Divi, the child theme and the Divi-only plugins. Do this on the copy only; the same steps go in the production cutover list (`references/parity.md`, "Cutover notes"). Replace each Divi-only plugin with the choice recorded in step 4. Other plugins stay unless the owner asks. Run the checks again and hand over the list of production steps. Production runs `wp divi-migration cutover` (`references/cutover.md`).
+
+## Ready for a full run
+
+Every item must pass before the first full `convert` on a site, and again before a run that follows a change to the converter or the theme kit. Each item links to the file that holds the detail:
+
+- [ ] `wp divi-migration analyze --coverage` has run on the site. Every `ignored` or `no-rule` row with uses has a decision (a rule, a map entry or an accepted loss), recorded in the tracker (`references/converter.md`, "Commands").
+- [ ] The module gallery check (`references/gallery.md`) shows no unexplained differences.
+- [ ] The site theme is built on the theme kit (`references/theme-kit.md`).
+- [ ] The test routes cover every module and setting family the site uses: one real post per family, classic posts included (`references/parity.md`).
+- [ ] The site plugin decisions are made: Elegant Themes plugins, form plugins, multilingual and widget layouts (step 4, `references/inventory.md`).
+
+## Lesson loop
+
+Every finding from a run closes with one of these three outcomes, in the place that the next run reads:
+
+- a unit test in the converter, for a rule that gives a wrong result;
+- a line in this skill, for a behavior of Divi or of the migration that any site can meet;
+- an entry in the theme kit (`references/theme-kit.md`), for a style or a fix that a block theme needs for Divi content.
+
+A lesson that stays only in a site theme, a run brief or a chat is not closed: the next site finds the same problem again. Open items live in the project's task tracker, never in a run brief. Close a task only when its outcome is in place.
 
 ## References
 
@@ -103,6 +123,7 @@ The Divi site stays untouched as the "before" reference. Work happens on a copy 
 | `references/child-theme.md` | moving a child theme's PHP into a plugin, and its CSS onto block markup |
 | `references/woocommerce.md` | product layouts built with WooCommerce modules, shop and product templates, template overrides |
 | `references/parity.md` | the before/after loop with exact commands, accepted differences, editor checks, hand-over notes and cutover notes |
+| `references/cutover.md` | `wp divi-migration cutover`: when to run it, the site values, its flags and its 13 steps |
 
 ## Common Mistakes
 

@@ -3,6 +3,8 @@
 namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\Rules\Button;
 use WP_UnitTestCase;
 
 /**
@@ -129,6 +131,35 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( 'color', $off[0]['innerBlocks'][0]['attributes']['style'] ?? [] );
 		$this->assertArrayHasKey( 'color', $on[0]['innerBlocks'][0]['attributes']['style'] );
+	}
+
+	/**
+	 * The button padding comes from `custom_padding`, as in Divi.
+	 * `button_custom_padding` has no effect on the button module, and the
+	 * coverage report lists it as `ignored-meta`.
+	 *
+	 * @return void
+	 */
+	public function test_button_padding_ignores_button_custom_padding(): void {
+		$only_button = $this->specs( '[et_pb_button button_text="Lorem" custom_button="on" button_custom_padding="12px|28px|12px|28px|true|true"][/et_pb_button]' );
+		$both        = $this->specs( '[et_pb_button button_text="Lorem" custom_button="on" custom_padding="10px|20px|10px|20px|true|true" button_custom_padding="12px|28px|12px|28px|true|true"][/et_pb_button]' );
+
+		$this->assertArrayNotHasKey( 'spacing', $only_button[0]['innerBlocks'][0]['attributes']['style'] ?? [] );
+		$this->assertSame(
+			[
+				'top'    => '10px',
+				'right'  => '20px',
+				'bottom' => '10px',
+				'left'   => '20px',
+			],
+			$both[0]['innerBlocks'][0]['attributes']['style']['spacing']['padding']
+		);
+
+		$declared = ( new Button() )->coverage( 'et_pb_button' )['et_pb_button'];
+
+		$this->assertSame( Declaration::IGNORED_META, $declared->status( 'button_custom_padding', 'desktop' )['status'] );
+		$this->assertSame( Declaration::IGNORED_META, $declared->status( 'button_custom_padding', 'phone' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $declared->status( 'custom_padding', 'desktop' )['status'] );
 	}
 
 	/**

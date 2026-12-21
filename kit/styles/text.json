@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "title": "Text",
+  "slug": "text",
+  "blockTypes": [
+    "core/group"
+  ],
+  "styles": {
+    "spacing": {
+      "blockGap": "0"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+[et_pb_section fullwidth="on"]
+[et_pb_fullwidth_image module_class="dmg-fullwidth-image" src="{{media:landscape}}" alt="Example image"][/et_pb_fullwidth_image]
+[et_pb_fullwidth_code module_class="dmg-fullwidth-code"]<div style="padding:30px;background:#eeeeee;text-align:center;"><p>Lorem ipsum from a full-width code module.</p></div>[/et_pb_fullwidth_code]
+[et_pb_fullwidth_menu module_class="dmg-fullwidth-menu" menu_id="{{menu}}" background_color="#2b3a55" menu_text_color="#ffffff"][/et_pb_fullwidth_menu]
+[et_pb_fullwidth_slider module_class="dmg-fullwidth-slider" auto="off"][et_pb_slide heading="Full-width slide" button_text="Lorem" button_link="#lorem" background_color="#2b87da"]<p>Lorem ipsum dolor sit amet.</p>[/et_pb_slide][/et_pb_fullwidth_slider]
+[/et_pb_section]

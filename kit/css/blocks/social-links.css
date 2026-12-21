@@ -1,0 +1,11 @@
+/*
+ * Social Icons in the default style are squares with 3px corners, twice as
+ * wide as the icon: a 16px icon sits in a 32px square.
+ */
+.wp-block-social-links:where(:not(.is-style-logos-only, .is-style-pill-shape)) .wp-social-link {
+	border-radius: 3px;
+}
+
+.wp-block-social-links:where(:not(.is-style-logos-only, .is-style-pill-shape)) .wp-social-link a {
+	padding: 0.5em;
+}

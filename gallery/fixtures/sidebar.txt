@@ -1,0 +1,5 @@
+[et_pb_section][et_pb_row column_structure="1_3,2_3"][et_pb_column type="1_3"]
+[et_pb_sidebar module_class="dmg-sidebar-default" area="sidebar-1"][/et_pb_sidebar]
+[/et_pb_column][et_pb_column type="2_3"]
+[et_pb_text]<p>Lorem ipsum next to a sidebar.</p>[/et_pb_text]
+[/et_pb_column][/et_pb_row][/et_pb_section]

@@ -1,0 +1,170 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {
+    "viewport": {
+      "mobile": "767px",
+      "tablet": "980px"
+    },
+    "typography": {
+      "fluid": false
+    },
+    "custom": {
+      "diviCompat": {
+        "sectionPadding": "min(4vw, 54px)",
+        "sectionPaddingTablet": "50px",
+        "sectionPaddingPhone": "50px",
+        "rowPadding": "min(2vw, 27px)",
+        "rowPaddingTablet": "30px",
+        "rowPaddingPhone": "30px",
+        "moduleGap": "min(2.2vw, 29.7px)",
+        "gutter": "5.5%",
+        "bodyFontSizeTablet": "14px",
+        "bodyFontSizePhone": "14px"
+      }
+    }
+  },
+  "styles": {
+    "spacing": {
+      "blockGap": "0"
+    },
+    "elements": {
+      "heading": {
+        "typography": {
+          "lineHeight": "1em"
+        },
+        "spacing": {
+          "margin": {
+            "top": "0",
+            "bottom": "0"
+          },
+          "padding": {
+            "bottom": "10px"
+          }
+        }
+      },
+      "button": {
+        "spacing": {
+          "padding": {
+            "top": "0.3em",
+            "right": "1em",
+            "bottom": "0.3em",
+            "left": "1em"
+          }
+        }
+      }
+    },
+    "blocks": {
+      "core/group": {
+        "variations": {
+          "section": {
+            "@tablet": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--section-padding-tablet, 50px)",
+                  "bottom": "var(--wp--custom--divi-compat--section-padding-tablet, 50px)"
+                }
+              }
+            },
+            "@mobile": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--section-padding-phone, 50px)",
+                  "bottom": "var(--wp--custom--divi-compat--section-padding-phone, 50px)"
+                }
+              }
+            }
+          },
+          "row": {
+            "@tablet": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                }
+              }
+            },
+            "@mobile": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                }
+              }
+            }
+          },
+          "row-inner": {
+            "@tablet": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                }
+              }
+            },
+            "@mobile": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                }
+              }
+            }
+          }
+        }
+      },
+      "core/columns": {
+        "variations": {
+          "row": {
+            "spacing": {
+              "blockGap": {
+                "top": "30px",
+                "left": "var(--wp--custom--divi-compat--gutter, 5.5%)"
+              }
+            },
+            "@tablet": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                }
+              }
+            },
+            "@mobile": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                }
+              }
+            }
+          },
+          "row-inner": {
+            "spacing": {
+              "blockGap": {
+                "top": "30px",
+                "left": "var(--wp--custom--divi-compat--gutter, 5.5%)"
+              }
+            },
+            "@tablet": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                }
+              }
+            },
+            "@mobile": {
+              "spacing": {
+                "padding": {
+                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

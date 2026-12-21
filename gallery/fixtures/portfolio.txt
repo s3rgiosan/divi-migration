@@ -1,0 +1,4 @@
+[et_pb_section][et_pb_row][et_pb_column type="4_4"]
+[et_pb_portfolio module_class="dmg-portfolio-grid" fullwidth="off" posts_number="4" include_categories="{{project-category}}" show_pagination="off"][/et_pb_portfolio]
+[et_pb_portfolio module_class="dmg-portfolio-fullwidth" fullwidth="on" posts_number="2" include_categories="{{project-category}}" show_pagination="off"][/et_pb_portfolio]
+[/et_pb_column][/et_pb_row][/et_pb_section]
