@@ -1,0 +1,12 @@
+/*
+ * A button for a dark background (`has-divi-dark-layout`) has white text,
+ * unless the button sets its own text color. On hover, its background
+ * lightens. The low specificity lets the button's own hover style win.
+ */
+:where(.wp-block-button.has-divi-dark-layout) > .wp-block-button__link:not(.has-text-color) {
+	color: #fff;
+}
+
+:where(.wp-block-button.has-divi-dark-layout > .wp-block-button__link):hover {
+	background-color: rgba(255, 255, 255, 0.2);
+}

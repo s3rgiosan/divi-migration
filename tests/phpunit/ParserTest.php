@@ -29,6 +29,32 @@ class ParserTest extends TestCase {
 	}
 
 	/**
+	 * A third-party module that the converter reads becomes a node, as a
+	 * Divi module does. A longer tag that starts with its name stays text.
+	 *
+	 * @return void
+	 */
+	public function test_third_party_module_becomes_a_node(): void {
+		$root = ( new Parser() )->parse( '[et_pb_column type="4_4"][post_type_archive post_type="post" posts_number="3"][/post_type_archive][post_type_archive_lorem id="1"][/et_pb_column]' );
+
+		$column = $root->children[0];
+
+		$this->assertCount( 1, $column->children );
+		$this->assertSame( 'post_type_archive', $column->children[0]->tag );
+		$this->assertSame(
+			[
+				'post_type'    => 'post',
+				'posts_number' => '3',
+			],
+			$column->children[0]->attrs
+		);
+		$this->assertSame( '[post_type_archive_lorem id="1"]', $column->content );
+		$this->assertTrue( Parser::is_module( 'post_type_archive' ) );
+		$this->assertTrue( Parser::is_module( 'et_pb_text' ) );
+		$this->assertFalse( Parser::is_module( 'post_type_archive_lorem' ) );
+	}
+
+	/**
 	 * An unquoted attribute that ends in `/`, such as a URL, does not close
 	 * the module. ` /]`, or `/]` after a quoted value or the tag name, does.
 	 *

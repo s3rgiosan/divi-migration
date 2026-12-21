@@ -354,7 +354,7 @@ class StructureTextTest extends WP_UnitTestCase {
 		$inner = Converter::create()->convert_content( '[et_pb_section][et_pb_row max_width="800px"][et_pb_column type="4_4"][et_pb_text]Alpha[/et_pb_text][et_pb_text]Beta[/et_pb_text][/et_pb_column]Lorem ipsum[/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0]['innerBlocks'];
 
 		$this->assertCount( 3, $inner );
-		$this->assertSame( 'calc(800px * 0.0275)', $inner[0]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( 'calc(min(80%, 800px) * 0.0275)', $inner[0]['attributes']['style']['spacing']['margin']['bottom'] );
 		$this->assertArrayNotHasKey( 'margin', $inner[1]['attributes']['style']['spacing'] ?? [] );
 		$this->assertSame( 'Lorem ipsum', $inner[2]['raw'] ?? '' );
 	}

@@ -21,6 +21,24 @@ An SMTP catcher such as Mailpit is not enough. It catches only mail that PHP sen
 
 Also remove the live keys from the copy (payment, mail, analytics, form services). A service SDK with its own HTTP library goes around `pre_http_request`.
 
+## Test routes
+
+Pick the routes from the content, not by hand. A route list of a few builder pages misses the classic posts and most setting families, so a theme fix tuned on those pages can break the rest of the site. Run `routes` with the migration map on the Divi site, or on the copy while Divi is active: it reads converted posts from their backup, and Divi's `project` post type has routes only while Divi registers it.
+
+```bash
+wp divi-migration routes --map=divi-migration.json
+wp divi-migration routes --map=divi-migration.json --format=paths > routes.txt
+```
+
+- A family is a module type, or a row of `analyze --coverage` with a use that changes the page: a module, setting family and variant (desktop, tablet, phone, hover, sticky), a page setting or a shortcode. Classic content (no Divi modules, no blocks) adds a family per post type with classic posts, and one per feature: `images`, `captions`, `galleries`, `embeds`, `lists`, `tables`, `headings`, `quotes`, `shortcodes`.
+- A route is a published post without a password, of a viewable post type, other than the posts page. `--post_type` defaults to every viewable public post type except attachments, products included.
+- A Theme Builder layout adds its families to the URL where its template applies: the first published URL that a condition of the template matches. The default template's layouts use the 404 page, unless another template claims it. Divi picks one template per URL by priority, so check that each layout route shows its layout. A Library item has no route of its own: its families count where a post holds the module.
+- The pick takes the route with the most families that no route shows yet, then the route with fewer modules, then the most recent one. The `covers` column lists the families each route adds.
+- The table format ends with the families without a route and the posts that hold them (drafts, private posts, Library items, unused layouts). Decide each one: publish a sample on the copy, check it in the module gallery (`gallery.md`), or accept it. `--gaps` prints that list alone.
+- `--max=<n>` caps the routes; the families it leaves out say `over the route limit (--max)`.
+
+Add the site-wide routes that no post gives by hand: an archive, search, 404, and the WooCommerce shop, cart, checkout and account pages. Run `routes` again after the content changes.
+
 ## Each pass
 
 1. Capture before and after for each route with core `scripts/capture.mjs`, at desktop, tablet and phone widths with `--breakpoints 1440,900,390` (the script's default is `390,768,1280`; 900 sits between Divi's 767px and 980px breakpoints). Use the same breakpoints on both sites. The script scrolls each page before it captures. Hide cookie banners and other overlays in both. Run these from the working folder outside the theme:

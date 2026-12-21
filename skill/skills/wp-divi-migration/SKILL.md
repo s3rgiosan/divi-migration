@@ -1,5 +1,6 @@
 ---
 name: wp-divi-migration
+version: 1.5.0
 description: >
   Use when moving a WordPress site built with Divi (the Elegant Themes theme and Divi Builder)
   to a block theme and the block editor, so Divi can be switched off and the site looks the same.
@@ -34,6 +35,7 @@ The Divi site stays untouched as the "before" reference. Work happens on a copy 
 ## Workflow
 
 0. **Set up.**
+   - Print the skill version (`version` in this file's front matter) as the first line of the run report, and again when the run starts. The report then shows which skill revision did the work.
    - Make a copy of the site with its own database. Keep the Divi site untouched. If there is no copy, stop and ask the user where to make it.
    - Export the copy's database before the first `convert`: `wp db export <path outside the repository>/before-convert.sql`. A bad run can then be rolled back. `wp divi-migration reset <id>...` or `reset --all` restores the original post content.
    - Install Divi Migration on the copy and activate it. Download the release ZIP from github.com/s3rgiosan/divi-migration and run `wp plugin install <zip> --activate`, or use Composer (`s3rgiosan/divi-migration`, as the plugin README describes). It needs WordPress 7.1 and PHP 8.2 (`references/converter.md`).
@@ -54,7 +56,7 @@ The Divi site stays untouched as the "before" reference. Work happens on a copy 
    - Modules without a converter and Divi-only plugins: note them for step 4 (`references/inventory.md`, "Plugins tied to Divi" defines the term).
    - Editor switches: the Classic Editor plugin and other plugins, options or filters that turn off the block editor (`references/inventory.md`, "Editor switches"). Each one blocks the migration.
 2. **Capture the Divi site.** Run core `scripts/capture.mjs` from a working folder outside the theme, where Playwright is installed (core SKILL.md, "Scripts").
-   - Write a routes file (`routes.txt`): home, every builder page, one post, one archive, search, 404, shop, a product, cart, checkout, account.
+   - Write a routes file (`routes.txt`) with `wp divi-migration routes --format=paths > routes.txt` (`references/parity.md`, "Test routes"). Add the site-level pages the command does not pick: home, one archive, search, 404, shop, a product, cart, checkout, account.
    - Run `node <core>/scripts/capture.mjs --routes routes.txt --base <divi-url> --breakpoints 1440,900,390 --header "#top-header, #main-header" --main "#main-content"` (desktop, tablet and phone: 900 sits between Divi's 767px and 980px breakpoints; the default is `390,768,1280`). Divi has no `<main>`, and its top bar is a `div` beside `<header id="main-header">`: the two options make the Divi sections match the block theme's sections (`references/parity.md`).
    - The script scrolls each page before it captures, so lazy images and entrance animations render.
    - Sites on `.test`, `.localhost`, `localhost` and `127.0.0.1` need no flag for HTTPS certificates. For a remote HTTPS site with an untrusted certificate, pass `--insecure` to core `capture.mjs` and `capture-editor.mjs`.
@@ -98,7 +100,7 @@ Every item must pass before the first full `convert` on a site, and again before
 - [ ] `wp divi-migration analyze --coverage` has run on the site. Every `ignored` or `no-rule` row with uses has a decision (a rule, a map entry or an accepted loss), recorded in the tracker (`references/converter.md`, "Commands").
 - [ ] The module gallery check (`references/gallery.md`) shows no unexplained differences.
 - [ ] The site theme is built on the theme kit (`references/theme-kit.md`).
-- [ ] The test routes cover every module and setting family the site uses: one real post per family, classic posts included (`references/parity.md`).
+- [ ] The test routes cover every module and setting family the site uses: one real post per family, classic posts included (`wp divi-migration routes`, `references/parity.md`).
 - [ ] The site plugin decisions are made: Elegant Themes plugins, form plugins, multilingual and widget layouts (step 4, `references/inventory.md`).
 
 ## Lesson loop

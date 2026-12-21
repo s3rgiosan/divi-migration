@@ -12,6 +12,8 @@ The gallery checks every converter rule against Divi in minutes: one page of fab
 - four projects in the project category `dm-gallery-projects`, each with a featured image, which the portfolio and filterable portfolio modules list;
 - the menu `DM Gallery menu`, which the menu modules show.
 
+Each module without a `_builder_version` gets Divi 4.9.11, as Divi saves it, so Divi's settings migrations do not run. A case for an old settings format sets an older version on its modules (the `dmg-row-old-*` rows and their columns use 3.0.47), so Divi and the converter both migrate it.
+
 ### Site requirement: the project post type
 
 Divi registers the `project` post type and the `project_category` taxonomy. The projects need them on both sites:

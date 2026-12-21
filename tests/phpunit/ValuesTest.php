@@ -2,6 +2,7 @@
 
 namespace S3S\WP\DiviMigration\Tests;
 
+use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Styles\Values;
 use WP_UnitTestCase;
 
@@ -49,5 +50,66 @@ class ValuesTest extends WP_UnitTestCase {
 		$this->assertSame( '', Values::css_length( '90px;position:fixed' ) );
 		$this->assertSame( '', Values::css_length( '1e3' ) );
 		$this->assertSame( '', Values::css_length( '' ) );
+	}
+
+	/**
+	 * Divi switches the background color hover with the background group's
+	 * switch, and every other hover value with its own switch.
+	 *
+	 * @return void
+	 */
+	public function test_hover_reads_the_divi_switch(): void {
+		$background = new Node(
+			'et_pb_text',
+			[
+				'background_color__hover'   => '#112233',
+				'background__hover_enabled' => 'on|hover',
+			]
+		);
+		$own_switch = new Node(
+			'et_pb_text',
+			[
+				'background_color__hover'         => '#112233',
+				'background_color__hover_enabled' => 'on|hover',
+			]
+		);
+		$text       = new Node(
+			'et_pb_text',
+			[
+				'text_text_color__hover'         => '#223344',
+				'text_text_color__hover_enabled' => 'on|desktop',
+			]
+		);
+
+		$this->assertSame( '#112233', Values::hover( $background, 'background_color' ) );
+		$this->assertSame( '', Values::hover( $own_switch, 'background_color' ) );
+		$this->assertSame( '#223344', Values::hover( $text, 'text_text_color' ) );
+	}
+
+	/**
+	 * A button saved before Divi 3.16 keeps its hover value in
+	 * `<name>_hover`, which Divi uses as it is.
+	 *
+	 * @return void
+	 */
+	public function test_button_hover_reads_the_legacy_value(): void {
+		$legacy = new Node(
+			'et_pb_button',
+			[
+				'button_bg_color_hover' => '#112233',
+				'_builder_version'      => '3.15',
+			]
+		);
+		$recent = new Node(
+			'et_pb_button',
+			[
+				'button_bg_color_hover' => '#112233',
+				'_builder_version'      => '3.16',
+			]
+		);
+
+		$this->assertSame( '#112233', Values::button_hover( $legacy, 'button_bg_color' ) );
+		$this->assertSame( '#112233', Values::button_hover( new Node( 'et_pb_button', [ 'button_bg_color_hover' => '#112233' ] ), 'button_bg_color' ) );
+		$this->assertSame( '', Values::button_hover( $recent, 'button_bg_color' ) );
 	}
 }

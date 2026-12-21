@@ -112,7 +112,7 @@ class CoverageTest extends TestCase {
 			[
 				'align'         => [
 					'desktop'     => Declaration::HANDLED,
-					'tablet'      => Declaration::IGNORED,
+					'tablet'      => Declaration::HANDLED,
 					'last_edited' => Declaration::IGNORED_META,
 				],
 				'custom_margin' => [
@@ -330,8 +330,8 @@ class CoverageTest extends TestCase {
 			[ 'background_overlay_color', Declaration::PARTIAL ],
 			[ 'button_one_text', Declaration::HANDLED ],
 			[ 'header_scroll_down', Declaration::NOTED ],
-			[ 'scroll_down_icon_color', Declaration::IGNORED ],
-			[ 'title_text_shadow_style', Declaration::IGNORED ],
+			[ 'scroll_down_icon_color', Declaration::NOTED ],
+			[ 'title_text_shadow_style', Declaration::HANDLED ],
 			[ 'parallax', Declaration::HANDLED ],
 			[ 'parallax_method', Declaration::IGNORED ],
 			[ 'background_size', Declaration::IGNORED ],
@@ -341,8 +341,41 @@ class CoverageTest extends TestCase {
 			$this->assertSame( $status, $this->find_row( 'et_pb_fullwidth_header', $family, 'desktop' )['status'], $family );
 		}
 
-		$this->assertSame( 'the scroll down icon is not converted', $this->find_row( 'et_pb_fullwidth_header', 'scroll_down_icon_color', 'desktop' )['note'] );
+		$this->assertSame( 'scroll down icon', $this->find_row( 'et_pb_fullwidth_header', 'scroll_down_icon_color', 'desktop' )['note'] );
 		$this->assertSame( 'the Cover block has one parallax mode', $this->find_row( 'et_pb_fullwidth_header', 'parallax_method', 'desktop' )['note'] );
+	}
+
+	/**
+	 * The settings every module shares: the module link is handled, except
+	 * on modules without one; animations, custom CSS and filters are noted.
+	 * Text shadows, heading alignments and the background hover are handled.
+	 *
+	 * @return void
+	 */
+	public function test_shared_module_setting_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text link_option_url="/lorem/" animation_style="fade" custom_css_main_element="color: red;" custom_css_free_form="color: blue;" filter_contrast="120%" header_text_shadow_style="preset1" header_2_text_align="center" text_text_align="center" parallax="on" background_color__hover="#112233" background__hover_enabled="on|hover"]<h2>Lorem</h2>[/et_pb_text][et_pb_button button_text="Lorem" link_option_url="/ipsum/" background_layout="dark" button_on_hover="off"][/et_pb_button]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'et_pb_text', 'link_option_url', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_text', 'animation_style', 'desktop', Declaration::NOTED ],
+			[ 'et_pb_text', 'custom_css_main_element', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_text', 'custom_css_free_form', 'desktop', Declaration::NOTED ],
+			[ 'et_pb_text', 'filter_contrast', 'desktop', Declaration::NOTED ],
+			[ 'et_pb_text', 'header_text_shadow_style', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_text', 'header_2_text_align', 'desktop', Declaration::PARTIAL ],
+			[ 'et_pb_text', 'text_text_align', 'desktop', Declaration::IGNORED_META ],
+			[ 'et_pb_text', 'parallax', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_text', 'background_color', 'hover', Declaration::HANDLED ],
+			[ 'et_pb_button', 'link_option_url', 'desktop', Declaration::IGNORED ],
+			[ 'et_pb_button', 'background_layout', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_button', 'button_on_hover', 'desktop', Declaration::NOTED ],
+		];
+
+		foreach ( $expected as [ $module, $family, $variant, $status ] ) {
+			$this->assertSame( $status, $this->find_row( $module, $family, $variant )['status'] ?? null, $module . ' ' . $family );
+		}
 	}
 
 	/**
@@ -363,7 +396,7 @@ class CoverageTest extends TestCase {
 			[ 'facebook_url', Declaration::HANDLED ],
 			[ 'header_text_align', Declaration::PARTIAL ],
 			[ 'google_url', Declaration::NOTED ],
-			[ 'link_option_url', Declaration::PARTIAL ],
+			[ 'link_option_url', Declaration::HANDLED ],
 		];
 
 		foreach ( $expected as [ $family, $status ] ) {
@@ -467,6 +500,39 @@ class CoverageTest extends TestCase {
 
 		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_filterable_portfolio', 'show_pagination', 'desktop' )['status'] );
 		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_filterable_portfolio', 'filter_font_size', 'desktop' )['status'] );
+	}
+
+	/**
+	 * The Post Type Archive rule declares the module's settings, with every
+	 * `include_taxonomy_<taxonomy>` setting. The module has module rows, not
+	 * the row of a shortcode that is not a Divi module.
+	 *
+	 * @return void
+	 */
+	public function test_post_type_archive_rows(): void {
+		$this->insert_post( $this->divi_page( '[post_type_archive fullwidth="off" post_type="lorem_book" posts_number="6" include_taxonomy_lorem_genre="3" show_title="on" show_categories="off" show_pagination="off" title_level="h3" title_font_size="20px" hover_icon="%%3%%" pagination_font_size="16px"][/post_type_archive]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'fullwidth', Declaration::HANDLED ],
+			[ 'post_type', Declaration::HANDLED ],
+			[ 'posts_number', Declaration::HANDLED ],
+			[ 'include_taxonomy_lorem_genre', Declaration::HANDLED ],
+			[ 'show_title', Declaration::HANDLED ],
+			[ 'show_categories', Declaration::HANDLED ],
+			[ 'show_pagination', Declaration::HANDLED ],
+			[ 'title_level', Declaration::HANDLED ],
+			[ 'title_font_size', Declaration::HANDLED ],
+			[ 'hover_icon', Declaration::NOTED ],
+			[ 'pagination_font_size', Declaration::IGNORED ],
+		];
+
+		foreach ( $expected as [ $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( 'post_type_archive', $family, 'desktop' )['status'], $family );
+		}
+
+		$this->assertNull( $this->find_row( 'post_type_archive', Report::WHOLE_MODULE, '' ) );
 	}
 
 	/**
@@ -593,14 +659,14 @@ class CoverageTest extends TestCase {
 	 * @return void
 	 */
 	public function test_module_default_value_is_default_only(): void {
-		$this->insert_post( $this->divi_page( '[et_pb_text animation_style="none"]<p>Lorem</p>[/et_pb_text]' ) );
+		$this->insert_post( $this->divi_page( '[et_pb_text filter_contrast="100%"]<p>Lorem</p>[/et_pb_text]' ) );
 
 		$this->analyze();
 
-		$row = $this->find_row( 'et_pb_text', 'animation_style', 'desktop' );
+		$row = $this->find_row( 'et_pb_text', 'filter_contrast', 'desktop' );
 
 		$this->assertSame( [ 0, 1, 1 ], [ $row['uses'], $row['uses_all'], $row['posts'] ] );
-		$this->assertSame( Report::DEFAULT_ONLY, $row['note'] );
+		$this->assertSame( Report::DEFAULT_ONLY . '; CSS filter', $row['note'] );
 		$this->assertContains( 'Default-only settings, not in the totals: 1 (1 uses)', $this->messages( 'log' ) );
 		$this->assertContains( 'Posts with ignored settings: 0', $this->messages( 'log' ) );
 	}
@@ -667,15 +733,15 @@ class CoverageTest extends TestCase {
 
 		$layout = $this->find_row( Report::PAGE, '_et_pb_page_layout', '' );
 
-		$this->assertSame( Declaration::IGNORED, $layout['status'] );
+		$this->assertSame( Declaration::HANDLED, $layout['status'] );
 		$this->assertSame( 2, $layout['posts'] );
 		$this->assertSame( min( $first, $second ), $layout['sample'] );
-		$this->assertSame( 'values: et_full_width_page (2)', $layout['note'] );
+		$this->assertSame( 'convert sets the theme kit page template; builder pages keep the default template; values: et_full_width_page (2)', $layout['note'] );
 		$this->assertSame( Declaration::IGNORED, $this->find_row( Report::PAGE, '_et_pb_custom_css', '' )['status'] );
 		$this->assertSame( Declaration::HANDLED, $this->find_row( Report::PAGE, '_et_pb_use_builder', '' )['status'] );
 		$this->assertSame( Declaration::IGNORED_META, $this->find_row( Report::PAGE, '_et_pb_static_css_file', '' )['status'] );
 		$this->assertNull( $this->find_row( Report::PAGE, '_et_pb_gutter_width', '' ) );
-		$this->assertContains( 'Posts with ignored settings: 2', $this->messages( 'log' ) );
+		$this->assertContains( 'Posts with ignored settings: 1', $this->messages( 'log' ) );
 	}
 
 	/**
@@ -1029,6 +1095,68 @@ class CoverageTest extends TestCase {
 		$this->assertFalse( Effect::module( 'link_option_url_new_window', 'on', [] ) );
 		$this->assertFalse( Effect::module( 'hover_transition_duration', '300ms', [] ) );
 		$this->assertTrue( Effect::module( 'hover_transition_duration', '500ms', [] ) );
+	}
+
+	/**
+	 * The structure rules declare the old row width, the row settings per
+	 * column, the specialty inner width, the custom CSS, the image alignment
+	 * per viewport and the image bottom space.
+	 *
+	 * @return void
+	 */
+	public function test_structure_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_section specialty="on" inner_width="90%" inner_max_width="1200px" transparent_background="on" custom_css_main_element="color: #112233;" alt="Lorem" title_text="Ipsum" _builder_version="3.0.47"][et_pb_column type="1_2"][et_pb_row_inner][et_pb_column_inner type="1_2" saved_specialty_column_type="1_2"][/et_pb_column_inner][/et_pb_row_inner][/et_pb_column][/et_pb_section]' ) );
+		$this->insert_post( $this->divi_page( '[et_pb_section][et_pb_row use_custom_width="on" width_unit="off" custom_width_percent="70%" make_fullwidth="on" make_equal="on" bg_img_1="https://example.org/a.jpg" background_position_1="top_left" parallax_1="on" parallax_method_1="off" use_background_color_gradient_1="on" padding_1_tablet="10px|||" padding_1_last_edited="on|tablet"][et_pb_column type="4_4"][et_pb_image src="https://example.org/b.jpg" align_tablet="center" align_last_edited="on|tablet" show_bottom_space="off" sticky="on" always_center_on_mobile="on"][/et_pb_image][/et_pb_column][/et_pb_row][/et_pb_section]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'et_pb_section', 'inner_width', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_section', 'inner_max_width', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_section', 'transparent_background', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_section', 'custom_css_main_element', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_section', 'alt', 'desktop', Declaration::IGNORED_META ],
+			[ 'et_pb_section', 'title_text', 'desktop', Declaration::IGNORED_META ],
+			[ 'et_pb_column_inner', 'saved_specialty_column_type', 'desktop', Declaration::IGNORED_META ],
+			[ 'et_pb_row', 'use_custom_width', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'width_unit', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'custom_width_percent', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'make_fullwidth', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'make_equal', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'bg_img_1', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'background_position_1', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'parallax_1', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_row', 'parallax_method_1', 'desktop', Declaration::PARTIAL ],
+			[ 'et_pb_row', 'use_background_color_gradient_1', 'desktop', Declaration::NOTED ],
+			[ 'et_pb_row', 'padding_1', 'tablet', Declaration::HANDLED ],
+			[ 'et_pb_image', 'align', 'tablet', Declaration::HANDLED ],
+			[ 'et_pb_image', 'show_bottom_space', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_image', 'sticky', 'desktop', Declaration::HANDLED ],
+			[ 'et_pb_image', 'always_center_on_mobile', 'desktop', Declaration::HANDLED ],
+		];
+
+		foreach ( $expected as [ $module, $family, $variant, $status ] ) {
+			$this->assertSame( $status, $this->find_row( $module, $family, $variant )['status'], $module . ' ' . $family . ' ' . $variant );
+		}
+	}
+
+	/**
+	 * The old row width settings, the parallax method and the row settings
+	 * per column have an effect with Divi's switches only.
+	 *
+	 * @return void
+	 */
+	public function test_structure_values_with_an_effect(): void {
+		$this->assertFalse( Effect::module( 'make_fullwidth', 'off', [] ) );
+		$this->assertFalse( Effect::module( 'make_equal', 'off', [] ) );
+		$this->assertFalse( Effect::module( 'width_unit', 'off', [ 'use_custom_width' => 'off' ] ) );
+		$this->assertTrue( Effect::module( 'custom_width_px', '700px', [ 'use_custom_width' => 'on' ] ) );
+		$this->assertFalse( Effect::module( 'parallax_method_1', 'off', [] ) );
+		$this->assertTrue( Effect::module( 'parallax_method_1', 'off', [ 'parallax_1' => 'on' ] ) );
+		$this->assertFalse( Effect::module( 'parallax_2', 'off', [] ) );
+		$this->assertFalse( Effect::module( 'show_bottom_space', 'on', [] ) );
+		$this->assertTrue( Effect::page( '_et_pb_show_title', 'off' ) );
+		$this->assertFalse( Effect::page( '_et_pb_show_title', 'on' ) );
 	}
 
 	/**

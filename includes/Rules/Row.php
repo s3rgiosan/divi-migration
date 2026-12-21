@@ -3,6 +3,8 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\Migrations;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
@@ -65,6 +67,7 @@ class Row extends Module implements Covered {
 		$style = new StyleSet();
 
 		$this->design( $node, $style, $converter->presets, [], $converter );
+		$this->custom_css( $node, $style );
 		$this->legacy_bottom_padding( $node, $style, $converter->settings );
 
 		$attributes = $this->common_attributes( $node, $converter->settings->class_name( $role ) );
@@ -86,7 +89,7 @@ class Row extends Module implements Covered {
 			$gap   = self::gutter_gap( $node, $converter );
 			$text  = self::outside_text( $node, $converter );
 			$inner = $converter->with_module_gap( self::module_gap( $gap, 100 ), fn() => $converter->convert_children( $columns[0] ) );
-			$sized = $this->sized( $node, $attributes );
+			$sized = $this->sized( $node, $attributes, $converter->settings );
 			$size  = $sized['layout']['contentSize'] ?? '';
 
 			// The space between modules applies to the column's own blocks, so the row's text does not count.
@@ -102,7 +105,7 @@ class Row extends Module implements Covered {
 		$gap     = self::gutter_gap( $node, $converter );
 		$text    = self::outside_text( $node, $converter );
 		$columns = $this->columns( $node, $converter, $gap );
-		$sized   = $this->sized( $node, $attributes );
+		$sized   = $this->sized( $node, $attributes, $converter->settings );
 
 		$has_text = [] !== $text['before'] || [] !== $text['after'];
 
@@ -130,14 +133,7 @@ class Row extends Module implements Covered {
 
 		// Without a desktop width, the row has the theme's content size on desktop, and the theme's space between modules fits.
 		if ( isset( $sized['layout']['contentSize'] ) ) {
-			foreach ( $columns as &$column ) {
-				$width = (float) ( $column['attributes']['width'] ?? 0 );
-
-				if ( 'core/column' === ( $column['name'] ?? '' ) && $width > 0 ) {
-					$column['innerBlocks'] = self::module_margins( $column['innerBlocks'] ?? [], self::module_gap( $gap, $width )['desktop'] );
-				}
-			}
-			unset( $column );
+			$columns = self::sized_module_margins( $columns, $gap );
 		}
 
 		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
@@ -150,8 +146,10 @@ class Row extends Module implements Covered {
 	 */
 	public function coverage( string $tag ): array {
 		$declared = $this->common_coverage()
-			->merge( $this->design_coverage(), $this->sized_layout_coverage() )
+			->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->custom_css_coverage(), self::column_options_coverage() )
 			->handled( [ 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*' ] )
+			->handled( Migrations::ROW_WIDTH_FIELDS, Declaration::DESKTOP, 'old custom width, read as width and maximum width' )
+			->handled( [ 'make_equal' ] )
 			->meta( [ 'column_structure' ], 'the type of each column holds its width' );
 
 		return [ $tag => $declared ];
@@ -218,6 +216,27 @@ class Row extends Module implements Covered {
 	}
 
 	/**
+	 * Adds Divi's desktop space between modules to the blocks of each column
+	 * of a row with its own desktop width (see module_margins()).
+	 *
+	 * @param array[] $columns Block specs of the columns.
+	 * @param string  $gap     Column gap, as a percentage of the row.
+	 * @return array[]
+	 */
+	public static function sized_module_margins( array $columns, string $gap ): array {
+		foreach ( $columns as &$column ) {
+			$width = (float) ( $column['attributes']['width'] ?? 0 );
+
+			if ( 'core/column' === ( $column['name'] ?? '' ) && $width > 0 ) {
+				$column['innerBlocks'] = self::module_margins( $column['innerBlocks'] ?? [], self::module_gap( $gap, $width )['desktop'] );
+			}
+		}
+		unset( $column );
+
+		return $columns;
+	}
+
+	/**
 	 * Converts a node's column children into Column blocks.
 	 *
 	 * @param Node      $node      Row or specialty section node.
@@ -244,6 +263,10 @@ class Row extends Module implements Covered {
 					if ( [] !== $padding ) {
 						$spec['attributes']['style']['spacing']['padding'] = array_merge( $padding, $spec['attributes']['style']['spacing']['padding'] ?? [] );
 					}
+
+					if ( ! $node->is_on( 'make_equal' ) && ! isset( $spec['attributes']['verticalAlignment'] ) && self::has_box( $spec['attributes']['style'] ?? [] ) ) {
+						$spec['attributes']['verticalAlignment'] = 'top';
+					}
 				}
 			}
 			unset( $spec );
@@ -252,6 +275,28 @@ class Row extends Module implements Covered {
 		}
 
 		return $specs;
+	}
+
+	/**
+	 * Whether a column's style shows its box: a background, a border or
+	 * custom CSS, such as a background image.
+	 *
+	 * Divi floats the columns of a row, so each column is as tall as its
+	 * content, unless the row equalizes the column heights. Core stretches
+	 * the columns of a row to the same height, so a column whose box shows
+	 * is aligned to the top instead.
+	 *
+	 * @param array $style Style attribute of a Column block.
+	 * @return bool
+	 */
+	private static function has_box( array $style ): bool {
+		foreach ( [ $style, $style['@tablet'] ?? [], $style['@mobile'] ?? [] ] as $values ) {
+			if ( isset( $values['color']['background'] ) || isset( $values['color']['gradient'] ) || ! empty( $values['background'] ) || ! empty( $values['border'] ) || ! empty( $values['shadow'] ) ) {
+				return true;
+			}
+		}
+
+		return '' !== trim( (string) ( $style['css'] ?? '' ) );
 	}
 
 	/**
@@ -309,12 +354,13 @@ class Row extends Module implements Covered {
 	 * Without a width, the row keeps the section's content size and the
 	 * attributes are unchanged.
 	 *
-	 * @param Node  $node       Row node.
-	 * @param array $attributes Row attributes.
+	 * @param Node     $node       Row node.
+	 * @param array    $attributes Row attributes.
+	 * @param Settings $settings   Site settings, for Divi's content width.
 	 * @return array
 	 */
-	private function sized( Node $node, array $attributes ): array {
-		$layout = $this->sized_layout( $node, true );
+	private function sized( Node $node, array $attributes, Settings $settings ): array {
+		$layout = $this->sized_layout( $node, true, self::size_defaults( $settings ) );
 
 		if ( [] === $layout ) {
 			return $attributes;
@@ -331,8 +377,26 @@ class Row extends Module implements Covered {
 	}
 
 	/**
+	 * Returns Divi's default row size: 80% wide, and at most the site's
+	 * content width (1080px by default).
+	 *
+	 * @param Settings $settings Site settings.
+	 * @return array<string, string>
+	 */
+	public static function size_defaults( Settings $settings ): array {
+		return [
+			'width'     => '80%',
+			'max_width' => $settings->content_width . 'px',
+		];
+	}
+
+	/**
 	 * Returns a column's padding set on its row in Divi's older format,
 	 * `padding_<side>_<column number>`, with values in pixels.
+	 *
+	 * A specialty section renders these settings. A row renders them only
+	 * through the ColumnOptions migration, so a row of Divi 3.25 or later
+	 * gets no padding from them.
 	 *
 	 * @param Node $row    Row node.
 	 * @param int  $number Column number, from 1.
@@ -340,6 +404,10 @@ class Row extends Module implements Covered {
 	 */
 	private function legacy_column_padding( Node $row, int $number ): array {
 		$padding = [];
+
+		if ( 'et_pb_section' !== $row->tag && ! Migrations::is_before( $row, Migrations::COLUMN_OPTIONS ) ) {
+			return $padding;
+		}
 
 		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
 			$value = $row->attr( 'padding_' . $side . '_' . $number );
@@ -495,6 +563,37 @@ class Row extends Module implements Covered {
 	private function has_design( Node $column ): bool {
 		$style = new StyleSet();
 		$this->design( $column, $style, new Presets() );
+		$this->custom_css( $column, $style );
 		return ! $style->is_empty();
+	}
+
+	/**
+	 * Declares the settings a row keeps per column, which move to the
+	 * columns (see Migrations).
+	 *
+	 * @return Declaration
+	 */
+	private static function column_options_coverage(): Declaration {
+		$families = [
+			'handled' => [ 'module_id', 'module_class', 'background_color', 'bg_img', 'background_size', 'background_position', 'background_repeat', 'parallax', 'custom_css_before', 'custom_css_main', 'custom_css_after' ],
+			'partial' => [ 'parallax_method' ],
+			'noted'   => [ 'use_background_color_gradient' ],
+			'padding' => [ 'padding' ],
+		];
+		$names    = array_fill_keys( array_keys( $families ), [] );
+
+		for ( $number = 1; $number <= Migrations::MAX_COLUMNS['et_pb_row']; $number++ ) {
+			foreach ( $families as $status => $bases ) {
+				foreach ( $bases as $base ) {
+					$names[ $status ][] = $base . '_' . $number;
+				}
+			}
+		}
+
+		return ( new Declaration() )
+			->handled( $names['handled'], Declaration::DESKTOP, 'column setting, applied to the column' )
+			->handled( $names['padding'], Declaration::RESPONSIVE, 'column padding, applied to the column' )
+			->partial( $names['partial'], Declaration::DESKTOP, 'both methods give a fixed background image; Divi\'s default method moves the image with a script' )
+			->noted( $names['noted'], 'background gradient' );
 	}
 }

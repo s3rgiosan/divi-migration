@@ -25,23 +25,25 @@ The command has no site values of its own. A disposable site plugin sets them wi
 | `include_classic_editor_types` | bool | Adds `--include-classic-editor-types` to the convert passes. Default `false`. Set it only when the owner chose blocks for builder products (SKILL.md, step 5). |
 | `form_shortcode` | string | Shortcode that step 9 turns into form markup. Empty skips step 9. It holds one shortcode. |
 | `verification_option` | string | Option that receives the site verification token in step 10. Empty skips step 10. |
+| `runtime_options` | string[] | More option name patterns (`*` matches any text) that the option check of a dry run does not count, such as a plugin's notice options. |
 
-The site plugin also hooks its content fixes to the `s3s_divi_migration_cutover_fixes` action, which receives the dry-run flag. Step 13 runs them through `wp divi-migration fixes [--dry-run]`, which a site can also run alone. Fixes log with `WP_CLI::log()` and stop the run with `WP_CLI::error()`.
+The site plugin also hooks its content fixes to the `s3s_divi_migration_cutover_fixes` action, which receives the dry-run flag and a `Cutover\Fixes` object (hook it with 2 accepted arguments). Step 13 runs them through `wp divi-migration fixes [--dry-run]`, which a site can also run alone. Fixes read post content with `$fixes->content( $id )` and write it with `$fixes->update( $id, $content, $note )`: a real run saves the post with its status and dates, a dry run saves nothing. In a cutover dry run, `content()` returns the content that step 8 would save, so the dry run shows the changes on the converted content. A fix that reads the database directly sees the unconverted content in a dry run. Fixes log other output with `WP_CLI::log()` and stop the run with `WP_CLI::error()`.
 
 ## Command
 
 ```bash
-wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--log-dir=<dir>]
+wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--preview-plugins] [--log-dir=<dir>]
 ```
 
 | Flag | Effect |
 |---|---|
 | `--user` | The administrator. It is WP-CLI's global parameter, and the command stops when the user is not an administrator. |
 | `--from=<step>` | Start at this step (1 to 13). Use it to resume after a stop. |
-| `--dry-run` | Print every step and command. Run only read-only checks and the converter's own dry runs. |
+| `--dry-run` | Print every step and command. Run only read-only checks, the converter's dry runs (step 8) and the fixes' dry run (step 13), in preview processes. End with the option check. See "Dry run" below. |
 | `--yes` | Skip the typed confirmation. |
 | `--skip-export` | Skip step 1. |
 | `--skip-media` | Skip step 12. |
+| `--preview-plugins` | With `--dry-run`, also load the plugins of step 3 in the preview processes. Use it on a copy, or on production only when those plugins do not install themselves on load. The option check at the end names any database change. |
 | `--log-dir=<dir>` | Log directory. Default `$HOME/divi-cutover-<home host>`. |
 
 A real run asks for the site URL and changes nothing until it is typed. The log directory must be outside the web root, the WordPress directory and `wp-content`. A new one gets mode 700 and every file in it mode 600; an existing one must belong to the user and give no access to other users. It holds the log, the database export, the converter reports (`convert-*.json`), the `site` output, the markup output and the state file. Each step runs its WP-CLI calls in new processes, so the new theme is loaded for the conversion in step 8. The log and the screen hide the `content="…"` values and the administrator login.
@@ -61,6 +63,17 @@ A real run asks for the site URL and changes nothing until it is typed. The log 
 11. Deactivate Bloom and check that the active theme is the new one.
 12. Regenerate the missing image sizes: `wp media regenerate --only-missing --skip-delete --yes`.
 13. Run the site fixes.
+
+## Dry run
+
+A dry run changes no content, theme or plugin, and shows what the real run does:
+
+- Steps 8b and 8d run `convert --dry-run` in a preview process that sees the site after step 7: the new theme loads, Classic Editor does not load, and the pages of step 7 read the new template. The plugins of step 3 load only with `--preview-plugins`. Without it, the log says once which plugins were not loaded, and the counts can differ from a real run for content that needs them (for example blocks that only those plugins register). Filters in the process do this (`includes/Cutover/Preview.php`); the database does not change. The counts (`converted`, `skipped`, `failed`, `fallback`) and the `convert-*-dry-run-*.json` reports match the real passes 8c and 8d on the same database. A save that fails, a form that the save pass cannot create, or code that needs an activation hook or the `site` command, can make the real pass differ. Step 8c only prints its command: the real builder pass converts the posts that 8b reports as converted.
+- Step 13 runs `fixes --dry-run --preview` in a preview process that sees the site after step 12 (Bloom does not load either). Each fix that uses `$fixes->content()` and `$fixes->update()` sees the converted content, and the log lists each change: `Would change post <id>: <note> (<before> to <after> characters).`, then the total.
+- The preview does not run activation hooks, theme switch hooks or `site` (8a). With `--preview-plugins`, a plugin that installs itself on its first load can write to the database in the preview process: the option check names such writes. Use the flag on a copy, or on production only when the plugins do not install on load.
+- The run ends with `== Option check ==`. It compares every option before and after the run and names each option that was added, removed or changed. `No option changed during the dry run.` is the expected result. Options that WordPress and WooCommerce write on ordinary requests and cron runs are listed apart and not counted: transients, `cron`, `rewrite_rules`, `action_scheduler_lock_*` and `woocommerce_tracker_*`. Add site-specific runtime options with `runtime_options`. A named option is a finding: find what wrote it before the real run.
+
+On the copy, run the dry run with `--preview-plugins`, then the real run, and compare the counts and the step 13 changes. They must match.
 
 ## After the run
 

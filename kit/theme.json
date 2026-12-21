@@ -20,7 +20,9 @@
         "moduleGap": "min(2.2vw, 29.7px)",
         "gutter": "5.5%",
         "bodyFontSizeTablet": "14px",
-        "bodyFontSizePhone": "14px"
+        "bodyFontSizePhone": "14px",
+        "sidebarWidth": "20.875%",
+        "sidebarGap": "5.5%"
       }
     }
   },
@@ -166,5 +168,73 @@
         }
       }
     }
-  }
+  },
+  "customTemplates": [
+    {
+      "name": "page-with-title",
+      "title": "Page with title",
+      "postTypes": [
+        "page"
+      ]
+    },
+    {
+      "name": "page-sidebar-right",
+      "title": "Page with right sidebar",
+      "postTypes": [
+        "page"
+      ]
+    },
+    {
+      "name": "page-sidebar-left",
+      "title": "Page with left sidebar",
+      "postTypes": [
+        "page"
+      ]
+    },
+    {
+      "name": "single-sidebar-right",
+      "title": "Post with right sidebar",
+      "postTypes": [
+        "post"
+      ]
+    },
+    {
+      "name": "single-sidebar-left",
+      "title": "Post with left sidebar",
+      "postTypes": [
+        "post"
+      ]
+    },
+    {
+      "name": "single-no-sidebar",
+      "title": "Post without sidebar",
+      "postTypes": [
+        "post"
+      ]
+    },
+    {
+      "name": "single-full-width",
+      "title": "Full-width post",
+      "postTypes": [
+        "post"
+      ]
+    }
+  ],
+  "templateParts": [
+    {
+      "name": "sidebar",
+      "title": "Sidebar",
+      "area": "uncategorized"
+    },
+    {
+      "name": "post-header",
+      "title": "Post header",
+      "area": "uncategorized"
+    },
+    {
+      "name": "post-comments",
+      "title": "Post comments",
+      "area": "uncategorized"
+    }
+  ]
 }

@@ -42,6 +42,26 @@ class Slider extends Module implements Covered, Targeted {
 	const LIGHT_TEXT_COLOR = '#333333';
 
 	/**
+	 * Divi's overlay color on a light background.
+	 */
+	const LIGHT_OVERLAY = 'rgba(255,255,255,0.9)';
+
+	/**
+	 * Divi's overlay color on a dark background.
+	 */
+	const DARK_OVERLAY = 'rgba(0,0,0,0.3)';
+
+	/**
+	 * Divi's padding of a slide's text overlay.
+	 */
+	const TEXT_OVERLAY_PADDING = '30px';
+
+	/**
+	 * Divi's corner radius of a slide's text overlay.
+	 */
+	const TEXT_OVERLAY_RADIUS = '3px';
+
+	/**
 	 * Divi's side padding of a slide, as a percentage of the slide width.
 	 */
 	const SLIDE_SIDE_PADDING = 6;
@@ -68,15 +88,9 @@ class Slider extends Module implements Covered, Targeted {
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
-		$slides = [];
+		$children = array_values( array_filter( $node->children, fn( Node $child ) => 'et_pb_slide' === $child->tag ) );
 
-		foreach ( $node->children as $child ) {
-			if ( 'et_pb_slide' === $child->tag ) {
-				$slides[] = $this->slide( $child, $node, $converter );
-			}
-		}
-
-		if ( [] === $slides ) {
+		if ( [] === $children ) {
 			return [];
 		}
 
@@ -86,6 +100,9 @@ class Slider extends Module implements Covered, Targeted {
 			$converter->keep( $node->tag, 'no carousel plugin' );
 			return $this->fallback->convert( $node, $converter );
 		}
+
+		$slides = array_map( fn( Node $child ) => $this->slide( $child, $node, $converter, $target ), $children );
+		$colors = $this->navigation_colors( $children, $node, $converter );
 
 		// The slider's padding applies to each slide.
 		$style = new StyleSet();
@@ -103,8 +120,8 @@ class Slider extends Module implements Covered, Targeted {
 				height: Values::responsive( $node, 'min_height' )['desktop'],
 				arrows: 'off' !== $node->attr( 'show_arrows', 'on' ),
 				dots: 'off' !== $node->attr( 'show_pagination', 'on' ),
-				arrow_color: $converter->presets->color( $node->attr( 'arrows_custom_color' ) ),
-				dot_color: $converter->presets->color( $node->attr( 'dot_nav_custom_color' ) ),
+				arrow_color: $colors['arrows_custom_color'],
+				dot_color: $colors['dot_nav_custom_color'],
 				fullwidth: 'et_pb_fullwidth_slider' === $node->tag,
 				attributes: $attributes,
 			)
@@ -121,17 +138,24 @@ class Slider extends Module implements Covered, Targeted {
 			->meta( [ 'admin_title' ], 'the slide name in the builder' )
 			->handled( [ 'background_enable_color', 'background_color', 'background_enable_image', 'background_image', 'background_size', 'background_position', 'background_repeat' ] )
 			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE )
-			->noted( [ 'video_url' ], 'slide video' );
+			->noted( [ 'video_url' ], 'slide video' )
+			->partial( [ 'arrows_custom_color', 'dot_nav_custom_color' ], Declaration::DESKTOP, 'the first slide\'s color applies to every slide' )
+			->noted( [ 'alignment' ], 'slide image alignment' )
+			->noted( [ 'use_background_color_gradient', ...self::GRADIENT_SETTINGS ], 'background gradient' )
+			->noted( [ 'parallax', 'parallax_method' ], 'parallax' )
+			->noted( [ 'background_blend' ], 'background blend' )
+			->noted( [ 'button_bg_use_color_gradient', 'button_bg_color_gradient_*' ], 'button background gradient' );
 
 		$slider = $this->slide_content_coverage()
 			->merge( $this->common_coverage(), $this->design_coverage( [ 'background', 'height', 'padding' ] ) )
 			->handled( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'min_height', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ] )
-			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'applies to each slide' );
+			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'applies to each slide' )
+			->handled( [ 'background_position', 'background_size', 'background_repeat' ], Declaration::DESKTOP, 'applies to each slide without its own value' );
 
 		// Stacked Cover blocks have no autoplay or navigation, and a cover shows its color only without an image.
 		if ( $this->target instanceof CoreCover ) {
-			$slider->ignored( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ], $this->target_drops() );
-			$slide->ignored( [ 'background_size', 'background_repeat' ], $this->target_drops() )
+			$slider->ignored( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color', 'background_size', 'background_repeat' ], $this->target_drops() );
+			$slide->ignored( [ 'background_size', 'background_repeat', 'arrows_custom_color', 'dot_nav_custom_color' ], $this->target_drops() )
 				->partial( [ 'background_color' ], Declaration::DESKTOP, sprintf( 'the %s target uses it only on a slide without a background image', $this->target_name ) );
 		}
 
@@ -151,27 +175,17 @@ class Slider extends Module implements Covered, Targeted {
 	/**
 	 * Reads one slide.
 	 *
-	 * Text settings on the slider apply to every slide; a slide's own
-	 * settings win.
+	 * Text, overlay and background image settings on the slider apply to
+	 * every slide; a slide's own settings win.
 	 *
-	 * @param Node      $slide     Slide node.
-	 * @param Node      $slider    Slider node.
-	 * @param Converter $converter Converter.
+	 * @param Node           $slide     Slide node.
+	 * @param Node           $slider    Slider node.
+	 * @param Converter      $converter Converter.
+	 * @param CarouselTarget $target    Carousel target.
 	 * @return Slide
 	 */
-	private function slide( Node $slide, Node $slider, Converter $converter ): Slide {
-		$inherited = array_filter(
-			$slider->attrs,
-			function ( $value, $name ) {
-				$matches = preg_match( '/^(header_|body_|button_|custom_button|text_orientation|background_layout)/', (string) $name );
-
-				return '' !== $value && 1 === $matches;
-			},
-			ARRAY_FILTER_USE_BOTH
-		);
-
-		$merged          = new Node( $slide->tag, array_merge( $inherited, array_filter( $slide->attrs, fn( $value ) => '' !== $value ) ) );
-		$merged->content = $slide->content;
+	private function slide( Node $slide, Node $slider, Converter $converter, CarouselTarget $target ): Slide {
+		$merged = self::merged_slide( $slide, $slider );
 
 		$style = new StyleSet();
 		$this->design( $merged, $style, $converter->presets, [ 'margin', 'background', 'padding' ], $converter );
@@ -179,9 +193,34 @@ class Slider extends Module implements Covered, Targeted {
 
 		$this->note_unconverted( $slide, $converter, 'slide video', [ 'video_url' ] );
 
+		$this->note_unconverted( $merged, $converter, 'background gradient', [ 'use_background_color_gradient' ] );
+		$this->note_unconverted( $merged, $converter, 'parallax', [ 'parallax' ] );
+		$this->note_unconverted( $merged, $converter, 'button background gradient', [ 'button_bg_use_color_gradient' ] );
+
+		$blend = $merged->attr( 'background_blend', 'normal' );
+
+		if ( 'normal' !== $blend ) {
+			$converter->note( $slide->tag, 'not converted: background blend' );
+		}
+
+		if ( '' !== $merged->attr( 'image' ) && 'bottom' === $merged->attr( 'alignment' ) ) {
+			$converter->note( $slide->tag, 'not converted: slide image alignment' );
+		}
+
 		$blocks = $this->content( $merged, $converter );
 
 		$style_attribute = $style->to_style();
+		$background      = $this->background( $merged, $converter );
+
+		if ( $merged->is_on( 'use_bg_overlay' ) ) {
+			$overlay = $this->overlay_color( $merged, 'bg_overlay_color', $converter );
+
+			if ( $target instanceof CoreCover && '' !== ( $background['image'] ?? '' ) ) {
+				$background['overlay'] = $overlay;
+			} else {
+				$converter->note( $slide->tag, 'not converted: slide background overlay' );
+			}
+		}
 
 		// Divi's dark background layout sets light text on the slide.
 		$layout = $merged->attr( 'background_layout', 'dark' );
@@ -192,7 +231,7 @@ class Slider extends Module implements Covered, Targeted {
 
 		return new Slide(
 			blocks: $blocks,
-			background: $this->background( $merged, $converter ),
+			background: $background,
 			style: $style_attribute,
 			attributes: $this->common_attributes( $slide ),
 		);
@@ -217,22 +256,43 @@ class Slider extends Module implements Covered, Targeted {
 			$this->typography( $slide, 'header', $heading_style, $converter->presets );
 			$heading_style->set_value( [ 'typography', 'textAlign' ], $align );
 
-			$blocks[] = $this->heading_block( esc_html( $heading ), $this->heading_level( $slide, 'header_level', 2 ), $heading_style );
+			$heading_block = $this->heading_block( esc_html( $heading ), $this->heading_level( $slide, 'header_level', 2 ), $heading_style );
+
+			$heading_block['attributes'] = $this->with_text_shadow( $slide, 'header', $heading_block['attributes'], $converter->presets );
+
+			$blocks[] = $heading_block;
 		}
 
 		$text = trim( $slide->content );
 
 		if ( '' !== $text ) {
-			$apply    = [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] ];
-			$blocks[] = Spec::block(
-				'core/group',
-				[
-					'className' => $converter->settings->class_name( 'text' ),
-					'layout'    => [ 'type' => 'default' ],
-					'style'     => $this->text_style( $slide, $converter )->to_style(),
-				],
-				[ Spec::raw( wpautop( $text ), $apply ) ]
-			);
+			$apply      = [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] ];
+			$text_group = [
+				'className' => $converter->settings->class_name( 'text' ),
+				'layout'    => [ 'type' => 'default' ],
+				'style'     => $this->text_style( $slide, $converter )->to_style(),
+			];
+
+			$blocks[] = Spec::block( 'core/group', $this->with_text_shadow( $slide, 'body', $text_group, $converter->presets ), [ Spec::raw( wpautop( $text ), $apply ) ] );
+		}
+
+		// Divi's text overlay is a box behind the title and the text.
+		if ( [] !== $blocks && $slide->is_on( 'use_text_overlay' ) ) {
+			$radius = Values::css_length( $slide->attr( 'text_border_radius' ) );
+			$blocks = [
+				Spec::block(
+					'core/group',
+					[
+						'layout' => [ 'type' => 'default' ],
+						'style'  => [
+							'color'   => [ 'background' => $this->overlay_color( $slide, 'text_overlay_color', $converter ) ],
+							'spacing' => [ 'padding' => array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], self::TEXT_OVERLAY_PADDING ) ],
+							'border'  => [ 'radius' => '' !== $radius ? $radius : self::TEXT_OVERLAY_RADIUS ],
+						],
+					],
+					$blocks
+				),
+			];
 		}
 
 		$show_button = $slide->attr( 'show_button', 'on' );
@@ -256,6 +316,86 @@ class Slider extends Module implements Covered, Targeted {
 		}
 
 		return $blocks;
+	}
+
+	/**
+	 * Returns a slide with the slider's settings that Divi gives a slide
+	 * without its own value: the text, button, overlay and background image
+	 * settings. Divi turns an overlay on when the slide or the slider turns
+	 * it on.
+	 *
+	 * @param Node $slide  Slide node.
+	 * @param Node $slider Slider node.
+	 * @return Node
+	 */
+	private static function merged_slide( Node $slide, Node $slider ): Node {
+		$inherited = array_filter(
+			$slider->attrs,
+			function ( $value, $name ) {
+				$matches = preg_match( '/^(header_|body_|button_|custom_button|text_orientation|background_layout|background_(position|size|repeat)$|use_bg_overlay|bg_overlay_color|use_text_overlay|text_overlay_color|text_border_radius|arrows_custom_color|dot_nav_custom_color)/', (string) $name );
+
+				return '' !== $value && 1 === $matches;
+			},
+			ARRAY_FILTER_USE_BOTH
+		);
+
+		$own = array_filter( $slide->attrs, fn( $value ) => '' !== $value );
+
+		foreach ( [ 'use_bg_overlay', 'use_text_overlay' ] as $switch ) {
+			if ( 'off' === ( $own[ $switch ] ?? '' ) ) {
+				unset( $own[ $switch ] );
+			}
+		}
+
+		$merged          = new Node( $slide->tag, array_merge( $inherited, $own ) );
+		$merged->content = $slide->content;
+
+		return $merged;
+	}
+
+	/**
+	 * Returns the arrow and dot colors of a carousel. Divi colors them with
+	 * the active slide's color, then the slider's; the first slide is active
+	 * when the page loads.
+	 *
+	 * @param Node[]    $slides    Slide nodes.
+	 * @param Node      $slider    Slider node.
+	 * @param Converter $converter Converter, for the report.
+	 * @return array{arrows_custom_color: string, dot_nav_custom_color: string}
+	 */
+	private function navigation_colors( array $slides, Node $slider, Converter $converter ): array {
+		$colors = [];
+
+		foreach ( [ 'arrows_custom_color', 'dot_nav_custom_color' ] as $name ) {
+			$values = array_map( fn( Node $slide ) => self::merged_slide( $slide, $slider )->attr( $name ), $slides );
+
+			if ( count( array_unique( $values ) ) > 1 ) {
+				$converter->note( $slider->tag, 'not converted: arrow and dot colors per slide' );
+			}
+
+			$colors[ $name ] = $converter->presets->color( $values[0] );
+		}
+
+		return $colors;
+	}
+
+	/**
+	 * Returns the color of a slide's background or text overlay: the slide's
+	 * color, or Divi's default for the slide's background layout.
+	 *
+	 * @param Node      $slide     Slide node, with the slider's settings merged in.
+	 * @param string    $name      Color setting: `bg_overlay_color` or `text_overlay_color`.
+	 * @param Converter $converter Converter.
+	 * @return string
+	 */
+	private function overlay_color( Node $slide, string $name, Converter $converter ): string {
+		$color = $slide->attr( $name );
+
+		if ( '' === $color ) {
+			$color = 'light' === $slide->attr( 'background_layout', 'dark' ) ? self::LIGHT_OVERLAY : self::DARK_OVERLAY;
+		}
+
+		return $converter->presets->color( $color );
 	}
 
 	/**
@@ -484,8 +624,11 @@ class Slider extends Module implements Covered, Targeted {
 	private function slide_content_coverage(): Declaration {
 		return $this->button_styles_coverage( 'button' )
 			->merge( $this->typography_coverage( 'header' ), $this->typography_coverage( 'body' ), $this->alignment_coverage( 'text_orientation' ) )
+			->merge( $this->text_shadow_coverage( 'header' ), $this->text_shadow_coverage( 'body' ) )
 			->handled( [ 'header_level', 'button_text', 'button_link' ] )
 			->handled( [ 'button_alignment' ], Declaration::RESPONSIVE )
-			->handled( [ 'background_layout' ], Declaration::DESKTOP, 'dark sets white text' );
+			->handled( [ 'background_layout' ], Declaration::DESKTOP, 'dark sets white text' )
+			->handled( [ 'use_text_overlay', 'text_overlay_color', 'text_border_radius' ] )
+			->partial( [ 'use_bg_overlay', 'bg_overlay_color' ], Declaration::DESKTOP, 'kept on a slide with a background image and the core-cover target' );
 	}
 }

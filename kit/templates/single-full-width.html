@@ -1,0 +1,21 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","className":"sidebar-layout-full","layout":{"type":"default"}} -->
+<main class="wp-block-group sidebar-layout-full">
+	<!-- wp:group {"className":"sidebar-layout-header","layout":{"type":"constrained"}} -->
+	<div class="wp-block-group sidebar-layout-header">
+		<!-- wp:template-part {"slug":"post-header"} /-->
+	</div>
+	<!-- /wp:group -->
+
+	<!-- wp:post-content {"align":"full","layout":{"type":"default"}} /-->
+
+	<!-- wp:group {"layout":{"type":"constrained"}} -->
+	<div class="wp-block-group">
+		<!-- wp:template-part {"slug":"post-comments"} /-->
+	</div>
+	<!-- /wp:group -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->

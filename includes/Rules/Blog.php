@@ -3,11 +3,13 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Styles\StyleSet;
+use S3S\WP\DiviMigration\Styles\Values;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -99,6 +101,37 @@ class Blog extends Module implements Covered {
 	const FULLWIDTH_IMAGE_GAP = '30px';
 
 	/**
+	 * Divi's shadow below a grid card, for content saved before Divi 3.0.94.
+	 */
+	const CARD_SHADOW = '0 1px 5px rgba(0,0,0,.1)';
+
+	/**
+	 * The `_builder_version` Divi assumes for a blog module without one, and
+	 * the version that dropped the card shadow.
+	 */
+	const DROP_SHADOW_VERSION     = '3.0.93';
+	const DROP_SHADOW_END_VERSION = '3.0.94';
+
+	/**
+	 * Divi's border of a grid card (`.et_pb_blog_grid .et_pb_post`).
+	 */
+	const CARD_BORDER = [
+		'width' => '1px',
+		'style' => 'solid',
+		'color' => '#d8d8d8',
+	];
+
+	/**
+	 * Divi's border of a post in the list layout: none, until the module
+	 * sets a width.
+	 */
+	const FULLWIDTH_BORDER = [
+		'width' => '0px',
+		'style' => 'solid',
+		'color' => '#333333',
+	];
+
+	/**
 	 * Divi's font size of a post's meta line.
 	 */
 	const META_FONT_SIZE = '14px';
@@ -165,7 +198,7 @@ class Blog extends Module implements Covered {
 		$card[] = Spec::block(
 			'core/post-title',
 			[
-				'level'  => 2,
+				'level'  => $this->heading_level( $node, 'header_level', 2 ),
 				'isLink' => true,
 				'style'  => $title_style->to_style(),
 			]
@@ -188,6 +221,9 @@ class Blog extends Module implements Covered {
 		}
 
 		if ( [] !== $meta ) {
+			$meta_style = new StyleSet();
+			$this->typography( $node, 'meta', $meta_style, $presets );
+
 			$card[] = Spec::block(
 				'core/group',
 				[
@@ -201,7 +237,8 @@ class Blog extends Module implements Covered {
 							'typography' => [ 'fontSize' => $presets->font_size( self::META_FONT_SIZE ) ],
 							'color'      => [ 'text' => $presets->color( '#666666' ) ],
 						],
-						$post_text
+						$post_text,
+						$meta_style->to_style()
 					),
 				],
 				$meta
@@ -245,7 +282,7 @@ class Blog extends Module implements Covered {
 					'core/group',
 					array_merge(
 						[ 'layout' => [ 'type' => 'default' ] ],
-						$is_grid ? [ 'style' => self::grid_card_style( $presets ) ] : []
+						array_filter( [ 'style' => $is_grid ? self::grid_card_style( $node, $presets ) : self::fullwidth_post_style( $node, $presets ) ] )
 					),
 					$card
 				),
@@ -285,8 +322,10 @@ class Blog extends Module implements Covered {
 			$query['taxQuery'] = [ 'category' => $categories ];
 		}
 
+		// Divi puts the module's border on each grid card, and the `*_fullwidth` border on each listed post.
 		$style = new StyleSet();
-		$this->design( $node, $style, $presets, [], $converter );
+		$this->design( $node, $style, $presets, [ 'border' ], $converter );
+		$this->note_unconverted( $node, $converter, 'border per side', self::border_sides() );
 
 		$attributes = array_merge(
 			$this->common_attributes( $node ),
@@ -305,7 +344,10 @@ class Blog extends Module implements Covered {
 	public function coverage( string $tag ): array {
 		return [
 			$tag => $this->common_coverage()
-				->merge( $this->design_coverage(), $this->typography_coverage( 'header' ) )
+				->merge( $this->design_coverage( [ 'border' ] ), $this->typography_coverage( 'header' ), $this->typography_coverage( 'meta' ) )
+				->handled( [ 'border_width_all', 'border_style_all', 'border_color_all', 'border_radii' ], Declaration::DESKTOP, 'the border of each grid card; Divi shows none in the list layout' )
+				->noted( self::border_sides(), 'border per side' )
+				->handled( [ 'header_level', 'use_dropshadow', 'border_width_all_fullwidth', 'border_style_all_fullwidth', 'border_color_all_fullwidth', 'border_radii_fullwidth' ] )
 				->handled( [ 'fullwidth', 'show_thumbnail', 'show_author', 'show_date', 'show_categories', 'show_excerpt', 'show_pagination', 'show_content', 'show_more', 'excerpt_length', 'posts_number', 'offset_number', 'include_categories' ] )
 				->noted( [ 'use_manual_excerpt' ], 'ignore manual excerpts' ),
 		];
@@ -466,19 +508,21 @@ class Blog extends Module implements Covered {
 	}
 
 	/**
-	 * Returns the style of a grid card: Divi's white box with a grey border.
+	 * Returns the style of a grid card: Divi's white box with a grey border,
+	 * and the shadow of older content.
 	 *
+	 * @param Node    $node    Blog node.
 	 * @param Presets $presets Theme presets.
 	 * @return array
 	 */
-	private static function grid_card_style( Presets $presets ): array {
-		return [
+	private static function grid_card_style( Node $node, Presets $presets ): array {
+		$version = $node->attr( '_builder_version', self::DROP_SHADOW_VERSION );
+
+		// Content saved before Divi 3.0.94 can turn on a shadow below each card.
+		$shadow = $node->is_on( 'use_dropshadow' ) && version_compare( $version, self::DROP_SHADOW_END_VERSION, '<' ) ? [ 'shadow' => self::CARD_SHADOW ] : [];
+
+		return $shadow + self::post_border( $node, $presets, '', self::CARD_BORDER ) + [
 			'color'   => [ 'background' => $presets->color( '#ffffff' ) ],
-			'border'  => [
-				'color' => $presets->color( '#d8d8d8' ),
-				'style' => 'solid',
-				'width' => '1px',
-			],
 			'spacing' => [
 				'padding' => [
 					'top'    => '19px',
@@ -488,5 +532,69 @@ class Blog extends Module implements Covered {
 				],
 			],
 		];
+	}
+
+	/**
+	 * Returns the style of a post in the full-width layout: the border that
+	 * the `*_fullwidth` border settings set, or an empty array.
+	 *
+	 * @param Node    $node    Blog node.
+	 * @param Presets $presets Theme presets.
+	 * @return array
+	 */
+	private static function fullwidth_post_style( Node $node, Presets $presets ): array {
+		return self::post_border( $node, $presets, '_fullwidth', self::FULLWIDTH_BORDER );
+	}
+
+	/**
+	 * Returns the border style of each listed post: the module's border
+	 * settings with a suffix (`_fullwidth` for the list layout), or Divi's
+	 * default for the layout. A width of 0 leaves the border out.
+	 *
+	 * @param Node                  $node     Blog node.
+	 * @param Presets               $presets  Theme presets.
+	 * @param string                $suffix   Settings suffix: empty for the grid layout, `_fullwidth` for the list layout.
+	 * @param array<string, string> $defaults Divi's `width`, `style` and `color` for the layout.
+	 * @return array
+	 */
+	private static function post_border( Node $node, Presets $presets, string $suffix, array $defaults ): array {
+		$style = new StyleSet();
+		$width = $node->attr( 'border_width_all' . $suffix, $defaults['width'] );
+
+		if ( Values::is_length( $width ) && 0.0 !== (float) $width ) {
+			$style->set_value( [ 'border', 'width' ], $width );
+			$style->set_value( [ 'border', 'style' ], $node->attr( 'border_style_all' . $suffix, $defaults['style'] ) );
+			$style->set_value( [ 'border', 'color' ], $presets->color( $node->attr( 'border_color_all' . $suffix, $defaults['color'] ) ) );
+		}
+
+		// Divi stores `linked|top-left|top-right|bottom-right|bottom-left`.
+		$radii = explode( '|', $node->attr( 'border_radii' . $suffix ) );
+
+		foreach ( [ 'topLeft', 'topRight', 'bottomRight', 'bottomLeft' ] as $index => $corner ) {
+			$radius = trim( $radii[ $index + 1 ] ?? '' );
+
+			if ( '' !== $radius ) {
+				$style->set_value( [ 'border', 'radius', $corner ], $radius );
+			}
+		}
+
+		return $style->to_style();
+	}
+
+	/**
+	 * Returns Divi's border settings per side, such as `border_width_top`.
+	 *
+	 * @return string[]
+	 */
+	private static function border_sides(): array {
+		$sides = [];
+
+		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+			foreach ( [ 'width', 'color', 'style' ] as $property ) {
+				$sides[] = sprintf( 'border_%s_%s', $property, $side );
+			}
+		}
+
+		return $sides;
 	}
 }

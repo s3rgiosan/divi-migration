@@ -23,7 +23,8 @@ class Effect {
 	 * Divi 4.9.11 desktop defaults that Divi renders as if the setting were
 	 * empty, keyed by setting family: animation, hover transition, filters
 	 * and blend modes, link target, background gradient, parallax and video,
-	 * and the module's disabled switch.
+	 * the old row width switches, equal column heights, the image bottom
+	 * space, and the module's disabled switch.
 	 */
 	const DEFAULTS = [
 		'animation_style'                         => 'none',
@@ -51,6 +52,10 @@ class Effect {
 		'link_option_url_new_window'              => 'off',
 		'use_background_color_gradient'           => 'off',
 		'parallax'                                => 'off',
+		'make_fullwidth'                          => 'off',
+		'use_custom_width'                        => 'off',
+		'make_equal'                              => 'off',
+		'show_bottom_space'                       => 'on',
 		'allow_player_pause'                      => 'off',
 		'background_video_pause_outside_viewport' => 'on',
 		'disabled'                                => 'off',
@@ -80,11 +85,13 @@ class Effect {
 	 * Page settings that have an effect with some values only, keyed by
 	 * meta key: dot navigation shows when the value is `on`, and the header
 	 * navigation hides until scroll when the value is `on`, or stays when
-	 * the value is `no` and the theme hides it.
+	 * the value is `no` and the theme hides it. A builder post hides its
+	 * title when `_et_pb_show_title` is `off`.
 	 */
 	const PAGE_VALUES = [
 		'_et_pb_side_nav'      => [ 'on' ],
 		'_et_pb_post_hide_nav' => [ 'on', 'no' ],
+		'_et_pb_show_title'    => [ 'off' ],
 	];
 
 	/**
@@ -199,6 +206,15 @@ class Effect {
 			return '' !== self::value( $attrs, 'link_option_url' );
 		}
 
+		if ( in_array( $family, [ 'width_unit', 'custom_width_px', 'custom_width_percent' ], true ) ) {
+			return 'on' === self::value( $attrs, 'use_custom_width' );
+		}
+
+		// The parallax method of a module, or of a row's column (`parallax_method_2`), applies to a parallax image only.
+		if ( 1 === preg_match( '/^parallax_method(_\d)?$/', $family, $parallax_parts ) ) {
+			return 'on' === self::value( $attrs, 'parallax' . ( $parallax_parts[1] ?? '' ) );
+		}
+
 		return true;
 	}
 
@@ -220,7 +236,10 @@ class Effect {
 			return 'off';
 		}
 
-		return self::DEFAULTS[ $family ] ?? null;
+		// A row's setting for one column (`parallax_1`) has the default of the column setting.
+		$base = preg_replace( '/_\d$/', '', $family );
+
+		return self::DEFAULTS[ $family ] ?? self::DEFAULTS[ $base ] ?? null;
 	}
 
 	/**

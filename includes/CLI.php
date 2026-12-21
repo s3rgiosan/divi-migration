@@ -173,6 +173,171 @@ class CLI extends BaseModule {
 	}
 
 	/**
+	 * Picks few test routes that show every Divi setting family the content
+	 * uses, and every kind of classic content.
+	 *
+	 * The families are the module types, and the rows of `analyze --coverage`
+	 * with a use that changes how the page looks: one per module, setting
+	 * family and variant (desktop, tablet, phone, hover, sticky), page
+	 * setting and shortcode, read from posts of every status. Classic content (no Divi modules and
+	 * no blocks) adds one family per post type with classic posts, and one
+	 * per classic feature: `images`, `captions`, `galleries`, `embeds`,
+	 * `lists`, `tables`, `headings`, `quotes` and `shortcodes`.
+	 *
+	 * A route is a published post without a password, of a viewable post
+	 * type, other than the posts page. A Theme Builder layout adds its
+	 * families to the URL where its template applies; a Library item has no
+	 * route of its own. The pick takes the route with the most families
+	 * that no route shows yet, then the route with fewer modules, then the
+	 * most recent. The `covers` column lists the families that each route
+	 * adds. The table format then lists each family without a route, with
+	 * the posts that hold it, such as drafts, private posts or Library
+	 * items. Check that each layout route shows its layout: Divi picks one
+	 * template per URL by priority.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--post_type=<types>]
+	 * : Comma-separated post types of the routes. Defaults to every viewable public post type except attachments. Library items and Theme Builder layouts are always read.
+	 *
+	 * [--map=<file>]
+	 * : Migration map JSON file: the modules that it skips or replaces count as one family.
+	 *
+	 * [--max=<routes>]
+	 * : Most routes to pick. `0` picks as many as the families need.
+	 * ---
+	 * default: 0
+	 * ---
+	 *
+	 * [--gaps]
+	 * : Print only the families without a route.
+	 *
+	 * [--format=<format>]
+	 * : Output format. `paths` prints one root-relative path per line, for a `routes.txt` file.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - json
+	 *   - csv
+	 *   - paths
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp divi-migration routes --map=divi-migration.json --format=paths > routes.txt
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 * @return void
+	 */
+	public function routes( array $args, array $assoc_args ): void {
+		$format  = (string) ( $assoc_args['format'] ?? 'table' );
+		$max     = (string) ( $assoc_args['max'] ?? '0' );
+		$is_gaps = self::flag( $assoc_args, 'gaps' );
+
+		if ( ! ctype_digit( $max ) ) {
+			WP_CLI::error( 'The --max option needs a whole number, 0 or more.' );
+		}
+
+		if ( $is_gaps && 'paths' === $format ) {
+			WP_CLI::error( 'The paths format works only without --gaps.' );
+		}
+
+		$types     = isset( $assoc_args['post_type'] ) ? $this->list_option( $assoc_args, 'post_type' ) : self::route_types();
+		$statuses  = [ 'publish', 'draft', 'private', 'future', 'pending' ];
+		$map       = $this->map( $assoc_args );
+		$converter = Converter::create( $map );
+		$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets() );
+		$presets   = ModulePresets::from_options();
+		$parser    = new Parser();
+		$routes    = new Coverage\Routes();
+		$scanned   = array_values( array_unique( array_merge( $types, [ 'et_pb_layout' ], Coverage\TemplateRoutes::LAYOUT_TYPES ) ) );
+
+		foreach ( Content::find( $scanned, $statuses ) as $index => $id ) {
+			Content::flush_runtime_cache( $index );
+
+			$post = get_post( $id );
+
+			if ( ! $post instanceof WP_Post ) {
+				continue;
+			}
+
+			$root = $parser->parse( Content::source( $post ) );
+
+			// The converter reads the Global Presets' settings as the module's own.
+			$presets?->apply( $root );
+			$coverage->add_content( $id, $root );
+			$coverage->add_meta( $id, (array) get_post_meta( $id ) );
+
+			$kind = in_array( $post->post_type, Coverage\TemplateRoutes::LAYOUT_TYPES, true ) ? Coverage\Routes::LAYOUT : Coverage\Routes::BUILDER;
+
+			[ $url, $note ] = $this->route_url( $post, $types );
+
+			$routes->add_post( $id, $post->post_type, $kind, self::module_count( $root ), $post->post_date, $url, $note );
+		}
+
+		$routes->add_modules( $coverage->module_posts() );
+		$routes->add_coverage( $coverage->effective_rows() );
+
+		foreach ( Content::find_classic( $types, $statuses ) as $index => $id ) {
+			Content::flush_runtime_cache( $index );
+
+			$post = get_post( $id );
+
+			if ( ! $post instanceof WP_Post ) {
+				continue;
+			}
+
+			[ $url, $note ] = $this->route_url( $post, $types );
+
+			$routes->add_classic( $id, $post->post_type, Content::source( $post ) );
+			$routes->add_post( $id, $post->post_type, Coverage\Routes::CLASSIC_KIND, 0, $post->post_date, $url, $note );
+		}
+
+		foreach ( ( new Coverage\TemplateRoutes() )->routes() as $layout ) {
+			$routes->add_layout( $layout['layout'], $layout['url'], $layout['note'] );
+		}
+
+		$result = $routes->pick( (int) $max );
+
+		if ( $is_gaps ) {
+			WP_CLI\Utils\format_items( $format, $result['gaps'], Coverage\Routes::GAP_FIELDS );
+			return;
+		}
+
+		if ( 'paths' === $format ) {
+			foreach ( $result['routes'] as $route ) {
+				WP_CLI::line( wp_make_link_relative( $route['url'] ) );
+			}
+		} else {
+			WP_CLI\Utils\format_items( $format, $result['routes'], Coverage\Routes::FIELDS );
+		}
+
+		$gaps = count( $result['gaps'] );
+
+		if ( 'table' !== $format ) {
+			if ( $gaps > 0 ) {
+				WP_CLI::warning( sprintf( '%d families have no route. Run with --gaps to list them.', $gaps ) );
+			}
+
+			return;
+		}
+
+		$covered = array_sum( array_column( $result['routes'], 'new' ) );
+
+		WP_CLI::log( sprintf( 'Routes: %d. Families with a route: %d of %d.', count( $result['routes'] ), $covered, $covered + $gaps ) );
+
+		if ( 0 === $gaps ) {
+			WP_CLI::log( 'Every family has a route.' );
+			return;
+		}
+
+		WP_CLI::log( 'Families without a route:' );
+		WP_CLI\Utils\format_items( $format, $result['gaps'], Coverage\Routes::GAP_FIELDS );
+	}
+
+	/**
 	 * Lists posts that hold Divi content or were converted from it.
 	 *
 	 * ## OPTIONS
@@ -405,6 +570,15 @@ class CLI extends BaseModule {
 	 * custom CSS when the author has the `edit_css` capability. These filters
 	 * run on the content only. When they or other save filters change the
 	 * markup, the post gets the note `filtered on save`.
+	 *
+	 * A converted post gets a page template of the theme kit when its Divi
+	 * page layout (`_et_pb_page_layout`) differs from the theme's own
+	 * template: a page without the builder gets its title and the sidebar,
+	 * and a post gets the other sidebar side, no sidebar, or the full width.
+	 * A post that already has a template keeps it. The original template is
+	 * backed up, and `reset` restores it. The `notes` column names the
+	 * template, and the page settings that are not converted. See
+	 * PageLayout.
 	 *
 	 * A post that fails gets the status `failed: <reason>`, and the other
 	 * posts still convert. The command exits with code 1 when a post fails.
@@ -888,7 +1062,7 @@ class CLI extends BaseModule {
 		$widget_notes = [];
 
 		if ( isset( $assoc_args['widget-area'] ) ) {
-			$specs = Widgets::to_specs( (string) $assoc_args['widget-area'], $widget_notes );
+			$specs = Widgets::to_specs( (string) $assoc_args['widget-area'], $widget_notes, $converter );
 
 			if ( is_wp_error( $specs ) ) {
 				WP_CLI::error( $specs->get_error_message() );
@@ -927,7 +1101,7 @@ class CLI extends BaseModule {
 	 * The content saves without the kses and custom CSS filters, as it was
 	 * before the conversion. Each post keeps its status, its dates and its
 	 * modified date. The backup is deleted only when the saved content equals
-	 * it.
+	 * it. The post gets back its builder setting and its page template.
 	 *
 	 * A post whose content changed after its conversion is skipped, unless
 	 * `--force` is passed. A post that is not found or fails to restore gets a
@@ -1026,6 +1200,13 @@ class CLI extends BaseModule {
 	 * form markup, 10 set the site verification option, 11 deactivate Bloom and
 	 * check the theme, 12 regenerate the missing image sizes, 13 run the site fixes.
 	 *
+	 * A dry run changes nothing. Its converter passes and its site fixes run
+	 * in processes that see the site as the real run leaves it before steps 8
+	 * and 13: the new theme of step 5 loads, Classic Editor (step 6) and, for
+	 * step 13, Bloom (step 11) do not, and the pages read the template of step
+	 * 7. The plugins of step 3 load only with `--preview-plugins`, and the log
+	 * names them when they do not. See Cutover\Preview.
+	 *
 	 * A real run asks for the site URL before it changes anything. The log
 	 * directory holds the log, the database export, the converter reports and
 	 * the state file. It must be outside the web root, the WordPress directory
@@ -1044,7 +1225,7 @@ class CLI extends BaseModule {
 	 * ---
 	 *
 	 * [--dry-run]
-	 * : Print every step and command. Run only read-only checks and the converter's own dry run.
+	 * : Print every step and command. Run only read-only checks, the converter's dry runs and the fixes' dry run, in processes that see the site as the real run leaves it before steps 8 and 13. List the options that changed during the run.
 	 *
 	 * [--yes]
 	 * : Skip the typed confirmation.
@@ -1054,6 +1235,9 @@ class CLI extends BaseModule {
 	 *
 	 * [--skip-media]
 	 * : Skip step 12 (image regeneration).
+	 *
+	 * [--preview-plugins]
+	 * : With `--dry-run`, also load the plugins of step 3 in the preview processes. A plugin can install itself when it loads and write to the database. Use it on a copy, or on production only when the plugins do not install on load. The option check at the end names each option that changed.
 	 *
 	 * [--log-dir=<dir>]
 	 * : Log directory. Default: $HOME/divi-cutover-<home host>.
@@ -1091,12 +1275,13 @@ class CLI extends BaseModule {
 		$cutover = new Cutover\Cutover(
 			$config,
 			[
-				'dry_run'     => self::flag( $assoc_args, 'dry-run' ),
-				'from'        => $from,
-				'yes'         => self::flag( $assoc_args, 'yes' ),
-				'skip_export' => self::flag( $assoc_args, 'skip-export' ),
-				'skip_media'  => self::flag( $assoc_args, 'skip-media' ),
-				'log_dir'     => (string) ( $assoc_args['log-dir'] ?? '' ),
+				'dry_run'         => self::flag( $assoc_args, 'dry-run' ),
+				'from'            => $from,
+				'yes'             => self::flag( $assoc_args, 'yes' ),
+				'skip_export'     => self::flag( $assoc_args, 'skip-export' ),
+				'skip_media'      => self::flag( $assoc_args, 'skip-media' ),
+				'preview_plugins' => self::flag( $assoc_args, 'preview-plugins' ),
+				'log_dir'         => (string) ( $assoc_args['log-dir'] ?? '' ),
 			],
 			$user->user_login,
 			$user->ID
@@ -1107,13 +1292,18 @@ class CLI extends BaseModule {
 	/**
 	 * Runs the site fixes that a site plugin hooks to `s3s_divi_migration_cutover_fixes`.
 	 *
-	 * Step 13 of `cutover` runs this command. Each fix gets the dry-run flag,
-	 * logs with `WP_CLI::log()`, and stops the run with `WP_CLI::error()`.
+	 * Step 13 of `cutover` runs this command. Each fix gets the dry-run flag
+	 * and a Cutover\Fixes object, logs with `WP_CLI::log()`, and stops the run
+	 * with `WP_CLI::error()`. The command lists each change that a fix made
+	 * through Cutover\Fixes::update().
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--dry-run]
 	 * : Print what the fixes would change. Save nothing.
+	 *
+	 * [--preview]
+	 * : With `--dry-run`, Cutover\Fixes::content() returns the content that step 8 of the cutover would save, so the fixes run on the converted content. The cutover dry run passes it.
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
@@ -1125,12 +1315,74 @@ class CLI extends BaseModule {
 			return;
 		}
 
+		$dry_run = self::flag( $assoc_args, 'dry-run' );
+		$preview = null;
+
+		if ( self::flag( $assoc_args, 'preview' ) ) {
+			if ( ! $dry_run ) {
+				WP_CLI::error( '--preview works only with --dry-run.' );
+			}
+
+			try {
+				$preview = $this->cutover_preview( Cutover\Config::from_filter() );
+			} catch ( \InvalidArgumentException $e ) {
+				WP_CLI::error( 'The cutover site values are not valid: ' . $e->getMessage() );
+			}
+		}
+
+		$fixes = new Cutover\Fixes( $dry_run, $preview );
+
 		/**
 		 * Runs the site content fixes after the cutover conversion.
 		 *
-		 * @param bool $dry_run Whether to print the changes without saving them.
+		 * @param bool           $dry_run Whether to print the changes without saving them.
+		 * @param Cutover\Fixes $fixes   Reads and changes post content, and records each change.
 		 */
-		do_action( Cutover\Cutover::FIXES_HOOK, self::flag( $assoc_args, 'dry-run' ) );
+		do_action( Cutover\Cutover::FIXES_HOOK, $dry_run, $fixes );
+
+		foreach ( $fixes->report() as $line ) {
+			WP_CLI::log( $line );
+		}
+	}
+
+	/**
+	 * Returns a callback that gives the content that step 8 of the cutover
+	 * would save for a post: the builder pass first, then the classic pass,
+	 * with the statuses that `convert` selects by default. A post that no
+	 * pass converts keeps its content.
+	 *
+	 * The converter runs as in its dry run, so it creates no forms.
+	 *
+	 * @param array $config Site values, see Cutover\Config::normalize().
+	 * @return callable Callback that gets a WP_Post and returns its content.
+	 */
+	private function cutover_preview( array $config ): callable {
+		$map = $this->map( [ 'map' => $config['map'] ] );
+
+		// The default of the `--status` option of `convert`, which step 8 does not pass.
+		$states = $this->list_option( [], 'status', 'publish,draft,private,future,pending' );
+		$flags  = $config['include_classic_editor_types'] ? [ 'include-classic-editor-types' => true ] : [];
+		$passes = [ [ false, $config['builder_types'], $this->no_block_editor_types( $flags, $config['builder_types'] ) ] ];
+
+		if ( [] !== $config['classic_types'] ) {
+			$passes[] = [ true, $config['classic_types'], $this->no_block_editor_types( $flags, $config['classic_types'] ) ];
+		}
+
+		return function ( WP_Post $post ) use ( $map, $states, $passes ): string {
+			foreach ( $passes as [ $classic, $types, $no_block_editor ] ) {
+				$row = $this->convert_one( $post, $map, $classic, false, true, $types, $states, $no_block_editor );
+				if ( 'converted' !== $row['status'] ) {
+					continue;
+				}
+
+				$converter          = Converter::create( $map );
+				$converter->dry_run = true;
+
+				return $this->post_markup( $post, $converter, $converter->serializer(), $classic );
+			}
+
+			return (string) $post->post_content;
+		};
 	}
 
 	/**
@@ -1541,6 +1793,8 @@ class CLI extends BaseModule {
 				$row['status'] = 'skipped: empty result';
 			} elseif ( $dry_run ) {
 				$row['status'] = 'converted';
+
+				array_push( $notes, ...PageLayout::plan( $post )['notes'] );
 			} else {
 				$converter          = Converter::create( $map );
 				$converter->dry_run = false;
@@ -1561,6 +1815,14 @@ class CLI extends BaseModule {
 
 				if ( '' !== $saved['note'] ) {
 					$notes[] = $saved['note'];
+				}
+
+				if ( 'converted' === $saved['status'] ) {
+					$layout = PageLayout::plan( $post );
+
+					PageLayout::apply( $post, $layout['template'] );
+
+					array_push( $notes, ...$layout['notes'] );
 				}
 			}
 
@@ -1987,6 +2249,76 @@ class CLI extends BaseModule {
 
 			$this->count( $child, $id, $counts );
 		}
+	}
+
+	/**
+	 * Returns the default post types of `routes`: the viewable public post
+	 * types, except attachments.
+	 *
+	 * @return string[]
+	 */
+	private static function route_types(): array {
+		$types = array_filter(
+			get_post_types( [ 'public' => true ] ),
+			fn( string $type ) => 'attachment' !== $type && is_post_type_viewable( $type )
+		);
+
+		return array_values( $types );
+	}
+
+	/**
+	 * Returns the URL of a post that can be a route, with an empty note, or
+	 * an empty URL with the reason the post is not a route.
+	 *
+	 * @param WP_Post  $post  Post.
+	 * @param string[] $types Post types of the routes.
+	 * @return array{0: string, 1: string}
+	 */
+	private function route_url( WP_Post $post, array $types ): array {
+		if ( 'et_pb_layout' === $post->post_type ) {
+			return [ '', 'Library item' ];
+		}
+
+		if ( in_array( $post->post_type, Coverage\TemplateRoutes::LAYOUT_TYPES, true ) ) {
+			return [ '', 'no live Theme Builder template uses it' ];
+		}
+
+		if ( ! in_array( $post->post_type, $types, true ) || ! is_post_type_viewable( $post->post_type ) ) {
+			return [ '', 'post type not viewable' ];
+		}
+
+		if ( 'publish' !== $post->post_status ) {
+			return [ '', $post->post_status ];
+		}
+
+		if ( '' !== $post->post_password ) {
+			return [ '', 'password-protected' ];
+		}
+
+		if ( (int) get_option( 'page_for_posts' ) === $post->ID ) {
+			return [ '', 'posts page' ];
+		}
+
+		$url = get_permalink( $post );
+
+		return is_string( $url ) && '' !== $url ? [ $url, '' ] : [ '', 'no permalink' ];
+	}
+
+	/**
+	 * Returns the number of modules in a parsed node, sections, rows and
+	 * columns included.
+	 *
+	 * @param Node $node Parsed node.
+	 * @return int
+	 */
+	private static function module_count( Node $node ): int {
+		$count = 0;
+
+		foreach ( $node->children as $child ) {
+			$count += 1 + self::module_count( $child );
+		}
+
+		return $count;
 	}
 
 	/**

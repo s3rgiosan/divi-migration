@@ -160,6 +160,11 @@ class Report {
 				continue;
 			}
 
+			// The converter applies the settings every module shares to the modules it converts with a rule. The rule's own declarations win.
+			if ( $rule instanceof Rules\Module ) {
+				$this->declared[ $tag ] = ( $this->declared[ $tag ] ?? Converter::coverage() )->merge( Rules\Module::shared_settings_coverage( (string) $tag ) );
+			}
+
 			foreach ( $rule->coverage( (string) $tag ) as $covered_tag => $declaration ) {
 				$this->declared[ $covered_tag ] = ( $this->declared[ $covered_tag ] ?? Converter::coverage() )->merge( $declaration );
 			}
@@ -167,8 +172,8 @@ class Report {
 	}
 
 	/**
-	 * Declares the page settings the converter reads, and the builder page
-	 * settings that do not change how a page looks.
+	 * Declares the page settings the converter reads or notes, and the
+	 * builder page settings that do not change how a page looks.
 	 *
 	 * @return Declaration
 	 */
@@ -178,7 +183,10 @@ class Report {
 			->handled( [ '_et_pb_excluded_global_options' ], Declaration::DESKTOP, 'settings a global module keeps from the page' )
 			->partial( [ '_et_pb_old_content' ], Declaration::DESKTOP, 'read for products whose layout holds only WooCommerce modules' )
 			->ignored( [ '_et_pb_side_nav' ], 'dot navigation; counts only when on' )
-			->ignored( [ '_et_pb_post_hide_nav' ], 'hides the header navigation until scroll; counts only when on or no' )
+			->handled( [ '_et_pb_page_layout' ], Declaration::DESKTOP, 'convert sets the theme kit page template; builder pages keep the default template' )
+			->partial( [ '_et_pb_product_page_layout' ], Declaration::DESKTOP, 'convert restores the description of a product layout, and the WooCommerce templates render the page' )
+			->noted( [ '_et_pb_post_hide_nav' ], 'hides the header navigation until scroll; counts only when on or no' )
+			->noted( [ '_et_pb_show_title' ], 'hides the title of a builder post; counts only when off' )
 			->meta( [ '_et_pb_built_for_post_type', '_et_pb_static_css_file', '_et_pb_show_page_creation', '_et_pb_predefined_layout', '_et_pb_truncate_post', '_et_pb_truncate_post_date', '_et_pb_first_image', '_et_pb_enable_shortcode_tracking', '_et_pb_ab_current_shortcode', '_et_pb_ab_stats_refresh_interval', '_et_pb_module_type', '_et_pb_layout_applicability', '_et_pb_row_layout', '_et_pb_color_palette', '_et_pb_woo_page_content_status' ] );
 	}
 
@@ -275,6 +283,44 @@ class Report {
 			},
 			$this->build()
 		);
+	}
+
+	/**
+	 * Returns the report rows with a use that changes how the page looks,
+	 * each with the IDs of the posts that have such a use, in report order.
+	 *
+	 * @return array<int, array{module: string, family: string, variant: string, status: string, uses: int, uses_all: int, posts: int[], sample: int, note: string}>
+	 */
+	public function effective_rows(): array {
+		$rows = [];
+
+		foreach ( $this->build() as $row ) {
+			if ( 0 === $row['uses'] ) {
+				continue;
+			}
+
+			$row['posts'] = array_map( 'intval', array_keys( $row['posts'] ) );
+			$rows[]       = $row;
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Returns the IDs of the posts that use each module, keyed by module tag.
+	 * The modules inside a module that the map skips or replaces are left
+	 * out (see `add_content()`).
+	 *
+	 * @return array<string, int[]>
+	 */
+	public function module_posts(): array {
+		$posts = [];
+
+		foreach ( $this->modules as $tag => $module ) {
+			$posts[ (string) $tag ] = array_map( 'intval', array_keys( $module['posts_all'] ) );
+		}
+
+		return $posts;
 	}
 
 	/**
@@ -377,8 +423,9 @@ class Report {
 
 		foreach ( $this->page as $key => $entry ) {
 			$declared = $page_settings->status( $key, 'desktop' );
+			$note     = implode( '; ', array_filter( [ $declared['note'], self::values_note( $entry['values'] ) ] ) );
 
-			$rows[] = self::row( self::PAGE, $key, '', $declared['status'], $entry, '' !== $declared['note'] ? $declared['note'] : self::values_note( $entry['values'] ) );
+			$rows[] = self::row( self::PAGE, $key, '', $declared['status'], $entry, $note );
 		}
 
 		usort(

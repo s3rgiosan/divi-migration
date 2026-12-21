@@ -165,7 +165,11 @@ class FullwidthHeader extends Module implements Covered {
 				$this->button_styles_coverage( 'button_one' ),
 				$this->button_styles_coverage( 'button_two' ),
 				$this->viewport_contents_coverage(),
-				$this->body_coverage()
+				$this->body_coverage(),
+				$this->text_shadow_coverage( 'title' ),
+				$this->text_shadow_coverage( 'subhead' ),
+				$this->text_shadow_coverage( 'content' ),
+				$this->text_shadow_coverage( '' )
 			)
 			->handled( [ 'title', 'subhead', 'title_level', 'button_one_text', 'button_one_url', 'button_two_text', 'button_two_url', 'text_orientation', 'header_fullscreen', 'content_orientation', 'image_orientation', 'content_max_width' ] )
 			->handled( [ 'logo_image_url', 'logo_alt_text', 'logo_title', 'header_image_url', 'image_alt_text', 'image_title' ] )
@@ -181,8 +185,7 @@ class FullwidthHeader extends Module implements Covered {
 			->partial( [ 'background_repeat' ], Declaration::DESKTOP, 'any repeat repeats on both axes' )
 			->ignored( [ 'parallax_method' ], 'the Cover block has one parallax mode' )
 			->ignored( [ 'background_size' ], 'a Cover block always covers, unless the image repeats' )
-			->noted( [ 'header_scroll_down' ], 'scroll down icon' )
-			->ignored( [ 'scroll_down_icon', 'scroll_down_icon_color', 'scroll_down_icon_size' ], 'the scroll down icon is not converted' );
+			->noted( [ 'header_scroll_down', 'scroll_down_icon', 'scroll_down_icon_color', 'scroll_down_icon_size' ], 'scroll down icon' );
 
 		return [ $tag => $declared ];
 	}
@@ -539,7 +542,11 @@ class FullwidthHeader extends Module implements Covered {
 			$this->typography( $node, 'title', $title_style, $presets );
 			$title_style->set_value( [ 'typography', 'textAlign' ], $align );
 
-			$blocks[] = $this->heading_block( esc_html( $title ), $this->heading_level( $node, 'title_level', 1 ), $title_style );
+			$heading = $this->heading_block( esc_html( $title ), $this->heading_level( $node, 'title_level', 1 ), $title_style );
+
+			$heading['attributes'] = $this->with_text_shadow( $node, 'title', $heading['attributes'], $presets );
+
+			$blocks[] = $heading;
 		}
 
 		$subhead = $node->attr( 'subhead' );
@@ -551,10 +558,15 @@ class FullwidthHeader extends Module implements Covered {
 
 			$blocks[] = Spec::block(
 				'core/paragraph',
-				[
-					'content' => esc_html( $subhead ),
-					'style'   => $subhead_style->to_style(),
-				]
+				$this->with_text_shadow(
+					$node,
+					'subhead',
+					[
+						'content' => esc_html( $subhead ),
+						'style'   => $subhead_style->to_style(),
+					],
+					$presets
+				)
 			);
 		}
 
@@ -565,19 +577,20 @@ class FullwidthHeader extends Module implements Covered {
 			$this->typography( $node, 'content', $text_style, $presets );
 
 			// The text settings go on a Group, so the lists and headings in the text get them too.
-			$apply = [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] ];
-			$build = fn( string $text ) => $text_style->is_empty()
+			$apply      = [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] ];
+			$text_group = $this->with_text_shadow(
+				$node,
+				'content',
+				[
+					'layout' => [ 'type' => 'default' ],
+					'style'  => $text_style->to_style(),
+				],
+				$presets
+			);
+
+			$build = fn( string $text ) => $text_style->is_empty() && ! isset( $text_group['className'] )
 				? [ Spec::raw( wpautop( $text ), $apply ) ]
-				: [
-					Spec::block(
-						'core/group',
-						[
-							'layout' => [ 'type' => 'default' ],
-							'style'  => $text_style->to_style(),
-						],
-						[ Spec::raw( wpautop( $text ), $apply ) ]
-					),
-				];
+				: [ Spec::block( 'core/group', $text_group, [ Spec::raw( wpautop( $text ), $apply ) ] ) ];
 
 			array_push( $blocks, ...$this->variant_blocks( $variants, $build ) );
 		}
@@ -588,7 +601,8 @@ class FullwidthHeader extends Module implements Covered {
 			return [];
 		}
 
-		$group = Spec::block( 'core/group', $this->content_attributes( $align ), $blocks );
+		// The module's own text shadow applies to the whole header content.
+		$group = Spec::block( 'core/group', $this->with_text_shadow( $node, '', $this->content_attributes( $align ), $presets ), $blocks );
 		$width = $this->content_width( $node, $align );
 
 		if ( '' === $width ) {

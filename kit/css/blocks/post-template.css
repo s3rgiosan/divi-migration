@@ -4,19 +4,22 @@
 }
 
 /*
- * Project titles in a grid are 18px with no bottom padding on desktops. On
- * tablets they keep the heading size and padding.
+ * Project titles, and titles of a portfolio-style post list
+ * (`.is-divi-portfolio`), are 18px with no bottom padding in a grid on
+ * desktops. On tablets they keep the heading size and padding.
  */
 @media (min-width: 981px) {
-	.wp-block-post-template.is-layout-grid > .type-project .wp-block-post-title {
+	.wp-block-post-template.is-layout-grid > .type-project .wp-block-post-title,
+	.wp-block-post-template.is-layout-grid.is-divi-portfolio > * .wp-block-post-title {
 		padding-bottom: 0;
 		font-size: 18px;
 	}
 }
 
-/* Project titles are 18px on phones, in a grid and in a list. */
+/* These titles are 18px on phones, in a grid and in a list. */
 @media (max-width: 767px) {
-	.wp-block-post-template > .type-project .wp-block-post-title {
+	.wp-block-post-template > .type-project .wp-block-post-title,
+	.wp-block-post-template.is-divi-portfolio > * .wp-block-post-title {
 		font-size: 18px;
 	}
 }

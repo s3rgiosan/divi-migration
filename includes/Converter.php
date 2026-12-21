@@ -192,6 +192,7 @@ class Converter {
 			'et_pb_social_media_follow'  => new Rules\SocialMediaFollow(),
 			'et_pb_map'                  => new Rules\Map(),
 			'et_pb_fullwidth_map'        => new Rules\Map(),
+			'post_type_archive'          => new Rules\PostTypeArchive(),
 		];
 
 		/**
@@ -229,6 +230,7 @@ class Converter {
 		}
 
 		$this->module_presets->apply( $root );
+		Migrations::apply( $root );
 
 		return $this->convert_children( $root );
 	}
@@ -327,6 +329,10 @@ class Converter {
 
 		$specs = ( $rule ?? $this->fallback )->convert( $node, $this );
 
+		if ( $rule instanceof Rules\Module ) {
+			$specs = $rule->shared_settings( $node, $specs, $this );
+		}
+
 		return array_merge( $specs, $this->convert_nested_copies( $node ) );
 	}
 
@@ -364,7 +370,7 @@ class Converter {
 	 * the modules. This applies to the root and to sections, rows and
 	 * columns, where Divi prints such text too: for example content written
 	 * before the page used the builder, or a shortcode placed in a column.
-	 * A shortcode that wraps modules in a section, row or column is dropped,
+	 * A shortcode that wraps modules in the root, a section, row or column is dropped,
 	 * and the report notes it (see `wrapping_shortcodes()`).
 	 *
 	 * @param Node $node Parent node.
@@ -436,7 +442,7 @@ class Converter {
 	}
 
 	/**
-	 * Returns the shortcodes that wrap modules in a section, row or column:
+	 * Returns the shortcodes that wrap modules in the root, a section, row or column:
 	 * the opening tag is in the text before one child, and its closing tag
 	 * is in the text before a later child or after the last child.
 	 *
@@ -444,11 +450,11 @@ class Converter {
 	 * both tags and converts the modules between them. Each tag position
 	 * holds the index of the text, the byte offset in it and the length.
 	 *
-	 * @param Node $node Section, row or column node.
+	 * @param Node $node Root, section, row or column node.
 	 * @return array<int, array{tag: string, open: array{0: int, 1: int, 2: int}, close: array{0: int, 1: int, 2: int}}>
 	 */
 	public static function wrapping_shortcodes( Node $node ): array {
-		if ( 'root' === $node->tag || ! self::keeps_text( $node->tag ) ) {
+		if ( ! self::keeps_text( $node->tag ) ) {
 			return [];
 		}
 
@@ -819,6 +825,7 @@ class Converter {
 
 		// The Library item's modules get their presets as the page's modules do.
 		$this->module_presets->apply( $merged );
+		Migrations::apply( $merged );
 
 		return $merged;
 	}

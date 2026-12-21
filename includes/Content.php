@@ -238,7 +238,8 @@ class Content {
 	 * Restores a post's original content from the backup, and keeps its
 	 * status and dates (see keep_dates_and_status()).
 	 *
-	 * The backup is deleted only when the saved content equals it.
+	 * The backup is deleted only when the saved content equals it. The
+	 * original builder meta and page template come back too.
 	 *
 	 * Call it with the kses and custom CSS filters removed, so the content
 	 * saves as it was. The save also runs without core's
@@ -290,6 +291,7 @@ class Content {
 		delete_post_meta( $post->ID, self::MARKUP_HASH_META );
 
 		self::restore_builder_meta( $post, $backup );
+		PageLayout::restore( $post );
 
 		return true;
 	}

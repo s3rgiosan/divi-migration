@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The converter applies Divi's settings migrations to content saved with older Divi versions, as Divi does before it renders: the old row and specialty section width (`use_custom_width`, `custom_width_px`, `custom_width_percent`, `width_unit`, `make_fullwidth`) becomes a row width, the column settings that an old row keeps per column (`bg_img_2`, `padding_top_1`, `parallax_1`) move to the columns, an old transparent section has no background color, and old image settings (`sticky`, `always_center_on_mobile`) become the bottom space and the tablet alignment.
+- The inner width of a specialty section (`inner_width`, `inner_max_width`, `inner_module_alignment`, per viewport) sizes its columns as a row width.
+- An image with another alignment on tablets or phones sits in a flex Group that places it per viewport.
+- An image without bottom space (`show_bottom_space`) has no bottom margin, and the tablet and phone values give 30px or no bottom margin, as in Divi.
+- A parallax background image is fixed to the viewport, covers the block and sits at the top centre. Coverage marks the parallax method partial, because Divi's default method moves the image with a script.
+- The custom CSS of a section, a row, a column or a module (`custom_css_main_element`, `custom_css_before`, `custom_css_after`) becomes the block's custom CSS. The custom CSS of a module part, such as a title, is noted.
+- The theme kit's `ColumnBackground` module lets the Column block show a background image.
+- Theme kit page templates (page with title, page and post with left or right sidebar, post without sidebar, full-width post), sidebar, post header and comments parts, and the sidebar layout stylesheet.
+- `convert` sets the page template from Divi's page layout setting, backs up the original template, and notes the page settings it does not convert; `reset` restores the template.
+- A module link (`link_option_url`) makes the whole module clickable: the converter adds a link paragraph at the end of the module's Group, named after the module's first heading or the link's host, and the kit's `blocks/module-link.css` stretches it over the module. The team member module uses it too, in place of links on the name and the image.
+- Text shadows (`*_text_shadow_*`) convert into the kit classes `has-divi-text-shadow-preset1` to `preset5`, with the color and changed lengths in the block's custom CSS. The kit's `base/text-shadow.css` holds the shadows, and puts a button's shadow on its link, so the em lengths use the button text size. This covers text module headings and text, buttons, call to action, blurb, slide and full-width header texts.
+- Text module headings take their own text alignment per viewport (`header_text_align`, `header_2_text_align` and so on).
+- A dark button (`background_layout="dark"`) gets the kit class `has-divi-dark-layout`: white text and Divi's lighter hover background.
+- Slides convert their text overlay (`use_text_overlay`) into a Group with the overlay color, padding and corner radius, and their background overlay (`use_bg_overlay`) into the Cover overlay with the core-cover target. A slide takes the slider's overlay and background image settings when it has none. Arrow and dot colors come from the first slide.
+- The blog module converts the meta font settings, the title level, the card shadow of older content and the border of posts in the list layout.
+- A toggle saved before Divi 3.0.87 takes its border from the older border settings.
+- Button hover values of content saved before Divi 3.16 (`button_*_hover`) convert.
+- The Post Type Archive module of the Custom Modules for Divi plugin (`post_type_archive`) converts into a Query Loop of the module's post type, laid out like the portfolio: a grid with Divi's posts per row and 400 by 284 images, or a list, with the featured image, the title, the terms of each included taxonomy and the pagination. The included terms filter the query. The parser now reads the module as a module, so `analyze --coverage` lists its settings and `shortcodes` and `reuse` leave it out. The report notes a post type that the site does not register, a taxonomy setting without terms, the overlay settings, and the module's actions and image size filters when code hooks into them. The kit gives the titles Divi's portfolio sizes.
+- `markup --widget-area` converts a Widgetify Divi Layouts widget into the blocks of its Divi Library layout, with the same map as the rest of the area, and warns when the layout is missing or empty.
+- `wp divi-migration routes` picks few test routes for the parity checks: published posts that together show every module type, every setting family and variant with a use that changes the page, every page setting and shortcode, every post type with classic content and every classic feature (images, captions, galleries, embeds, lists, tables, headings, quotes, shortcodes). A Theme Builder layout counts at the URL where its template applies. The route with the most new families comes first, then the one with fewer modules, then the most recent. The table lists the families each route adds, then the families without a route with the posts that hold them, such as drafts and Library items. `--max` caps the routes, `--gaps` prints only the families without a route, and `--format=paths` prints a `routes.txt` file.
+- The skill's `references/parity.md` has a "Test routes" section, and the "Ready for a full run" checklist names `wp divi-migration routes`.
+- The skill has a `version` field in its front matter, and its manifest version follows the plugin version. A test fails when `SKILL.md`, the skill manifest, `package.json` and `plugin.php` have different versions, so a release bump includes the skill. The skill prints its version at the start of a run report.
+
+### Changed
+
+- In a row without equal column heights (`make_equal`), a column with a background, a border, a shadow or custom CSS is aligned to the top, so it is as tall as its content, as in Divi.
+- A row that sets only its width or only its maximum width keeps Divi's default of the other (80% wide, at most the site's content width), so a 750px row is `min(80%, 750px)` wide. The specialty inner width does the same.
+- A right-aligned image sits at the right of a flex Group, and a left-aligned image has no alignment, so neither floats beside the next blocks. An image module with a width sits on the side of its alignment, and on the left without one, as in Divi.
+- Coverage marks `_et_pb_page_layout` handled, `_et_pb_product_page_layout` partial, and `_et_pb_post_hide_nav` and `_et_pb_show_title` noted; page setting notes keep their value counts.
+- Coverage counts `_et_pb_show_title` only when it hides the title, the old row width settings only when they apply, and the parallax method only with a parallax image.
+- The report notes entrance animations (`not converted: entrance animation`), the custom CSS of module parts and CSS filters on every module. Entrance animations are an accepted loss.
+- The report notes changed button icons, image hover overlays, the testimonial quote icon style, job title and company fonts, and the slide image alignment, gradients, blend modes and parallax.
+- The version warning depends on the installed Divi version only. With Divi 4.9.11 installed, content with an older or newer `_builder_version` gives no warning. Divi 5 content still warns.
+- A shortcode that wraps top-level sections is dropped, and the report notes it, as for a shortcode that wraps modules in a section, row or column. Its closing tag no longer stays as visible text.
+
+### Fixed
+
+- The background color hover of a module now applies: Divi turns it on with `background__hover_enabled`.
+- Hover styles of blocks other than buttons now render: the converter writes them in the block's custom CSS as an `&:hover` rule, because WordPress renders `style[':hover']` for buttons and navigation links only.
+- The blog module's border goes on each grid card, as in Divi, and no longer on the Query block.
+- The buttons of a call to action, a slide and a full-width header on a dark background get white text and the lighter hover background.
+- A heading with its own class in a text module keeps that class and gets the text shadow class: applied class names and custom CSS now join the block's own.
+- A dry run of `wp divi-migration cutover` now shows the result of the real run. Its converter passes and its site fixes run in processes that see the site as the real run leaves it: the new theme loads, Classic Editor does not (Bloom neither for step 13), and the pages read the template of step 7. The database does not change. By default the preview does not load the plugins of step 3, and the log names them, because a plugin can install itself on load; `--preview-plugins` loads them, for a copy or for production plugins that do not install on load, and then the converter counts match a real run on the same database.
+- Step 13 of a cutover dry run runs `wp divi-migration fixes --dry-run --preview` and lists each change that the fixes would make. Fixes get a `Cutover\Fixes` object as the second argument of the `s3s_divi_migration_cutover_fixes` action: `content()` returns the content that step 8 would save, and `update()` records each change and saves it only in a real run.
+- A cutover dry run ends with an option check that names each option added, removed or changed during the run. Transients, `cron`, `rewrite_rules`, `action_scheduler_lock_*` and `woocommerce_tracker_*` are not counted, because WordPress and WooCommerce write them on ordinary requests and cron runs. The `runtime_options` site value adds more patterns.
+- A `width` or `height` of `undefined`, `null` or `NaN` on an image in text content is removed, so the converted markup has no invalid size.
+- A row saved with Divi 3.25 or later no longer gives its columns the padding of its old per-column settings (`padding_top_1`), because Divi ignores them. Specialty sections keep that padding.
+- The gallery's old row cases (`dmg-row-old-*`) are saved with Divi 3.0.47, so Divi and the converter both run the settings migrations on them. The probe moves the mouse away and clears the focus before it measures a page, so no hover or focus state changes a capture.
+
 ## [1.5.0] - 2026-12-21
 
 ### Added

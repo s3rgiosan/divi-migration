@@ -4,8 +4,10 @@ namespace S3S\WP\DiviMigration\Serializer;
 
 defined( 'ABSPATH' ) || exit;
 
+use S3S\WP\DiviMigration\Styles\CustomCss;
 use WP_Block_Type;
 use WP_Block_Type_Registry;
+use WP_Theme_JSON;
 
 /**
  * Turns the converter's block specs into block markup on the server.
@@ -188,10 +190,39 @@ final class Serializer {
 			$attributes = self::merge( $attributes, $apply[ 'core/heading:' . ( $spec['attributes']['level'] ?? 2 ) ] ?? [] );
 		}
 
-		$spec['attributes']  = self::merge( $attributes, $spec['attributes'] ?? [] );
+		$own                 = $spec['attributes'] ?? [];
+		$spec['attributes']  = self::merge( $attributes, $own );
+		$spec['attributes']  = self::with_both( $spec['attributes'], $attributes, $own );
 		$spec['innerBlocks'] = array_map( fn( array $inner ) => $this->apply( $inner, $apply ), $spec['innerBlocks'] ?? [] );
 
 		return $spec;
+	}
+
+	/**
+	 * Keeps the class names and the custom CSS of both the applied
+	 * attributes and the block's own attributes. Other attributes of the
+	 * block win, as `merge()` sets them.
+	 *
+	 * @param array $merged  Merged attributes.
+	 * @param array $applied Applied attributes.
+	 * @param array $own     The block's own attributes.
+	 * @return array
+	 */
+	private static function with_both( array $merged, array $applied, array $own ): array {
+		$classes = array_unique( array_filter( preg_split( '/\s+/', trim( ( $applied['className'] ?? '' ) . ' ' . ( $own['className'] ?? '' ) ) ) ?: [] ) );
+
+		if ( [] !== $classes ) {
+			$merged['className'] = implode( ' ', $classes );
+		}
+
+		$applied_css = (string) ( $applied['style']['css'] ?? '' );
+		$own_css     = (string) ( $own['style']['css'] ?? '' );
+
+		if ( '' !== $applied_css && '' !== $own_css && $applied_css !== $own_css ) {
+			$merged['style']['css'] = CustomCss::join( $applied_css, $own_css );
+		}
+
+		return $merged;
 	}
 
 	/**
@@ -253,7 +284,7 @@ final class Serializer {
 			);
 		}
 
-		$attributes = self::preset_font_size( $type, $this->classes->block( $spec['attributes'] ?? [] ) );
+		$attributes = self::hover_as_custom_css( $type, self::preset_font_size( $type, $this->classes->block( $spec['attributes'] ?? [] ) ) );
 		$inner      = $this->blocks( $spec['innerBlocks'] ?? [] );
 		$comment    = $this->comment_attributes( $type, $attributes );
 
@@ -480,6 +511,41 @@ final class Serializer {
 		}
 
 		return $target;
+	}
+
+	/**
+	 * Moves the hover styles of a block into its custom CSS, as a nested
+	 * `&:hover` rule. WordPress renders `style[':hover']` only for the blocks
+	 * in `WP_Theme_JSON::VALID_BLOCK_PSEUDO_SELECTORS`, so those blocks keep
+	 * it. A block without custom CSS support keeps it too.
+	 *
+	 * @param WP_Block_Type $type       Block type.
+	 * @param array         $attributes Attributes.
+	 * @return array
+	 */
+	private static function hover_as_custom_css( WP_Block_Type $type, array $attributes ): array {
+		$hover = $attributes['style'][':hover'] ?? null;
+
+		if ( ! is_array( $hover ) || [] === $hover ) {
+			return $attributes;
+		}
+
+		$states   = defined( 'WP_Theme_JSON::VALID_BLOCK_PSEUDO_SELECTORS' ) ? WP_Theme_JSON::VALID_BLOCK_PSEUDO_SELECTORS : [];
+		$supports = new Supports( $type );
+
+		if ( in_array( ':hover', $states[ $type->name ] ?? [], true ) || false === $supports->support( 'customCSS', true ) ) {
+			return $attributes;
+		}
+
+		$rule = CustomCss::hover( $supports->declarations( $hover ) );
+
+		unset( $attributes['style'][':hover'] );
+
+		if ( '' !== $rule ) {
+			$attributes['style']['css'] = CustomCss::join( (string) ( $attributes['style']['css'] ?? '' ), $rule );
+		}
+
+		return $attributes;
 	}
 
 	/**

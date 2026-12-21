@@ -69,6 +69,20 @@ When no Theme Builder layout covers them, Divi's `index.php` lists posts in arch
 
 Divi's `page.php` shows the page title (`<h1 class="entry-title main_title">`) only when the page does not use the builder (`et_pb_is_pagebuilder_used()`, which checks `_et_pb_use_builder = on`). Builder pages show no title. Pages without the builder, such as the cart or the account page, show it. Check the child theme for its own `page.php`.
 
+- Leave the title out of `templates/page.html`, so the converted builder pages match.
+- `convert`, with or without `--classic`, gives each converted page without the builder a kit template with a level 1 title: `page-sidebar-right` or `page-sidebar-left` (Divi's `sidebar.php`), or `page-with-title` for `et_no_sidebar` and `et_full_width_page` (converter.md, "Page templates"). Copy the kit (theme-kit.md) and merge its `customTemplates`. The `sidebar` part holds the `sidebar-1` widget area ("Widget areas").
+- Pages that no `convert` run touches keep `page.html`, such as pages that already hold blocks and pages left out of the runs. List the pages without the builder before `convert`. The converter sets `_et_pb_use_builder` to `off` on each Divi post that it converts. Replace `wp_` with the table prefix:
+
+  ```bash
+  wp db query "SELECT p.ID, p.post_title FROM wp_posts p
+    WHERE p.post_type = 'page' AND p.post_status = 'publish'
+    AND NOT EXISTS (SELECT 1 FROM wp_postmeta m WHERE m.post_id = p.ID
+      AND m.meta_key = '_et_pb_use_builder' AND m.meta_value = 'on')"
+  ```
+
+- Assign a template to each listed page that `convert` did not convert: `wp post meta update <id> _wp_page_template page-with-title` (or a sidebar template, from the page's `_et_pb_page_layout`).
+- These assignments live in the database. Put the page list and the commands in the cutover notes (parity.md, "Cutover notes"), and run them again on production. The `convert` run on production sets the templates of the converted pages.
+
 ## Attachment pages
 
 Divi shows the file of an attachment page above its description: `the_content` runs `prepend_attachment()`. When the attachment step of the template hierarchy finds a template, core removes this filter (`wp-includes/template-loader.php`). Divi has no attachment template, so the filter stays. A block theme always has one for this step (an `attachment` template, or a block template that the hierarchy falls back to), so the page shows only the description. To keep the file, add the filter again on `template_include`:
@@ -85,20 +99,6 @@ add_filter(
 	}
 );
 ```
-
-- Leave the title out of `templates/page.html`, so the converted builder pages match.
-- Add a custom template with a level 1 `core/post-title`, such as `templates/page-with-title.html`. Declare it in `theme.json` under `customTemplates`, with `"postTypes": [ "page" ]`.
-- List the pages without the builder before `convert`. The converter sets `_et_pb_use_builder` to `off` on each Divi post that it converts. Replace `wp_` with the table prefix:
-
-  ```bash
-  wp db query "SELECT p.ID, p.post_title FROM wp_posts p
-    WHERE p.post_type = 'page' AND p.post_status = 'publish'
-    AND NOT EXISTS (SELECT 1 FROM wp_postmeta m WHERE m.post_id = p.ID
-      AND m.meta_key = '_et_pb_use_builder' AND m.meta_value = 'on')"
-  ```
-
-- Assign the template to each of those pages: `wp post meta update <id> _wp_page_template page-with-title`.
-- The assignment lives in the database. Put the page list and the command in the cutover notes (parity.md, "Cutover notes"), and run them again on production.
 
 ## Comment form
 
@@ -165,7 +165,7 @@ Read the menu locations from the Divi theme's mods (`theme_mods_<divi stylesheet
 
 ## Widget areas
 
-Block themes have no widget areas. Convert each area that a template shows into a template part with `wp divi-migration markup --widget-area=<id> --map=<file> --portable`. The command stops with an error when the area does not exist or has no widgets.
+Block themes have no widget areas. Convert each area that a template shows into a template part with `wp divi-migration markup --widget-area=<id> --map=<file> --portable`. The command stops with an error when the area does not exist or has no widgets. The `sidebar-1` area goes into `parts/sidebar.html`, which the kit's sidebar templates and the converted Sidebar modules show (theme-kit.md, "Templates and parts").
 
 The theme switch and the capture need a fixed order:
 
@@ -182,6 +182,7 @@ The plugin converts the widgets as follows:
 - text and Black Studio TinyMCE widgets → their HTML through the raw handler (with `wpautop()`);
 - search → `core/search`; custom HTML → `core/html`; widget titles → level 4 headings with the class `widget-title`;
 - Block widgets → their blocks;
+- Widgetify Divi Layouts widgets (`widgetify-divi-layouts-layout`) → the blocks of their Divi Library layout (`layout_id`), converted as post content with the same `--map`; the converter's report lists the layout's modules. A missing or empty layout prints nothing, and `markup` warns. The widget has no title;
 - other widgets → `core/legacy-widget`. Such a block renders only on the site where `markup` ran (the settings of a registered multi-instance widget are signed with that site's salts), or only while the widget sits in a widget area of the active theme. `markup` warns for each such widget;
 - each widget sits in a Group with the classes `widget` and `widget-<id_base>`;
 - a shortcode in a widget becomes a Shortcode block. In a template part, change it to a Custom HTML block ("Forms in templates and parts", below).

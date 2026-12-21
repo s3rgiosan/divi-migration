@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Shortcodes;
 
 use S3S\WP\DiviMigration\Content;
+use S3S\WP\DiviMigration\Parser\Parser;
 use ReflectionFunction;
 use ReflectionMethod;
 use Throwable;
@@ -13,9 +14,10 @@ defined( 'ABSPATH' ) || exit;
  * Lists the shortcode tags that content and widgets use, with the code that
  * registers each tag on the running site.
  *
- * Divi module shortcodes (`et_pb_*`) are left out: the conversion rules read
- * them. A tag that no code registers stops rendering; so does a tag whose
- * code goes away with Divi or one of its plugins.
+ * Module shortcodes (`et_pb_*` and the third-party modules that the parser
+ * reads) are left out: the conversion rules read them. A tag that no code
+ * registers stops rendering; so does a tag whose code goes away with Divi or
+ * one of its plugins.
  *
  * Text in square brackets that no code registers counts as a shortcode only
  * when it looks like one (see `is_shortcode()`). Other bracketed text, such
@@ -36,11 +38,6 @@ class Census {
 	 * or more lowercase letters, digits, underscores or hyphens.
 	 */
 	const BARE_NAME_PATTERN = '/^[a-z][a-z0-9_-]+$/';
-
-	/**
-	 * Tag prefixes that the conversion rules read.
-	 */
-	const SKIPPED_PREFIXES = [ 'et_pb_' ];
 
 	/**
 	 * Widget options and the instance key that holds their text.
@@ -258,13 +255,7 @@ class Census {
 	 * @return bool
 	 */
 	private static function is_skipped( string $tag ): bool {
-		foreach ( self::SKIPPED_PREFIXES as $prefix ) {
-			if ( str_starts_with( $tag, $prefix ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		return Parser::is_module( $tag );
 	}
 
 	/**

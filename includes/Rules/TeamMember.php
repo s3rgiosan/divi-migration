@@ -160,9 +160,8 @@ class TeamMember extends Module implements Covered {
 					$this->alignment_coverage( 'position_text_align' ),
 					$this->alignment_coverage( 'body_text_align' )
 				)
-				->handled( [ 'name', 'position', 'image_url', 'header_level', 'facebook_url', 'twitter_url', 'linkedin_url', 'icon_color', 'link_option_url_new_window' ] )
+				->handled( [ 'name', 'position', 'image_url', 'header_level', 'facebook_url', 'twitter_url', 'linkedin_url', 'icon_color' ] )
 				->partial( [ 'use_icon_font_size', 'icon_font_size' ], Declaration::DESKTOP, 'the nearest Social Icons size: 16, 24, 36 or 48px' )
-				->partial( [ 'link_option_url' ], Declaration::DESKTOP, 'links the name and the image; Divi makes the whole module clickable' )
 				->noted( [ 'google_url' ], 'Google+ link' ),
 		];
 	}
@@ -198,18 +197,8 @@ class TeamMember extends Module implements Covered {
 	}
 
 	/**
-	 * Returns the module link, or an empty string.
-	 *
-	 * @param Node $node Module node.
-	 * @return string
-	 */
-	private static function link( Node $node ): string {
-		return self::url( $node->attr( 'link_option_url' ) );
-	}
-
-	/**
-	 * Returns the image, centered and linked to the module link, or an empty
-	 * list. Divi uses the name as its alternative text.
+	 * Returns the image, centered, or an empty list. Divi uses the name as its
+	 * alternative text.
 	 *
 	 * @param Node $node Module node.
 	 * @return array[]
@@ -227,18 +216,6 @@ class TeamMember extends Module implements Covered {
 			'sizeSlug' => 'full',
 			'align'    => 'center',
 		];
-
-		$link = self::link( $node );
-
-		if ( '' !== $link ) {
-			$attributes['href']            = $link;
-			$attributes['linkDestination'] = 'custom';
-
-			if ( $node->is_on( 'link_option_url_new_window' ) ) {
-				$attributes['linkTarget'] = '_blank';
-				$attributes['rel']        = 'noopener';
-			}
-		}
 
 		return [ Spec::block( 'core/image', $this->with_attachment_id( $attributes, $url ) ) ];
 	}
@@ -263,15 +240,7 @@ class TeamMember extends Module implements Covered {
 			$this->typography( $node, 'header', $heading_style, $presets );
 			$heading_style->set_value( [ 'typography', 'textAlign' ], $this->text_align( $node, 'header_text_align', $align, $converter ) );
 
-			$content = esc_html( $name );
-			$link    = self::link( $node );
-
-			if ( '' !== $link ) {
-				$target  = $node->is_on( 'link_option_url_new_window' ) ? ' target="_blank" rel="noopener"' : '';
-				$content = sprintf( '<a href="%s"%s>%s</a>', esc_attr( $link ), $target, $content );
-			}
-
-			$blocks[] = $this->heading_block( $content, $this->heading_level( $node, 'header_level', 4 ), $heading_style );
+			$blocks[] = $this->heading_block( esc_html( $name ), $this->heading_level( $node, 'header_level', 4 ), $heading_style );
 		}
 
 		$position = $node->attr( 'position' );

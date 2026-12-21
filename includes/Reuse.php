@@ -211,8 +211,8 @@ final class Reuse {
 
 	/**
 	 * Counts the shortcodes in content that a plugin registers, or that
-	 * an Elegant Themes plugin such as Bloom or Monarch writes. Divi module
-	 * shortcodes are left out.
+	 * an Elegant Themes plugin such as Bloom or Monarch writes. Module
+	 * shortcodes that the parser reads are left out.
 	 *
 	 * @param string $content Content.
 	 * @param int    $id      Post ID.
@@ -222,7 +222,7 @@ final class Reuse {
 		preg_match_all( Census::TAG_PATTERN, $content, $matches, PREG_SET_ORDER );
 
 		foreach ( $matches as [ , $tag, $rest ] ) {
-			$is_module = str_starts_with( $tag, 'et_pb_' );
+			$is_module = Parser::is_module( $tag );
 			$is_known  = shortcode_exists( $tag ) || str_starts_with( $tag, 'et_' );
 
 			if ( $is_module || ! $is_known ) {

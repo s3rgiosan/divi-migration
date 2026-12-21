@@ -15,7 +15,8 @@ final class Slide {
 	 * @param array[] $blocks     Block specs for the slide's content: heading, text, button, image.
 	 * @param array   $background Background: `image` (URL), `id` (attachment ID or 0), `position`
 	 *                            (CSS, such as `right center`), `size`, `repeat` and `color`
-	 *                            (a preset reference or a CSS color). Empty values are left out.
+	 *                            (a preset reference or a CSS color), and `overlay`, a color over the
+	 *                            image. Empty values are left out.
 	 * @param array   $style      Other styles for the slide container: padding, border, text color.
 	 * @param array   $attributes Shared attributes: `className`, `anchor`, `metadata`.
 	 */

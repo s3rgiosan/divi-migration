@@ -6,7 +6,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Copies the Divi compatibility kit (`kit/` in the plugin) into a block
- * theme: the PHP modules, the stylesheets and the style variation partials.
+ * theme: the PHP modules, the stylesheets, the style variation partials,
+ * and the page templates and template parts.
  *
  * The copy makes the theme independent of this plugin. The PHP files get the
  * theme's namespace, text domain and hook prefix in place of the kit's
@@ -45,6 +46,16 @@ class ThemeKit {
 	 * reads them from this folder.
 	 */
 	const STYLES_DIR = 'styles';
+
+	/**
+	 * Folder of the block templates, relative to the theme.
+	 */
+	const TEMPLATES_DIR = 'templates';
+
+	/**
+	 * Folder of the template parts, relative to the theme.
+	 */
+	const PARTS_DIR = 'parts';
 
 	/**
 	 * Kit folder.
@@ -219,8 +230,10 @@ class ThemeKit {
 			sprintf( 'Merge %s/theme.json into the theme.json:', $this->kit_dir ),
 			"\tsettings.viewport, settings.typography.fluid, settings.custom.diviCompat,",
 			"\tstyles.spacing.blockGap, styles.elements.heading and button,",
-			"\tstyles.blocks core/group and core/columns variations.",
-			"\tSet settings.custom.diviCompat to the Divi site's values: spacing caps from content_width, gutter, tablet and phone body sizes.",
+			"\tstyles.blocks core/group and core/columns variations,",
+			"\tcustomTemplates and templateParts for the page templates and parts.",
+			"\tSet settings.custom.diviCompat to the Divi site's values: spacing caps from content_width, gutter, sidebar width, tablet and phone body sizes.",
+			'Replace parts/sidebar.html with the blocks of the sidebar-1 widget area, and parts/post-header.html and parts/post-comments.html with the blocks of the site\'s single template.',
 		];
 	}
 
@@ -238,7 +251,7 @@ class ThemeKit {
 
 		$files = [];
 
-		foreach ( [ 'php', 'css', 'styles' ] as $folder ) {
+		foreach ( [ 'php', 'css', 'styles', 'templates', 'parts' ] as $folder ) {
 			$dir = $this->kit_dir . '/' . $folder;
 
 			if ( ! is_dir( $dir ) ) {
@@ -273,9 +286,11 @@ class ThemeKit {
 		[ $folder, $rest ] = explode( '/', $relative, 2 );
 
 		$dirs = [
-			'php'    => $options['php_dir'],
-			'css'    => $options['css_dir'],
-			'styles' => self::STYLES_DIR,
+			'php'       => $options['php_dir'],
+			'css'       => $options['css_dir'],
+			'styles'    => self::STYLES_DIR,
+			'templates' => self::TEMPLATES_DIR,
+			'parts'     => self::PARTS_DIR,
 		];
 
 		return $dirs[ $folder ] . '/' . $rest;

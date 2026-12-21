@@ -300,20 +300,24 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The module link links the name and the image, and opens them in a new
-	 * tab when Divi says so.
+	 * The module link is a stretched link at the end of the module's Group,
+	 * named after the person. The name and the image have no link.
 	 *
 	 * @return void
 	 */
 	public function test_module_link(): void {
 		$specs = $this->specs( '[et_pb_team_member name="Jane Roe" image_url="https://example.org/portrait.jpg" link_option_url="/team/jane/" link_option_url_new_window="on"][/et_pb_team_member]' );
 
-		$this->assertSame( '<a href="/team/jane/" target="_blank" rel="noopener">Jane Roe</a>', $this->find( $specs, 'core/heading' )[0]['attributes']['content'] );
+		$this->assertCount( 1, $specs );
+		$this->assertSame( 'has-divi-module-link', $specs[0]['attributes']['className'] );
+		$this->assertSame( 'Jane Roe', $this->find( $specs, 'core/heading' )[0]['attributes']['content'] );
+		$this->assertArrayNotHasKey( 'href', $this->find( $specs, 'core/image' )[0]['attributes'] );
 
-		$image = $this->find( $specs, 'core/image' )[0]['attributes'];
+		$link = end( $specs[0]['innerBlocks'] );
 
-		$this->assertSame( '/team/jane/', $image['href'] );
-		$this->assertSame( '_blank', $image['linkTarget'] );
+		$this->assertSame( 'core/paragraph', $link['name'] );
+		$this->assertSame( 'divi-module-link', $link['attributes']['className'] );
+		$this->assertSame( '<a href="/team/jane/" target="_blank" rel="noopener">Jane Roe</a>', $link['attributes']['content'] );
 	}
 
 	/**

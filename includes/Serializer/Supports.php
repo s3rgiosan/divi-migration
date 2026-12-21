@@ -304,12 +304,13 @@ final class Supports {
 	}
 
 	/**
-	 * Returns the CSS declarations for a style attribute.
+	 * Returns the CSS declarations for a style attribute, such as the hover
+	 * styles in `style[':hover']`.
 	 *
 	 * @param array $style Style attribute.
 	 * @return array<string, string>
 	 */
-	private function declarations( array $style ): array {
+	public function declarations( array $style ): array {
 		// Per-viewport and state styles render on the server.
 		$style = array_filter( $style, fn( $key ) => ! str_starts_with( (string) $key, '@' ) && ! str_starts_with( (string) $key, ':' ), ARRAY_FILTER_USE_KEY );
 

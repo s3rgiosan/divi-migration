@@ -4,4 +4,8 @@
 [et_pb_image module_class="dmg-image-fullwidth" src="{{media:square}}" alt="Example image" force_fullwidth="on"][/et_pb_image]
 [et_pb_image module_class="dmg-image-styled" src="{{media:landscape}}" alt="Example image" border_width_all="4px" border_color_all="#333333" border_radii="on|20px|20px|20px|20px" custom_margin="||60px||false|false"][/et_pb_image]
 [et_pb_image module_class="dmg-image-link" src="{{media:landscape}}" alt="Example image" url="#lorem" max_width="50%"][/et_pb_image]
+[et_pb_image module_class="dmg-image-align-tablet" src="{{media:square}}" alt="Example image" align="right" align_tablet="center" align_phone="left" align_last_edited="on|phone" max_width="300px" _builder_version="4.9.11"][/et_pb_image]
+[et_pb_image module_class="dmg-image-center-mobile" src="{{media:square}}" alt="Example image" always_center_on_mobile="on" max_width="300px"][/et_pb_image]
+[et_pb_image module_class="dmg-image-no-space" src="{{media:landscape}}" alt="Example image" show_bottom_space="off" _builder_version="4.9.11"][/et_pb_image]
+[et_pb_image module_class="dmg-image-space-tablet" src="{{media:landscape}}" alt="Example image" show_bottom_space="off" show_bottom_space_tablet="on" show_bottom_space_last_edited="on|tablet" _builder_version="4.9.11"][/et_pb_image]
 [/et_pb_column][/et_pb_row][/et_pb_section]

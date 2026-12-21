@@ -24,6 +24,7 @@ class Column extends Module implements Covered {
 		$style = new StyleSet();
 
 		$this->design( $node, $style, $converter->presets, [ 'margin' ], $converter );
+		$this->custom_css( $node, $style );
 
 		$attributes          = $this->common_attributes( $node );
 		$attributes['style'] = $style->to_style();
@@ -44,8 +45,9 @@ class Column extends Module implements Covered {
 	public function coverage( string $tag ): array {
 		return [
 			$tag => $this->common_coverage()
-				->merge( $this->design_coverage( [ 'margin' ] ) )
-				->handled( [ 'type' ] ),
+				->merge( $this->design_coverage( [ 'margin' ] ), $this->custom_css_coverage() )
+				->handled( [ 'type' ] )
+				->meta( [ 'saved_specialty_column_type' ], 'type of the specialty column around the inner row; Divi names the inner column classes with it' ),
 		];
 	}
 }

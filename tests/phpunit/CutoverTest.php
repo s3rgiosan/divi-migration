@@ -52,6 +52,7 @@ class CutoverTest extends TestCase {
 		$this->assertSame( '', $config['form_shortcode'] );
 		$this->assertSame( '', $config['verification_option'] );
 		$this->assertFalse( $config['include_classic_editor_types'] );
+		$this->assertSame( [], $config['runtime_options'] );
 	}
 
 	/**

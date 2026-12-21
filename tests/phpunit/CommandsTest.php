@@ -151,15 +151,15 @@ class CommandsTest extends TestCase {
 	}
 
 	/**
-	 * `shortcodes` lists the tags in posts and widgets, without Divi module
-	 * tags, with the code that registers each one.
+	 * `shortcodes` lists the tags in posts and widgets, without the module
+	 * tags that the parser reads, with the code that registers each one.
 	 *
 	 * @return void
 	 */
 	public function test_shortcodes_lists_tags_and_owners(): void {
 		add_shortcode( 'lorem_tag', '__return_empty_string' );
 
-		$post_id = $this->insert_post( '[et_pb_section][et_pb_text][lorem_tag a="b"] [ipsum_tag][/et_pb_text][/et_pb_section] [lorem_tag]', 0, 'page' );
+		$post_id = $this->insert_post( '[et_pb_section][et_pb_text][lorem_tag a="b"] [ipsum_tag][/et_pb_text][post_type_archive post_type="post"][/post_type_archive][/et_pb_section] [lorem_tag]', 0, 'page' );
 		update_option( 'widget_text', [ 2 => [ 'text' => '[ipsum_tag] [/ipsum_tag] [1] <![CDATA[' ] ] );
 
 		$this->command(

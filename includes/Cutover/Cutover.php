@@ -103,6 +103,20 @@ class Cutover {
 	private bool $skip_media;
 
 	/**
+	 * Whether the preview processes of a dry run load the plugins of step 3.
+	 *
+	 * @var bool
+	 */
+	private bool $preview_plugins;
+
+	/**
+	 * Whether the dry run logged that the preview does not load the plugins of step 3.
+	 *
+	 * @var bool
+	 */
+	private bool $plugins_noted = false;
+
+	/**
 	 * Log directory. The `--log-dir` value until the preconditions resolve it.
 	 *
 	 * @var string
@@ -159,6 +173,13 @@ class Cutover {
 	private string $export_file = '';
 
 	/**
+	 * Hash of each option value when a dry run starts, see Options::snapshot().
+	 *
+	 * @var array<string, string>
+	 */
+	private array $options_before = [];
+
+	/**
 	 * STDOUT of the last WP-CLI call.
 	 *
 	 * @var string
@@ -176,7 +197,7 @@ class Cutover {
 	 * Sets up a run.
 	 *
 	 * @param array  $config   Site values, see Config::normalize().
-	 * @param array  $options  Options: dry_run, from, yes, skip_export, skip_media, log_dir.
+	 * @param array  $options  Options: dry_run, from, yes, skip_export, skip_media, preview_plugins, log_dir.
 	 * @param string $login    Administrator login, hidden in the log.
 	 * @param int    $admin_id Administrator ID.
 	 */
@@ -190,6 +211,8 @@ class Cutover {
 		$this->skip_export = ! empty( $options['skip_export'] );
 		$this->skip_media  = ! empty( $options['skip_media'] );
 		$this->log_dir     = (string) ( $options['log_dir'] ?? '' );
+
+		$this->preview_plugins = ! empty( $options['preview_plugins'] );
 	}
 
 	/**
@@ -203,6 +226,10 @@ class Cutover {
 
 		$this->preconditions();
 		$this->confirm();
+
+		if ( $this->dry_run ) {
+			$this->options_before = Options::snapshot();
+		}
 
 		if ( $this->from > 1 && ! $this->dry_run ) {
 			$this->log->line( "Starting at step {$this->from}. Last finished step: {$this->last_done()}." );
@@ -227,7 +254,13 @@ class Cutover {
 		$this->log->line( 'Total time: ' . ( time() - $this->run_start ) . ' seconds.' );
 
 		if ( $this->dry_run ) {
-			$this->log->line( 'Dry run finished. No content, theme, plugin or setting was changed by the command.' );
+			$this->log->line( '== Option check ==' );
+			$diff = Options::diff( $this->options_before, Options::snapshot(), $this->config['runtime_options'] );
+			foreach ( Options::report( $diff ) as $line ) {
+				$this->log->line( $line );
+			}
+			$this->log->line( '' );
+			$this->log->line( 'Dry run finished. The command changed no content, theme or plugin. The option check above lists the options that changed while it ran.' );
 			return;
 		}
 
@@ -618,12 +651,16 @@ class Cutover {
 		$this->log->line( '-- 8a: site settings' );
 		$this->convert_site( $map );
 
+		// A dry run converts nothing, so its passes run in a process that sees the site after step 7.
+		$preview = $this->dry_run ? $this->preview_spec( 7 ) : null;
+
 		$this->log->line( '-- 8b: builder content, dry run' );
-		$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, ...$include, $map, '--format=json' ] );
+		$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, ...$include, $map, '--format=json' ], $preview );
 
 		$this->log->line( '-- 8c: builder content' );
 		if ( $this->dry_run ) {
 			$this->log->line( '[dry-run] would run: wp divi-migration convert ' . implode( ' ', [ $builder, ...$include, $map, '--format=json' ] ) );
+			$this->log->line( '[dry-run] The real pass converts the posts that 8b reports as converted.' );
 		} else {
 			$this->convert_pass( 'builder', false, [ $builder, ...$include, $map, '--format=json' ] );
 		}
@@ -632,7 +669,7 @@ class Cutover {
 		if ( empty( $this->config['classic_types'] ) ) {
 			$this->log->line( 'No classic post types are set. Nothing to do.' );
 		} elseif ( $this->dry_run ) {
-			$this->convert_pass( 'classic dry run', true, [ '--classic', '--dry-run', $classic, ...$include, $map, '--format=json' ] );
+			$this->convert_pass( 'classic dry run', true, [ '--classic', '--dry-run', $classic, ...$include, $map, '--format=json' ], $preview );
 		} else {
 			$this->convert_pass( 'classic', false, [ '--classic', $classic, ...$include, $map, '--format=json' ] );
 		}
@@ -763,7 +800,14 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * @return void
 	 */
 	private function step_13(): void {
-		$this->mut( [ 'divi-migration', 'fixes' ] );
+		if ( ! $this->dry_run ) {
+			$this->wpx( [ 'divi-migration', 'fixes' ] );
+			return;
+		}
+
+		// The fixes read the content that step 8 would save, in a process that sees the site after step 12.
+		$this->log->line( '[dry-run] would run: wp divi-migration fixes' );
+		$this->wpx( [ 'divi-migration', 'fixes', '--dry-run', '--preview' ], false, $this->preview_spec( 12 ) );
 	}
 
 	/**
@@ -801,13 +845,14 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	/**
 	 * Runs one converter pass and checks its counts.
 	 *
-	 * @param string $label    Pass name for the log and the report file.
-	 * @param bool   $dry_pass Whether the pass is the converter's own dry run.
-	 * @param array  $args     `convert` arguments.
+	 * @param string     $label    Pass name for the log and the report file.
+	 * @param bool       $dry_pass Whether the pass is the converter's own dry run.
+	 * @param array      $args     `convert` arguments.
+	 * @param array|null $preview  Preview spec for the process, see Preview::spec(). Null for none.
 	 * @return void
 	 */
-	private function convert_pass( string $label, bool $dry_pass, array $args ): void {
-		$code = $this->wp( array_merge( [ 'divi-migration', 'convert' ], $args ), true );
+	private function convert_pass( string $label, bool $dry_pass, array $args, ?array $preview = null ): void {
+		$code = $this->wp( array_merge( [ 'divi-migration', 'convert' ], $args ), true, $preview );
 		if ( '' !== $this->err ) {
 			$this->log->line( $this->err );
 		}
@@ -844,7 +889,7 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 			}
 
 			if ( $dry_pass ) {
-				$this->log->line( "WARNING: {$label} reports failures. The theme is not switched yet, so a real run can differ." );
+				$this->log->line( "WARNING: {$label} reports failures. The real pass stops on them." );
 				return;
 			}
 			$this->stop( "{$label}: {$counts['failed']} posts failed." );
@@ -891,6 +936,30 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 			default:
 				$this->log->line( "WARNING: no readable sidebars_widgets snapshot from before the switch is in {$this->log_dir}. The widget check cannot run." );
 		}
+	}
+
+	/**
+	 * Builds the preview spec of the site after a step.
+	 *
+	 * @param int $step Last step that the preview applies.
+	 * @return array Spec, see Preview::spec().
+	 */
+	private function preview_spec( int $step ): array {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$theme    = wp_get_theme( $this->config['new_theme'] );
+		$template = $theme->exists() ? $theme->get_template() : $this->config['new_theme'];
+
+		$spec = Preview::spec( $this->config, $step, array_keys( get_plugins() ), $template, $this->preview_plugins );
+
+		if ( ! $this->plugins_noted && [] !== $spec['skipped'] ) {
+			$this->plugins_noted = true;
+			$this->log->line( 'NOTE: the preview does not load the plugins that step 3 activates: ' . implode( ', ', $spec['skipped'] ) . '. Counts and fixes can differ from a real run for content that needs them. Pass --preview-plugins to load them.' );
+		}
+
+		return $spec;
 	}
 
 	/**
@@ -1037,31 +1106,46 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * the arguments. The log shows only the arguments, so it never shows the
 	 * user value.
 	 *
-	 * @param string[] $args  Command and arguments, without `wp`.
-	 * @param bool     $quiet Whether to keep the output off the screen and out of the log.
+	 * With a preview spec, the process loads preview-boot.php with `--require`
+	 * and reads the spec from the environment, see Preview.
+	 *
+	 * @param string[]   $args    Command and arguments, without `wp`.
+	 * @param bool       $quiet   Whether to keep the output off the screen and out of the log.
+	 * @param array|null $preview Preview spec, see Preview::spec(). Null for none.
 	 * @return int Exit code. STDOUT is in $out, STDERR in $err.
 	 */
-	private function wp( array $args, bool $quiet = false ): int {
+	private function wp( array $args, bool $quiet = false, ?array $preview = null ): int {
 		$this->log->line( '$ wp ' . implode( ' ', $args ) );
 
 		$config   = WP_CLI::get_config();
 		$globals  = self::global_args( is_array( $config ) ? $config : [] );
 		$err_file = (string) tempnam( sys_get_temp_dir(), 'divi-cutover-err' );
 		$command  = implode( ' ', array_map( 'escapeshellarg', $args ) ) . ' 2>' . escapeshellarg( $err_file );
+		if ( null !== $preview ) {
+			$this->log->line( Preview::describe( $preview ) );
+			$command = '--require=' . escapeshellarg( __DIR__ . '/preview-boot.php' ) . " {$command}";
+			putenv( Preview::ENV . '=' . wp_json_encode( $preview ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- The launched process inherits the environment.
+		}
 		if ( '' !== $globals ) {
 			// In front of the command, so WP-CLI reads them as global parameters also in strict
 			// arguments mode. They come after the copies that WP-CLI adds, so their values win.
 			$command = "{$globals} {$command}";
 		}
 
-		$result = WP_CLI::runcommand(
-			$command,
-			[
-				'launch'     => true,
-				'return'     => 'all',
-				'exit_error' => false,
-			]
-		);
+		try {
+			$result = WP_CLI::runcommand(
+				$command,
+				[
+					'launch'     => true,
+					'return'     => 'all',
+					'exit_error' => false,
+				]
+			);
+		} finally {
+			if ( null !== $preview ) {
+				putenv( Preview::ENV ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- Removes the variable again.
+			}
+		}
 
 		$this->out = trim( (string) $result->stdout );
 		$this->err = trim( (string) file_get_contents( $err_file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
@@ -1078,12 +1162,13 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	/**
 	 * Runs a WP-CLI command and stops when it fails.
 	 *
-	 * @param string[] $args  Command and arguments, without `wp`.
-	 * @param bool     $quiet Whether to keep the output off the screen and out of the log.
+	 * @param string[]   $args    Command and arguments, without `wp`.
+	 * @param bool       $quiet   Whether to keep the output off the screen and out of the log.
+	 * @param array|null $preview Preview spec, see Preview::spec(). Null for none.
 	 * @return void
 	 */
-	private function wpx( array $args, bool $quiet = false ): void {
-		$code = $this->wp( $args, $quiet );
+	private function wpx( array $args, bool $quiet = false, ?array $preview = null ): void {
+		$code = $this->wp( $args, $quiet, $preview );
 		if ( 0 !== $code ) {
 			$this->stop( "command failed with exit code {$code}: wp " . implode( ' ', $args ) );
 		}

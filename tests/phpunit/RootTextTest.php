@@ -68,4 +68,36 @@ class RootTextTest extends WP_UnitTestCase {
 
 		$this->assertSame( count( $without ), count( $with ) );
 	}
+
+	/**
+	 * A shortcode that wraps top-level sections is dropped, and the report
+	 * notes it.
+	 *
+	 * @return void
+	 */
+	public function test_wrapping_shortcode_at_root_is_dropped(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[lorem_restrict level="2"][et_pb_section][et_pb_text]Alpha[/et_pb_text][/et_pb_section][et_pb_section][et_pb_text]Beta[/et_pb_text][/et_pb_section][/lorem_restrict]' );
+		$markup    = $converter->serializer()->serialize( $specs );
+
+		$this->assertStringNotContainsString( 'lorem_restrict', $markup );
+		$this->assertStringContainsString( 'Alpha', $markup );
+		$this->assertStringContainsString( 'Beta', $markup );
+		$this->assertSame( 1, $converter->report()['root']['wrapping shortcode dropped: [lorem_restrict]'] ?? 0 );
+	}
+
+	/**
+	 * A shortcode that does not wrap sections stays where it is.
+	 *
+	 * @return void
+	 */
+	public function test_shortcode_not_wrapping_sections_stays_at_root(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[lorem_box]Lorem[/lorem_box][et_pb_section][et_pb_text]Alpha[/et_pb_text][/et_pb_section][lorem_note]' );
+		$markup    = $converter->serializer()->serialize( $specs );
+
+		$this->assertStringContainsString( '[lorem_box]Lorem[/lorem_box]', $markup );
+		$this->assertStringContainsString( '[lorem_note]', $markup );
+		$this->assertSame( [], array_filter( array_keys( $converter->report()['root'] ?? [] ), fn( string $note ) => str_starts_with( $note, 'wrapping shortcode' ) ) );
+	}
 }

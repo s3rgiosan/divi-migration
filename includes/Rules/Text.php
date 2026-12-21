@@ -57,9 +57,21 @@ class Text extends Module implements Covered {
 			foreach ( range( 1, 6 ) as $level ) {
 				$key = 'core/heading:' . $level;
 
-				if ( isset( $apply[ $key ] ) ) {
-					$apply[ $key ] = array_replace_recursive( [ 'style' => $alignment->to_style() ], $apply[ $key ] );
+				if ( ! isset( $apply[ $key ] ) ) {
+					continue;
 				}
+
+				$module_align  = $alignment->to_style();
+				$heading_align = $apply[ $key ]['style']['typography']['textAlign'] ?? '';
+
+				// A heading's own alignment applies at every width, over the module's tablet and phone alignment.
+				foreach ( [ '@tablet', '@mobile' ] as $state ) {
+					if ( '' !== $heading_align && isset( $module_align[ $state ]['typography']['textAlign'] ) ) {
+						$apply[ $key ]['style'][ $state ]['typography']['textAlign'] ??= $heading_align;
+					}
+				}
+
+				$apply[ $key ] = array_replace_recursive( [ 'style' => $module_align ], $apply[ $key ] );
 			}
 		}
 
@@ -77,7 +89,9 @@ class Text extends Module implements Covered {
 			}
 		);
 
-		return $this->wrap( $node, $specs, $wrapper, $this->common_attributes( $node, $converter->settings->class_name( 'text' ) ) );
+		$attributes = $this->with_text_shadow( $node, 'text', $this->common_attributes( $node, $converter->settings->class_name( 'text' ) ), $presets );
+
+		return $this->wrap( $node, $specs, $wrapper, $attributes );
 	}
 
 	/**
@@ -95,10 +109,17 @@ class Text extends Module implements Covered {
 		);
 
 		foreach ( range( 1, 6 ) as $level ) {
-			$declared->merge( $this->typography_coverage( 1 === $level ? 'header' : 'header_' . $level ) );
+			$prefix = 1 === $level ? 'header' : 'header_' . $level;
+
+			$declared->merge( $this->typography_coverage( $prefix ), $this->text_shadow_coverage( $prefix ), $this->alignment_coverage( $prefix . '_text_align', Declaration::RESPONSIVE ) );
 		}
 
-		return [ $tag => $declared->handled( [ 'link_text_color' ] ) ];
+		return [
+			$tag => $declared
+				->merge( $this->text_shadow_coverage( 'text' ) )
+				->handled( [ 'link_text_color' ] )
+				->meta( [ 'text_text_align' ], 'Divi does not print the text alignment of the body text' ),
+		];
 	}
 
 	/**
@@ -119,9 +140,12 @@ class Text extends Module implements Covered {
 			$style  = new StyleSet();
 
 			$this->typography( $node, $prefix, $style, $converter->presets );
+			$style->set( [ 'typography', 'textAlign' ], $this->alignment( $node, $prefix . '_text_align', $converter ) );
 
-			if ( ! $style->is_empty() ) {
-				$apply[ 'core/heading:' . $level ] = [ 'style' => $style->to_style() ];
+			$attributes = $this->with_text_shadow( $node, $prefix, $style->is_empty() ? [] : [ 'style' => $style->to_style() ], $converter->presets );
+
+			if ( [] !== $attributes ) {
+				$apply[ 'core/heading:' . $level ] = $attributes;
 			}
 		}
 
