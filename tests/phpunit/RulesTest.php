@@ -623,6 +623,44 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In a row with its own width, the saved markup of a module carries the
+	 * space below it. A Custom HTML block has no margin support, so it keeps
+	 * the theme's space. With gutter 1, modules have no desktop space and
+	 * 30px on tablets and phones. A row with a width on tablets and phones
+	 * only has the theme's content size on desktop, so its modules get no
+	 * margins.
+	 *
+	 * @return void
+	 */
+	public function test_module_margins_in_sized_row_markup(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[et_pb_row width="60%"][et_pb_column type="1_2"][et_pb_text]A[/et_pb_text][et_pb_code]<span>raw</span>[/et_pb_code][et_pb_text]B[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]C[/et_pb_text][/et_pb_column][/et_pb_row]' );
+		$column    = $specs[0]['innerBlocks'][0]['innerBlocks'][0]['innerBlocks'];
+		$markup    = $converter->serializer()->serialize( $specs );
+
+		$this->assertSame( 'core/html', $column[1]['name'] );
+		$this->assertArrayNotHasKey( 'style', $column[1]['attributes'] );
+		$this->assertStringContainsString( '<div class="wp-block-group is-style-text" style="margin-bottom:5.82%">', $markup );
+		$this->assertStringContainsString( '"@tablet":{"spacing":{"margin":{"bottom":"30px"}}}', $markup );
+		$this->assertStringContainsString( "<!-- wp:html -->\n<span>raw</span>\n<!-- /wp:html -->", $markup );
+
+		$gutter_1 = $this->specs( '[et_pb_row max_width="800px" use_custom_gutter="on" gutter_width="1"][et_pb_column type="4_4"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][/et_pb_row]' )[0]['innerBlocks'][0]['attributes']['style'];
+
+		$this->assertSame( '0px', $gutter_1['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $gutter_1['@tablet']['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $gutter_1['@mobile']['spacing']['margin']['bottom'] );
+
+		$tablet  = 'width_tablet="80%" width_phone="" width_last_edited="on|tablet"';
+		$single  = $this->specs( '[et_pb_row ' . $tablet . '][et_pb_column type="4_4"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][/et_pb_row]' )[0];
+		$columns = $this->specs( '[et_pb_row ' . $tablet . '][et_pb_column type="1_2"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]C[/et_pb_text][/et_pb_column][/et_pb_row]' )[0];
+
+		$this->assertSame( 'wide', $single['attributes']['align'] );
+		$this->assertArrayNotHasKey( 'margin', $single['innerBlocks'][0]['attributes']['style']['spacing'] ?? [] );
+		$this->assertSame( 'wide', $columns['attributes']['align'] );
+		$this->assertArrayNotHasKey( 'margin', $columns['innerBlocks'][0]['innerBlocks'][0]['innerBlocks'][0]['attributes']['style']['spacing'] ?? [] );
+	}
+
+	/**
 	 * A blurb's content is centred and at most 550px wide, as in Divi, or the
 	 * blurb's content width per viewport. A bare number is in pixels, and a
 	 * tablet width without a phone width applies to phones too.

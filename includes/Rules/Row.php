@@ -9,6 +9,7 @@ use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
+use WP_Block_Type_Registry;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -86,7 +87,7 @@ class Row extends Module {
 			$sized = $this->sized( $node, $attributes );
 			$size  = $sized['layout']['contentSize'] ?? '';
 
-			if ( $sized !== $attributes && '' !== $size ) {
+			if ( '' !== $size ) {
 				$inner = self::module_margins( $inner, self::sized_module_gap( $gap, $size ) );
 			}
 
@@ -110,14 +111,17 @@ class Row extends Module {
 		// A row with its own width wraps its columns in a Group that holds the size.
 		$sized['style'] = array_replace_recursive( $style->to_style(), $sized['style'] ?? [] );
 
-		foreach ( $columns as &$column ) {
-			$width = (float) ( $column['attributes']['width'] ?? 0 );
+		// Without a desktop width, the row has the theme's content size on desktop, and the theme's space between modules fits.
+		if ( isset( $sized['layout']['contentSize'] ) ) {
+			foreach ( $columns as &$column ) {
+				$width = (float) ( $column['attributes']['width'] ?? 0 );
 
-			if ( 'core/column' === ( $column['name'] ?? '' ) && $width > 0 ) {
-				$column['innerBlocks'] = self::module_margins( $column['innerBlocks'] ?? [], self::module_gap( $gap, $width ) );
+				if ( 'core/column' === ( $column['name'] ?? '' ) && $width > 0 ) {
+					$column['innerBlocks'] = self::module_margins( $column['innerBlocks'] ?? [], self::module_gap( $gap, $width )['desktop'] );
+				}
 			}
+			unset( $column );
 		}
-		unset( $column );
 
 		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => self::gap( $gap ) ] ] ], $columns );
 
@@ -337,17 +341,16 @@ class Row extends Module {
 	 *
 	 * @param string $gap  Column gap, as a percentage of the row.
 	 * @param string $size Row's content size, such as `800px` or `min(60%, 800px)`.
-	 * @return array{desktop: string, tablet: string, phone: string}
+	 * @return string Desktop space between modules.
 	 */
-	private static function sized_module_gap( string $gap, string $size ): array {
-		$module_gap = self::module_gap( $gap, 100 );
-		$share      = round( (float) $gap / 200, 5 );
+	private static function sized_module_gap( string $gap, string $size ): string {
+		$share = round( (float) $gap / 200, 5 );
 
-		if ( $share > 0 ) {
-			$module_gap['desktop'] = sprintf( 'calc(%s * %s)', $size, $share );
+		if ( $share <= 0 ) {
+			return '0px';
 		}
 
-		return $module_gap;
+		return sprintf( 'calc(%s * %s)', $size, $share );
 	}
 
 	/**
@@ -355,36 +358,58 @@ class Row extends Module {
 	 * column, as a bottom margin per viewport.
 	 *
 	 * The theme's stylesheet spaces modules by the theme's content size. A
-	 * row with its own width needs its own space, so the blocks of such a
-	 * row get it as their style. A block with its own bottom margin keeps
-	 * it, as in Divi. A bottom margin for tablets or phones also stays.
+	 * row with its own width needs its own space on desktop, so the blocks
+	 * of such a row get it as their style. The inline desktop margin also
+	 * applies on tablets and phones, so those get Divi's 30px. A block with
+	 * its own bottom margin keeps it, as in Divi, and so does a bottom
+	 * margin for tablets or phones. A block without bottom margin support,
+	 * such as Custom HTML or a synced pattern, and a spec that is not a
+	 * block keep the theme's space.
 	 *
-	 * @param array[]                                               $specs Block specs of a column.
-	 * @param array{desktop: string, tablet: string, phone: string} $gap   Space between modules per viewport.
+	 * @param array[] $specs   Block specs of a column.
+	 * @param string  $desktop Desktop space between modules.
 	 * @return array[]
 	 */
-	private static function module_margins( array $specs, array $gap ): array {
+	private static function module_margins( array $specs, string $desktop ): array {
 		$last = array_key_last( $specs );
 
 		foreach ( $specs as $index => &$spec ) {
-			if ( $index === $last || isset( $spec['attributes']['style']['spacing']['margin']['bottom'] ) ) {
+			if ( $index === $last || isset( $spec['attributes']['style']['spacing']['margin']['bottom'] ) || ! self::has_bottom_margin( $spec ) ) {
 				continue;
 			}
 
-			$spec['attributes']['style']['spacing']['margin']['bottom'] = $gap['desktop'];
+			$spec['attributes']['style']['spacing']['margin']['bottom'] = $desktop;
 
-			foreach ( [
-				'@tablet' => 'tablet',
-				'@mobile' => 'phone',
-			] as $state => $viewport ) {
+			foreach ( [ '@tablet', '@mobile' ] as $state ) {
 				if ( ! isset( $spec['attributes']['style'][ $state ]['spacing']['margin']['bottom'] ) ) {
-					$spec['attributes']['style'][ $state ]['spacing']['margin']['bottom'] = $gap[ $viewport ];
+					$spec['attributes']['style'][ $state ]['spacing']['margin']['bottom'] = self::STACKED_GAP;
 				}
 			}
 		}
 		unset( $spec );
 
 		return $specs;
+	}
+
+	/**
+	 * Whether a spec is a block whose type supports a bottom margin.
+	 *
+	 * The margin support is `true` or a list of sides.
+	 *
+	 * @param array $spec Block spec.
+	 * @return bool
+	 */
+	private static function has_bottom_margin( array $spec ): bool {
+		$name = $spec['name'] ?? '';
+
+		if ( '' === $name ) {
+			return false;
+		}
+
+		$type    = WP_Block_Type_Registry::get_instance()->get_registered( $name );
+		$support = block_has_support( $type, [ 'spacing', 'margin' ] );
+
+		return true === $support || ( is_array( $support ) && in_array( 'bottom', $support, true ) );
 	}
 
 	/**
