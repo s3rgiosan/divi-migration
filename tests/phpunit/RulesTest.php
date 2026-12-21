@@ -589,6 +589,40 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In a row with its own width, each module but the last of a column has
+	 * Divi's desktop space below it: half the column gap of the row, as a
+	 * share of the row width. In a one-column row the row width is the row's
+	 * content size; in columns the space is a share of the column width. On
+	 * tablets and phones the space is 30px. A module's own bottom margin
+	 * stays, also on tablets and phones, and a row without its own width
+	 * gets no margins.
+	 *
+	 * @return void
+	 */
+	public function test_module_margins_in_sized_row(): void {
+		$modules = '[et_pb_text]A[/et_pb_text][et_pb_text custom_margin="|||" custom_margin_tablet="||12px|" custom_margin_last_edited="on|tablet"]B[/et_pb_text][et_pb_text custom_margin="||10px|"]C[/et_pb_text][et_pb_text]D[/et_pb_text]';
+		$single  = $this->specs( '[et_pb_row max_width="800px"][et_pb_column type="4_4"]' . $modules . '[/et_pb_column][/et_pb_row]' )[0]['innerBlocks'];
+		$columns = $this->specs( '[et_pb_row width="60%"][et_pb_column type="1_2"]' . $modules . '[/et_pb_column][et_pb_column type="1_2"][et_pb_text]E[/et_pb_text][/et_pb_column][/et_pb_row]' )[0]['innerBlocks'][0]['innerBlocks'];
+		$plain   = $this->specs( '[et_pb_row][et_pb_column type="4_4"]' . $modules . '[/et_pb_column][/et_pb_row]' )[0]['innerBlocks'];
+
+		$this->assertSame( 'calc(800px * 0.0275)', $single[0]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $single[0]['attributes']['style']['@tablet']['spacing']['margin']['bottom'] );
+		$this->assertSame( '30px', $single[0]['attributes']['style']['@mobile']['spacing']['margin']['bottom'] );
+		$this->assertSame( 'calc(800px * 0.0275)', $single[1]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( '12px', $single[1]['attributes']['style']['@tablet']['spacing']['margin']['bottom'] );
+		$this->assertSame( '12px', $single[1]['attributes']['style']['@mobile']['spacing']['margin']['bottom'] );
+		$this->assertSame( '10px', $single[2]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertArrayNotHasKey( '@tablet', $single[2]['attributes']['style'] );
+		$this->assertArrayNotHasKey( 'margin', $single[3]['attributes']['style']['spacing'] ?? [] );
+
+		$this->assertSame( '5.82%', $columns[0]['innerBlocks'][0]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertArrayNotHasKey( 'margin', $columns[0]['innerBlocks'][3]['attributes']['style']['spacing'] ?? [] );
+		$this->assertArrayNotHasKey( 'margin', $columns[1]['innerBlocks'][0]['attributes']['style']['spacing'] ?? [] );
+
+		$this->assertArrayNotHasKey( 'margin', $plain[0]['attributes']['style']['spacing'] ?? [] );
+	}
+
+	/**
 	 * A blurb's content is centred and at most 550px wide, as in Divi, or the
 	 * blurb's content width per viewport. A bare number is in pixels, and a
 	 * tablet width without a phone width applies to phones too.

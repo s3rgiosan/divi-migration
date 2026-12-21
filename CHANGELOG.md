@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Modules in a row with its own width have Divi's space between them on desktop: half the row's column gap, as a share of the row's width. The theme's space between modules follows the theme's content width, so these modules were too far apart.
+
+### Changed
+
+- The skill's layout model and module map say that modules in a row with its own width get their space as a bottom margin.
+
 ## [1.3.0] - 2026-12-20
 
 ### Added
