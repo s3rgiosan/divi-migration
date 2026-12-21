@@ -478,6 +478,10 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( '19px', $card['spacing']['padding']['top'] );
 		$this->assertSame( '0px', $title['@mobile']['spacing']['padding']['bottom'] );
 		$this->assertArrayNotHasKey( 'padding', $title['spacing'] ?? [] );
+
+		$list = $this->find( $this->specs( '[et_pb_blog][/et_pb_blog]' ), 'core/post-template' )[0]['innerBlocks'][0]['attributes'];
+
+		$this->assertArrayNotHasKey( 'style', $list );
 	}
 
 	/**
@@ -652,6 +656,37 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $control['innerBlocks'] );
 		$this->assertSame( '50px', $control['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
+	}
+
+	/**
+	 * A side margin on phones only, or on one side only, also puts the row in
+	 * a wide-aligned Group. In a section with its own width, the wrappers sit
+	 * in the section Group inside the full-width Group. A sized row without
+	 * side margins is not wrapped.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_on_one_side_or_phones(): void {
+		$phone   = 'custom_margin_phone="|||20px|false|false" custom_margin_last_edited="on|phone"';
+		$wrapper = $this->specs( '[et_pb_section max_width="900px"][et_pb_row max_width="800px"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][et_pb_row ' . $phone . '][et_pb_column type="4_4"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		$this->assertSame( 'full', $wrapper['attributes']['align'] );
+		$this->assertSame( '900px', $wrapper['attributes']['layout']['contentSize'] );
+
+		[ $sized, $row_wrapper ] = $wrapper['innerBlocks'][0]['innerBlocks'];
+
+		$this->assertSame( '100%', $wrapper['innerBlocks'][0]['attributes']['layout']['wideSize'] );
+		$this->assertSame( 'wide', $sized['attributes']['align'] );
+		$this->assertSame( '800px', $sized['attributes']['layout']['contentSize'] );
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [ 'type' => 'constrained' ],
+			],
+			$row_wrapper['attributes']
+		);
+		$this->assertSame( '20px', $row_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin']['left'] );
+		$this->assertArrayNotHasKey( 'right', $row_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin'] );
 	}
 
 	/**
