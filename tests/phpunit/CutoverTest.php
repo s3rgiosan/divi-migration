@@ -6,6 +6,11 @@ use InvalidArgumentException;
 use S3S\WP\DiviMigration\Cutover\Config;
 use S3S\WP\DiviMigration\Cutover\Cutover;
 use S3S\WP\DiviMigration\Cutover\Log;
+use S3S\WP\DiviMigration\Cutover\Options;
+use ReflectionMethod;
+use ReflectionProperty;
+use WP_CLI;
+use WP_CLI_Halt;
 
 /**
  * Tests the parts of the cutover that run without WP-CLI processes: the site
@@ -52,6 +57,7 @@ class CutoverTest extends TestCase {
 		$this->assertSame( '', $config['form_shortcode'] );
 		$this->assertSame( '', $config['verification_option'] );
 		$this->assertFalse( $config['include_classic_editor_types'] );
+		$this->assertSame( [], $config['runtime_options'] );
 	}
 
 	/**
@@ -294,5 +300,72 @@ class CutoverTest extends TestCase {
 		$this->assertSame( 'missing', Cutover::compare_widgets( null, '{"sidebar-1":[]}' ) );
 		$this->assertSame( 'same', Cutover::compare_widgets( "{\"sidebar-1\":[]}\n", '{"sidebar-1":[]}' ) );
 		$this->assertSame( 'changed', Cutover::compare_widgets( '{"sidebar-1":["text-2"]}', '{"sidebar-1":[]}' ) );
+	}
+
+	/**
+	 * A dry run that stops after its option snapshot logs the option check
+	 * before it halts.
+	 *
+	 * @return void
+	 */
+	public function test_dry_run_stop_logs_the_option_check(): void {
+		$cutover = new Cutover( Config::normalize( self::MINIMAL ), [ 'dry_run' => true ], 'admin', 1 );
+
+		$this->set_private( $cutover, 'options_before', Options::snapshot() );
+		$this->set_private( $cutover, 'options_taken', true );
+
+		try {
+			$this->call_stop( $cutover );
+			$this->fail( 'stop() must halt.' );
+		} catch ( WP_CLI_Halt $halt ) {
+			$this->assertSame( 1, $halt->exit_code );
+		}
+
+		$this->assertContains( [ 'log', '== Option check ==' ], WP_CLI::$messages );
+	}
+
+	/**
+	 * A stop before the option snapshot, or in a real run, logs no option
+	 * check.
+	 *
+	 * @return void
+	 */
+	public function test_stop_without_a_snapshot_logs_no_option_check(): void {
+		foreach ( [ true, false ] as $dry_run ) {
+			WP_CLI::reset();
+
+			$cutover = new Cutover( Config::normalize( self::MINIMAL ), [ 'dry_run' => $dry_run ], 'admin', 1 );
+
+			try {
+				$this->call_stop( $cutover );
+			} catch ( WP_CLI_Halt $halt ) {
+				$this->assertSame( 1, $halt->exit_code );
+			}
+
+			$this->assertNotContains( [ 'log', '== Option check ==' ], WP_CLI::$messages );
+		}
+	}
+
+	/**
+	 * Calls the private `stop()` method.
+	 *
+	 * @param Cutover $cutover Cutover.
+	 * @return void
+	 */
+	private function call_stop( Cutover $cutover ): void {
+		( new ReflectionMethod( $cutover, 'stop' ) )->invoke( $cutover, 'Lorem ipsum.' );
+	}
+
+	/**
+	 * Sets a private property.
+	 *
+	 * @param Cutover $cutover Cutover.
+	 * @param string  $name    Property name.
+	 * @param mixed   $value   Value.
+	 * @return void
+	 */
+	private function set_private( Cutover $cutover, string $name, $value ): void {
+		$property = new ReflectionProperty( $cutover, $name );
+		$property->setValue( $cutover, $value );
 	}
 }

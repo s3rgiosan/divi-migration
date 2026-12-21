@@ -6,8 +6,10 @@ use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
+use S3S\WP\DiviMigration\Styles\CustomCss;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Styles\StyleSet;
+use S3S\WP\DiviMigration\Styles\TextShadow;
 use S3S\WP\DiviMigration\Styles\Values;
 use S3S\WP\DiviMigration\Targets\Css;
 use S3S\WP\DiviMigration\Targets\Target;
@@ -55,6 +57,98 @@ abstract class Module implements Rule {
 		'has-large-icon-size'  => 36,
 		'has-huge-icon-size'   => 48,
 	];
+
+	/**
+	 * Section, row and column tags.
+	 */
+	const STRUCTURE_TAGS = [ 'et_pb_section', 'et_pb_row', 'et_pb_row_inner', 'et_pb_column', 'et_pb_column_inner' ];
+
+	/**
+	 * Divi's custom CSS settings that apply to the module itself, and the
+	 * rule each one becomes in the block's custom CSS. Other `custom_css_*`
+	 * settings style parts inside the module.
+	 */
+	const CUSTOM_CSS_SLOTS = [
+		'custom_css_main_element' => '%s',
+		'custom_css_before'       => "&::before {\n%s\n}",
+		'custom_css_after'        => "&::after {\n%s\n}",
+	];
+
+	/**
+	 * Theme kit class of a button on Divi's dark background layout.
+	 */
+	const DARK_LAYOUT_CLASS = 'has-divi-dark-layout';
+
+	/**
+	 * Divi's default background layout of the modules whose buttons follow
+	 * it. Other modules default to `light`.
+	 */
+	const BUTTON_LAYOUT_DEFAULTS = [
+		'et_pb_cta'              => 'dark',
+		'et_pb_fullwidth_header' => 'dark',
+		'et_pb_slide'            => 'dark',
+	];
+
+	/**
+	 * Modules that Divi gives no module link.
+	 */
+	const NO_MODULE_LINK_TAGS = [ 'et_pb_button', 'et_pb_image', 'et_pb_fullwidth_image', 'et_pb_video', 'et_pb_search', 'et_pb_social_media_follow' ];
+
+	/**
+	 * Theme kit class of a module's container that holds the module link.
+	 */
+	const MODULE_LINK_WRAPPER_CLASS = 'has-divi-module-link';
+
+	/**
+	 * Theme kit class of the paragraph that holds the module link.
+	 */
+	const MODULE_LINK_CLASS = 'divi-module-link';
+
+	/**
+	 * Divi's filter and blend mode settings, with their defaults. Divi
+	 * applies the `child_` variants to a module's image.
+	 */
+	const FILTER_DEFAULTS = [
+		'filter_hue_rotate' => '0deg',
+		'filter_saturate'   => '100%',
+		'filter_brightness' => '100%',
+		'filter_contrast'   => '100%',
+		'filter_invert'     => '0%',
+		'filter_sepia'      => '0%',
+		'filter_opacity'    => '100%',
+		'filter_blur'       => '0px',
+		'mix_blend_mode'    => 'normal',
+	];
+
+	/**
+	 * The Divi version that moved the Image module's `animation` setting to
+	 * `animation_style` and the other animation settings.
+	 */
+	const ANIMATION_VERSION = '3.0.72';
+
+	/**
+	 * Divi's background gradient settings, besides the switch
+	 * `use_background_color_gradient`.
+	 */
+	const GRADIENT_SETTINGS = [ 'background_color_gradient_type', 'background_color_gradient_direction', 'background_color_gradient_direction_radial', 'background_color_gradient_start', 'background_color_gradient_end', 'background_color_gradient_start_position', 'background_color_gradient_end_position', 'background_color_gradient_overlays_image' ];
+
+	/**
+	 * Button length settings that have a hover value, keyed by attribute
+	 * suffix, mapped to their style path.
+	 */
+	const BUTTON_HOVER_LENGTHS = [
+		'_text_size'      => [ 'typography', 'fontSize' ],
+		'_letter_spacing' => [ 'typography', 'letterSpacing' ],
+		'_border_width'   => [ 'border', 'width' ],
+		'_border_radius'  => [ 'border', 'radius' ],
+	];
+
+	/**
+	 * Button settings that only change Divi's button icon, which has no
+	 * block equivalent: on, the icon, its place, and whether it shows on
+	 * hover only.
+	 */
+	const BUTTON_ICON_SUFFIXES = [ '_use_icon', '_icon', '_icon_placement', '_on_hover', '_icon_color' ];
 
 	/**
 	 * Target that the rule's coverage follows, or null when the coverage
@@ -119,6 +213,253 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Applies the settings that Divi gives every module to the blocks of a
+	 * converted module: the module's custom CSS, the module link, and the
+	 * report notes of the entrance animation and the CSS filters, which are
+	 * not converted.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param array[]   $specs     Block specs of the module.
+	 * @param Converter $converter Converter, for the report.
+	 * @return array[]
+	 */
+	public function shared_settings( Node $node, array $specs, Converter $converter ): array {
+		if ( self::has_animation( $node ) ) {
+			$converter->note( $node->tag, 'not converted: entrance animation' );
+		}
+
+		$specs = $this->module_custom_css( $node, $specs, $converter );
+
+		foreach ( self::FILTER_DEFAULTS as $name => $default ) {
+			foreach ( [ $name, 'child_' . $name ] as $setting ) {
+				$value = strtolower( $node->attr( $setting ) );
+
+				if ( '' !== $value && strtolower( $default ) !== $value ) {
+					$converter->note( $node->tag, 'not converted: CSS filter' );
+					break 2;
+				}
+			}
+		}
+
+		return $this->module_link( $node, $specs );
+	}
+
+	/**
+	 * Adds a module's own custom CSS (`custom_css_main_element`, `_before`,
+	 * `_after`) to the custom CSS of the module's block, and notes the custom
+	 * CSS of the module's parts, such as `custom_css_title`. Section, row and
+	 * column rules add their own custom CSS.
+	 *
+	 * Divi applies the button module's custom CSS to the button, so it goes
+	 * on the Button block. A module that converts to more than one block, or
+	 * to a block without custom CSS support, keeps a note.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param array[]   $specs     Block specs of the module.
+	 * @param Converter $converter Converter, for the report.
+	 * @return array[]
+	 */
+	private function module_custom_css( Node $node, array $specs, Converter $converter ): array {
+		if ( in_array( $node->tag, self::STRUCTURE_TAGS, true ) ) {
+			return $specs;
+		}
+
+		foreach ( $node->attrs as $name => $value ) {
+			if ( str_starts_with( (string) $name, 'custom_css_' ) && ! isset( self::CUSTOM_CSS_SLOTS[ $name ] ) && '' !== trim( (string) $value ) ) {
+				$converter->note( $node->tag, 'not converted: custom CSS of a module part' );
+				break;
+			}
+		}
+
+		$css = self::custom_css_text( $node );
+
+		if ( '' === $css ) {
+			return $specs;
+		}
+
+		$is_button = 'et_pb_button' === $node->tag;
+		$spec      = 1 === count( $specs ) ? ( $is_button ? ( $specs[0]['innerBlocks'][0] ?? null ) : $specs[0] ) : null;
+		$type      = is_array( $spec ) && isset( $spec['name'] ) ? \WP_Block_Type_Registry::get_instance()->get_registered( (string) $spec['name'] ) : null;
+
+		if ( ! $type instanceof \WP_Block_Type || ! block_has_support( $type, 'customCSS', true ) ) {
+			$converter->note( $node->tag, 'not converted: custom CSS' );
+
+			return $specs;
+		}
+
+		$spec['attributes'] = self::with_class_and_css( $spec['attributes'] ?? [], [ 'style' => [ 'css' => $css ] ] );
+
+		if ( $is_button ) {
+			$specs[0]['innerBlocks'][0] = $spec;
+		} else {
+			$specs[0] = $spec;
+		}
+
+		return $specs;
+	}
+
+	/**
+	 * Declares the settings `shared_settings()` reads for a module type.
+	 *
+	 * @param string $tag Module tag.
+	 * @return Declaration
+	 */
+	public static function shared_settings_coverage( string $tag ): Declaration {
+		$declared = ( new Declaration() )
+			->noted( [ 'animation*' ], 'entrance animation', Declaration::RESPONSIVE )
+			->noted( [ 'custom_css_*' ], 'custom CSS of a module part' )
+			->noted( [ ...array_keys( self::FILTER_DEFAULTS ), ...array_map( fn( string $name ) => 'child_' . $name, array_keys( self::FILTER_DEFAULTS ) ) ], 'CSS filter', Declaration::RESPONSIVE );
+
+		if ( ! in_array( $tag, self::STRUCTURE_TAGS, true ) ) {
+			$declared->handled( array_keys( self::CUSTOM_CSS_SLOTS ), Declaration::DESKTOP, 'the block\'s custom CSS, which needs the edit_css capability to survive an editor save' );
+		}
+
+		if ( ! in_array( $tag, [ ...self::STRUCTURE_TAGS, ...self::NO_MODULE_LINK_TAGS ], true ) ) {
+			$declared->handled( [ 'link_option_url', 'link_option_url_new_window' ], Declaration::DESKTOP, 'a theme kit stretched link over the module' );
+		}
+
+		return $declared;
+	}
+
+	/**
+	 * Whether Divi animates a module when it scrolls into view.
+	 *
+	 * Divi animates a module whose `animation_style` is not `none`. An image
+	 * saved before Divi 3.0.72 keeps the older `animation` setting, which
+	 * Divi reads when `animation_style` is empty: `off` turns it off, and an
+	 * empty value is Divi's `left` on the Image module.
+	 *
+	 * @param Node $node Module node.
+	 * @return bool
+	 */
+	public static function has_animation( Node $node ): bool {
+		$style = $node->attr( 'animation_style' );
+
+		if ( '' !== $style ) {
+			return 'none' !== $style;
+		}
+
+		$version = $node->attr( '_builder_version', Values::LEGACY_BUILDER_VERSION );
+
+		if ( ! in_array( $node->tag, [ 'et_pb_image', 'et_pb_fullwidth_image' ], true ) || version_compare( $version, self::ANIMATION_VERSION, '>=' ) ) {
+			return false;
+		}
+
+		$legacy = $node->attr( 'animation' );
+
+		return '' === $legacy ? 'et_pb_image' === $node->tag : 'off' !== $legacy;
+	}
+
+	/**
+	 * Returns a module's blocks with Divi's module link: a link with the
+	 * module's URL inside the module's container, which the theme kit
+	 * stretches over the container, so the whole module is clickable.
+	 *
+	 * The link sits in a paragraph at the end of the container: a single
+	 * Group or Column the module converts into, or a new Group around the
+	 * module's blocks. A Cover gets a new Group, because the Cover puts its
+	 * inner blocks in an inner container, and the theme kit needs the link
+	 * paragraph as a direct child of the container. Its text, which screen
+	 * readers announce, is the module's first heading, or the link's host, or
+	 * the link itself.
+	 *
+	 * @param Node    $node  Module node.
+	 * @param array[] $specs Block specs of the module.
+	 * @return array[]
+	 */
+	protected function module_link( Node $node, array $specs ): array {
+		$url = self::url( $node->attr( 'link_option_url' ) );
+
+		if ( '' === $url || [] === $specs || in_array( $node->tag, [ ...self::STRUCTURE_TAGS, ...self::NO_MODULE_LINK_TAGS ], true ) ) {
+			return $specs;
+		}
+
+		$target = $node->is_on( 'link_option_url_new_window' ) ? ' target="_blank" rel="noopener"' : '';
+		$link   = Spec::block(
+			'core/paragraph',
+			[
+				'className' => self::MODULE_LINK_CLASS,
+				'content'   => sprintf( '<a href="%s"%s>%s</a>', esc_attr( $url ), $target, esc_html( self::link_name( $specs, $url ) ) ),
+			]
+		);
+
+		$is_container = 1 === count( $specs ) && in_array( $specs[0]['name'] ?? '', [ 'core/group', 'core/column' ], true );
+
+		if ( ! $is_container ) {
+			$wrapper = [
+				'className' => self::MODULE_LINK_WRAPPER_CLASS,
+				'layout'    => [ 'type' => 'default' ],
+			];
+
+			// The new Group takes the wide or full alignment of a single block, so the module keeps its width.
+			if ( 1 === count( $specs ) && in_array( $specs[0]['attributes']['align'] ?? '', [ 'wide', 'full' ], true ) ) {
+				$wrapper['align'] = $specs[0]['attributes']['align'];
+				unset( $specs[0]['attributes']['align'] );
+			}
+
+			return [ Spec::block( 'core/group', $wrapper, [ ...$specs, $link ] ) ];
+		}
+
+		$specs[0]['attributes']    = self::with_class_and_css( $specs[0]['attributes'] ?? [], [ 'className' => self::MODULE_LINK_WRAPPER_CLASS ] );
+		$specs[0]['innerBlocks'][] = $link;
+
+		return $specs;
+	}
+
+	/**
+	 * Returns the text of a module link: the text of the module's first
+	 * heading, or the link's host, or the link itself.
+	 *
+	 * @param array[] $specs Block specs of the module.
+	 * @param string  $url   Module link.
+	 * @return string
+	 */
+	private static function link_name( array $specs, string $url ): string {
+		$heading = self::first_heading( $specs );
+
+		if ( '' !== $heading ) {
+			return $heading;
+		}
+
+		$host = wp_parse_url( $url, PHP_URL_HOST );
+
+		return is_string( $host ) && '' !== $host ? $host : $url;
+	}
+
+	/**
+	 * Returns the plain text of the first heading in block specs, in a
+	 * Heading block or in raw HTML, or an empty string.
+	 *
+	 * @param array[] $specs Block specs.
+	 * @return string
+	 */
+	private static function first_heading( array $specs ): string {
+		foreach ( $specs as $spec ) {
+			$html = '';
+
+			if ( 'core/heading' === ( $spec['name'] ?? '' ) ) {
+				$html = (string) ( $spec['attributes']['content'] ?? '' );
+			} elseif ( isset( $spec['raw'] ) && 1 === preg_match( '#<h[1-6][^>]*>(.*?)</h[1-6]>#is', (string) $spec['raw'], $matches ) ) {
+				$html = $matches[1];
+			}
+
+			$text = trim( html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' ) );
+
+			if ( '' !== $text ) {
+				return $text;
+			}
+
+			$inner = self::first_heading( $spec['innerBlocks'] ?? [] );
+
+			if ( '' !== $inner ) {
+				return $inner;
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * Adds a module's background, spacing, border and minimum height settings
 	 * to a style set.
 	 *
@@ -168,8 +509,9 @@ abstract class Module implements Rule {
 			$declared
 				->noted( [ 'use_background_color_gradient' ], 'background gradient' )
 				->handled( [ 'background_color', 'background_image', 'background_enable_image', 'background_size', 'background_position', 'background_repeat' ], Declaration::RESPONSIVE )
-				->handled( [ 'background_enable_color' ] )
-				->partial( [ 'background_color' ], [ 'hover' ], 'read only with background_color__hover_enabled on; Divi switches it with background__hover_enabled' );
+				->handled( [ 'background_enable_color', 'parallax' ] )
+				->partial( [ 'parallax_method' ], Declaration::DESKTOP, 'both methods give a fixed background image; Divi\'s default method moves the image with a script' )
+				->handled( [ 'background_color' ], [ 'hover' ] );
 		}
 
 		foreach ( [
@@ -288,6 +630,54 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Returns block attributes with a text group's shadow added: the kit's
+	 * shadow class, and the custom CSS that sets its color and lengths.
+	 *
+	 * @param Node    $node       Module node.
+	 * @param string  $prefix     Text group, such as `header`, or an empty string for the module's text shadow.
+	 * @param array   $attributes Block attributes.
+	 * @param Presets $presets    Theme presets.
+	 * @return array
+	 */
+	protected function with_text_shadow( Node $node, string $prefix, array $attributes, Presets $presets ): array {
+		return self::with_class_and_css( $attributes, TextShadow::attributes( $node, $prefix, $presets ) );
+	}
+
+	/**
+	 * Declares the text shadow settings of a text group as handled.
+	 *
+	 * @param string $prefix Text group, such as `header`, or an empty string.
+	 * @return Declaration
+	 */
+	protected function text_shadow_coverage( string $prefix ): Declaration {
+		return ( new Declaration() )->handled( TextShadow::settings( $prefix ), Declaration::DESKTOP, 'a theme kit text shadow class' );
+	}
+
+	/**
+	 * Adds a class name and custom CSS to block attributes, after the ones
+	 * the attributes have.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @param array $extra      Attributes with `className` and `style.css`, both optional.
+	 * @return array
+	 */
+	protected static function with_class_and_css( array $attributes, array $extra ): array {
+		$class_name = trim( ( $attributes['className'] ?? '' ) . ' ' . ( $extra['className'] ?? '' ) );
+		$css        = CustomCss::join( (string) ( $attributes['style']['css'] ?? '' ), (string) ( $extra['style']['css'] ?? '' ) );
+
+		if ( '' !== $class_name ) {
+			$attributes['className'] = $class_name;
+		}
+
+		if ( '' !== $css ) {
+			$attributes['style']        = is_array( $attributes['style'] ?? null ) ? $attributes['style'] : [];
+			$attributes['style']['css'] = $css;
+		}
+
+		return $attributes;
+	}
+
+	/**
 	 * Adds a module's custom button styles, set with a prefix such as `button`
 	 * or `button_one` (`button_text_size`, `button_bg_color`, …).
 	 *
@@ -307,9 +697,13 @@ abstract class Module implements Rule {
 		$style->set( [ 'border', 'color' ], $presets->responsive( Values::responsive( $node, $prefix . '_border_color' ) ) );
 		$style->set( [ 'border', 'radius' ], array_map( [ Values::class, 'with_unit' ], Values::responsive( $node, $prefix . '_border_radius' ) ) );
 
-		$style->set_hover( [ 'color', 'text' ], $presets->color( Values::hover( $node, $prefix . '_text_color' ) ) );
-		$style->set_hover( [ 'color', 'background' ], $presets->color( Values::hover( $node, $prefix . '_bg_color' ) ) );
-		$style->set_hover( [ 'border', 'color' ], $presets->color( Values::hover( $node, $prefix . '_border_color' ) ) );
+		$style->set_hover( [ 'color', 'text' ], $presets->color( Values::button_hover( $node, $prefix . '_text_color' ) ) );
+		$style->set_hover( [ 'color', 'background' ], $presets->color( Values::button_hover( $node, $prefix . '_bg_color' ) ) );
+		$style->set_hover( [ 'border', 'color' ], $presets->color( Values::button_hover( $node, $prefix . '_border_color' ) ) );
+
+		foreach ( self::BUTTON_HOVER_LENGTHS as $suffix => $path ) {
+			$style->set_hover( $path, Values::with_unit( Values::button_hover( $node, $prefix . $suffix ) ) );
+		}
 
 		$font = Values::font( $node->attr( $prefix . '_font' ) );
 
@@ -339,12 +733,42 @@ abstract class Module implements Rule {
 	 */
 	protected function button_styles_coverage( string $prefix ): Declaration {
 		$suffixes = [ '_text_size', '_letter_spacing', '_text_color', '_bg_color', '_border_width', '_border_color', '_border_radius', '_custom_padding' ];
+		$hovered  = array_map( fn( string $suffix ) => $prefix . $suffix, [ '_text_color', '_bg_color', '_border_color', ...array_keys( self::BUTTON_HOVER_LENGTHS ) ] );
 
 		return ( new Declaration() )
 			->handled( [ 'custom_' . $prefix ] )
 			->handled( array_map( fn( string $suffix ) => $prefix . $suffix, $suffixes ), Declaration::RESPONSIVE )
-			->handled( [ $prefix . '_text_color', $prefix . '_bg_color', $prefix . '_border_color' ], [ 'hover' ] )
+			->handled( $hovered, [ 'hover' ] )
+			->handled( array_map( fn( string $family ) => $family . '_hover', $hovered ), Declaration::DESKTOP, 'the hover value of content saved before Divi 3.16' )
+			->noted( array_map( fn( string $suffix ) => $prefix . $suffix, self::BUTTON_ICON_SUFFIXES ), 'button icon' )
+			->merge( $this->text_shadow_coverage( $prefix ) )
 			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'italic, underline, strikethrough and small caps are lost' );
+	}
+
+	/**
+	 * Adds a note to the report when a module with custom button styles sets
+	 * Divi's button icon.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $prefix    Attribute prefix, such as `button`.
+	 * @param Converter $converter Converter, for the report.
+	 * @return void
+	 */
+	protected function note_button_icon( Node $node, string $prefix, Converter $converter ): void {
+		if ( ! $node->is_on( 'custom_' . $prefix ) ) {
+			return;
+		}
+
+		// Divi's defaults: the icon on, Divi's arrow, the text color, on the right, on hover only.
+		$sets_icon = 'off' === $node->attr( $prefix . '_use_icon' )
+			|| '' !== $node->attr( $prefix . '_icon' )
+			|| '' !== $node->attr( $prefix . '_icon_color' )
+			|| 'left' === $node->attr( $prefix . '_icon_placement' )
+			|| 'off' === $node->attr( $prefix . '_on_hover' );
+
+		if ( $sets_icon ) {
+			$converter->note( $node->tag, 'not converted: button icon' );
+		}
 	}
 
 	/**
@@ -414,11 +838,20 @@ abstract class Module implements Rule {
 			$this->button_styles( $node, $prefix, $style, $converter->presets );
 		}
 
-		return [
+		$this->note_button_icon( $node, $prefix, $converter );
+
+		$attributes = [
 			'text'  => esc_html( $text ),
 			'url'   => self::url( $url ),
 			'style' => $style->to_style(),
 		];
+
+		// On a dark background, Divi gives the module's button the module's white text and a lighter hover background.
+		if ( 'dark' === $node->attr( 'background_layout', self::BUTTON_LAYOUT_DEFAULTS[ $node->tag ] ?? 'light' ) ) {
+			$attributes['className'] = self::DARK_LAYOUT_CLASS;
+		}
+
+		return $this->with_text_shadow( $node, $prefix, $attributes, $converter->presets );
 	}
 
 	/**
@@ -457,6 +890,16 @@ abstract class Module implements Rule {
 			$style_attribute[ $state ]['layout'] = $viewport_layout;
 		}
 
+		// The extra attributes can carry a style too, such as the custom CSS of a text shadow.
+		$extra_style = is_array( $attributes['style'] ?? null ) ? $attributes['style'] : [];
+		$css         = CustomCss::join( (string) ( $extra_style['css'] ?? '' ), (string) ( $style_attribute['css'] ?? '' ) );
+
+		$style_attribute = array_replace_recursive( $extra_style, $style_attribute );
+
+		if ( '' !== $css ) {
+			$style_attribute['css'] = $css;
+		}
+
 		return [
 			Spec::block(
 				'core/group',
@@ -475,17 +918,23 @@ abstract class Module implements Rule {
 	/**
 	 * Returns a constrained layout for a module's width and alignment.
 	 *
-	 * @param Node $node            Module node.
-	 * @param bool $inherit_desktop Whether a missing desktop width keeps the theme's content size. When false, a missing desktop width is the full width.
+	 * A row has Divi's default width and maximum width in its CSS. With
+	 * `$defaults`, a viewport that sets only one of the two keeps the
+	 * default of the other, so the size is the smaller of both.
+	 *
+	 * @param Node                  $node            Module node.
+	 * @param bool                  $inherit_desktop Whether a missing desktop width keeps the theme's content size. When false, a missing desktop width is the full width.
+	 * @param array<string, string> $defaults        Default `width` and `max_width`, or an empty list.
 	 * @return array{base?: array, viewports?: array<string, array>}
 	 */
-	protected function sized_layout( Node $node, bool $inherit_desktop = false ): array {
+	protected function sized_layout( Node $node, bool $inherit_desktop = false, array $defaults = [] ): array {
 		$alignment = Values::responsive( $node, 'module_alignment' );
 		$lengths   = [
 			'desktop' => [],
 			'tablet'  => [],
 			'phone'   => [],
 		];
+		$defaulted = $lengths;
 
 		/*
 		 * Divi prints a width without responsive values for every viewport.
@@ -500,8 +949,18 @@ abstract class Module implements Rule {
 				$length = 'desktop' === $viewport || $is_responsive ? $values[ $viewport ] : $values['desktop'];
 
 				if ( Values::is_length( $length ) && 'auto' !== $length ) {
-					$lengths[ $viewport ][] = $length;
+					$lengths[ $viewport ][]   = $length;
+					$defaulted[ $viewport ][] = $length;
+				} elseif ( '' === $length && isset( $defaults[ $name ] ) ) {
+					$defaulted[ $viewport ][] = $defaults[ $name ];
 				}
+			}
+		}
+
+		// The defaults apply only where the module sets a size.
+		foreach ( $lengths as $viewport => $found ) {
+			if ( [] !== $found ) {
+				$lengths[ $viewport ] = $defaulted[ $viewport ];
 			}
 		}
 
@@ -596,6 +1055,53 @@ abstract class Module implements Rule {
 		}
 
 		return 'min(' . $first . ', ' . $second . ')';
+	}
+
+	/**
+	 * Adds a module's custom CSS to its block's custom CSS (`style.css`).
+	 *
+	 * Divi applies `custom_css_main_element` to the module, and
+	 * `custom_css_before` and `custom_css_after` to its `::before` and
+	 * `::after`. Divi's editor writes a line break as `||`.
+	 *
+	 * @param Node     $node  Module node.
+	 * @param StyleSet $style Style set to fill.
+	 * @return void
+	 */
+	protected function custom_css( Node $node, StyleSet $style ): void {
+		$style->set_value( [ 'css' ], self::custom_css_text( $node ) );
+	}
+
+	/**
+	 * Returns a module's custom CSS for its block's `style.css`: the
+	 * `custom_css_main_element` declarations, then `custom_css_before` and
+	 * `custom_css_after` as `&::before` and `&::after` rules. Divi's editor
+	 * writes a line break as `||`.
+	 *
+	 * @param Node $node Module node.
+	 * @return string
+	 */
+	public static function custom_css_text( Node $node ): string {
+		$parts = [];
+
+		foreach ( self::CUSTOM_CSS_SLOTS as $name => $format ) {
+			$css = trim( str_replace( '||', "\n", $node->attr( $name ) ) );
+
+			if ( '' !== $css ) {
+				$parts[] = sprintf( $format, $css );
+			}
+		}
+
+		return CustomCss::join( ...$parts );
+	}
+
+	/**
+	 * Declares the settings `custom_css()` reads.
+	 *
+	 * @return Declaration
+	 */
+	protected function custom_css_coverage(): Declaration {
+		return ( new Declaration() )->handled( [ 'custom_css_main_element', 'custom_css_before', 'custom_css_after' ] );
 	}
 
 	/**
@@ -1051,12 +1557,13 @@ abstract class Module implements Rule {
 			$style->set_hover( [ 'color', 'background' ], $presets->color( Values::hover( $node, 'background_color' ) ) );
 		}
 
-		$images  = Values::responsive( $node, 'background_image', 'background' );
-		$enabled = Values::responsive( $node, 'background_enable_image', 'background' );
-		$sizes   = Values::responsive( $node, 'background_size', 'background' );
-		$places  = Values::responsive( $node, 'background_position', 'background' );
-		$repeats = Values::responsive( $node, 'background_repeat', 'background' );
-		$values  = [];
+		$images   = Values::responsive( $node, 'background_image', 'background' );
+		$enabled  = Values::responsive( $node, 'background_enable_image', 'background' );
+		$sizes    = Values::responsive( $node, 'background_size', 'background' );
+		$places   = Values::responsive( $node, 'background_position', 'background' );
+		$repeats  = Values::responsive( $node, 'background_repeat', 'background' );
+		$parallax = $node->is_on( 'parallax' );
+		$values   = [];
 
 		foreach ( [ 'desktop', 'tablet', 'phone' ] as $viewport ) {
 			$image = '' !== $images[ $viewport ] ? $images[ $viewport ] : ( 'phone' === $viewport && '' !== $images['tablet'] ? $images['tablet'] : $images['desktop'] );
@@ -1080,6 +1587,15 @@ abstract class Module implements Rule {
 			$values['backgroundSize'][ $viewport ]     = 'initial' === $size ? 'auto' : $size;
 			$values['backgroundPosition'][ $viewport ] = Values::position( '' !== $places[ $viewport ] ? $places[ $viewport ] : $node->attr( 'background_position', 'center' ) );
 			$values['backgroundRepeat'][ $viewport ]   = '' !== $repeats[ $viewport ] ? $repeats[ $viewport ] : $node->attr( 'background_repeat', 'no-repeat' );
+
+			// Divi shows a parallax image in its own layer at the top centre, covering the module. Its CSS method fixes
+			// the image to the viewport. Its default method moves the image with a script; a fixed image is the nearest style.
+			if ( $parallax ) {
+				$values['backgroundSize'][ $viewport ]       = 'cover';
+				$values['backgroundPosition'][ $viewport ]   = Values::position( 'top_center' );
+				$values['backgroundRepeat'][ $viewport ]     = 'no-repeat';
+				$values['backgroundAttachment'][ $viewport ] = 'fixed';
+			}
 		}
 
 		foreach ( $values as $property => $per_viewport ) {

@@ -7,18 +7,26 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Reads Divi Builder shortcodes into a tree of nodes.
  *
- * Only `et_pb_*` tags become nodes. Other shortcodes, such as a form
- * shortcode inside a text module, stay in the node content as text.
+ * Only `et_pb_*` tags and the third-party modules in `THIRD_PARTY_MODULES`
+ * become nodes. Other shortcodes, such as a form shortcode inside a text
+ * module, stay in the node content as text.
  */
 class Parser {
 
 	/**
-	 * Matches one opening, closing or self-closing `et_pb_*` tag.
+	 * Tags of Divi modules that other plugins add, which convert like
+	 * Divi's own modules.
+	 */
+	const THIRD_PARTY_MODULES = [ 'post_type_archive' ];
+
+	/**
+	 * Matches one opening, closing or self-closing `et_pb_*` tag, or a tag
+	 * of `THIRD_PARTY_MODULES`.
 	 *
 	 * Divi encodes `]` inside attribute values, so an attribute string never
 	 * holds a closing bracket.
 	 */
-	const TAG_PATTERN = '/\[(\/?)(et_pb_[a-z0-9_]+)([^\]]*)\]/';
+	const TAG_PATTERN = '/\[(\/?)(et_pb_[a-z0-9_]+|post_type_archive(?![\w-]))([^\]]*)\]/';
 
 	/**
 	 * Divi's encoding of characters that would break the shortcode syntax.
@@ -52,6 +60,16 @@ class Parser {
 	 * @var array<int, array{tag: string, type: string}>
 	 */
 	private array $unresolved = [];
+
+	/**
+	 * Whether a shortcode tag is a module tag that becomes a node.
+	 *
+	 * @param string $tag Shortcode tag.
+	 * @return bool
+	 */
+	public static function is_module( string $tag ): bool {
+		return str_starts_with( $tag, 'et_pb_' ) || in_array( $tag, self::THIRD_PARTY_MODULES, true );
+	}
 
 	/**
 	 * Parses Divi content into a root node that holds the top-level modules.

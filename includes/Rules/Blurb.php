@@ -56,7 +56,11 @@ class Blurb extends Module implements Covered {
 				$content = sprintf( '<a href="%s"%s>%s</a>', esc_attr( self::url( $url ) ), $blank ? ' target="_blank" rel="noopener"' : '', $content );
 			}
 
-			$text[] = $this->heading_block( $content, $level, $heading_style );
+			$heading = $this->heading_block( $content, $level, $heading_style );
+
+			$heading['attributes'] = $this->with_text_shadow( $node, 'header', $heading['attributes'], $presets );
+
+			$text[] = $heading;
 		}
 
 		$variants = $this->viewport_contents( $node );
@@ -66,7 +70,7 @@ class Blurb extends Module implements Covered {
 			$this->typography( $node, 'body', $body_style, $presets );
 			$body_style->set_value( [ 'typography', 'textAlign' ], $align );
 
-			$apply = [ 'core/paragraph' => [ 'style' => $body_style->to_style() ] ];
+			$apply = [ 'core/paragraph' => $this->with_text_shadow( $node, 'body', [ 'style' => $body_style->to_style() ], $presets ) ];
 
 			array_push( $text, ...$this->variant_blocks( $variants, fn( string $body ) => [ Spec::raw( wpautop( $body ), $apply ) ] ) );
 		}
@@ -142,7 +146,10 @@ class Blurb extends Module implements Covered {
 				)
 				->handled( [ 'title', 'url', 'header_level', 'image', 'alt', 'image_max_width', 'icon_placement', 'use_icon' ] )
 				->handled( [ 'content_max_width' ], Declaration::RESPONSIVE )
-				->noted( [ 'font_icon' ], 'icon font' ),
+				->merge( $this->text_shadow_coverage( 'header' ), $this->text_shadow_coverage( 'body' ) )
+				->noted( [ 'font_icon', 'icon_color', 'use_circle', 'circle_color', 'use_circle_border', 'circle_border_color', 'use_icon_font_size', 'icon_font_size' ], 'icon font' )
+				->noted( self::GRADIENT_SETTINGS, 'background gradient' )
+				->meta( [ 'title_text' ], 'Divi 4.9.11 does not read it' ),
 		];
 	}
 

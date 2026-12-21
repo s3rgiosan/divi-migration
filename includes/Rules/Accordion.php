@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -38,6 +39,11 @@ class Accordion extends Module implements Covered, Targeted {
 	 */
 	const CLOSED_BACKGROUND = '#f4f4f4';
 	const OPEN_BACKGROUND   = '#ffffff';
+
+	/**
+	 * The Divi version that moved the module border to `border_*_all`.
+	 */
+	const LEGACY_BORDER_VERSION = '3.0.87';
 
 	/**
 	 * Divi's border around each toggle when the module sets none.
@@ -149,6 +155,7 @@ class Accordion extends Module implements Covered, Targeted {
 
 		$declared = $this->common_coverage()
 			->merge( $this->design_coverage( [ 'border' ] ), $this->typography_coverage( $title_prefix ), $this->typography_coverage( 'body' ) )
+			->handled( [ 'use_border_color', 'border_width', 'border_style', 'border_color' ], Declaration::DESKTOP, 'the border of content saved before Divi 3.0.87' )
 			->handled( [ $title_prefix . '_level', 'closed_toggle_background_color', 'open_toggle_background_color', 'closed_toggle_text_color', 'open_toggle_text_color', 'icon_color' ] )
 			->handled( [ 'border_width_all', 'border_style_all', 'border_color_all', ...$sides ] );
 
@@ -202,9 +209,9 @@ class Accordion extends Module implements Covered, Targeted {
 	 * @return void
 	 */
 	private function border_sides( Node $node, StyleSet $style, Converter $converter ): void {
-		$all_width = $node->attr( 'border_width_all', self::BORDER_WIDTH );
-		$all_style = $node->attr( 'border_style_all', self::BORDER_STYLE );
-		$all_color = $converter->presets->color( $node->attr( 'border_color_all', self::BORDER_COLOR ) );
+		$all_width = $node->attr( 'border_width_all', self::legacy_border( $node, 'border_width', self::BORDER_WIDTH ) );
+		$all_style = $node->attr( 'border_style_all', self::legacy_border( $node, 'border_style', self::BORDER_STYLE ) );
+		$all_color = $converter->presets->color( $node->attr( 'border_color_all', self::legacy_border( $node, 'border_color', self::BORDER_COLOR ) ) );
 
 		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
 			$width = $node->attr( 'border_width_' . $side, $all_width );
@@ -220,5 +227,27 @@ class Accordion extends Module implements Covered, Targeted {
 			$style->set_value( [ 'border', $side, 'style' ], $node->attr( 'border_style_' . $side, $all_style ) );
 			$style->set_value( [ 'border', $side, 'color' ], '' !== $color ? $color : $all_color );
 		}
+	}
+
+	/**
+	 * Returns a border setting of content saved before Divi 3.0.87, or the
+	 * default. Divi reads `border_width`, `border_style` and `border_color`
+	 * of such content only when `use_border_color` is on.
+	 *
+	 * @param Node   $node     Accordion node.
+	 * @param string $name     Legacy setting: `border_width`, `border_style` or `border_color`.
+	 * @param string $fallback Divi's default of the setting.
+	 * @return string
+	 */
+	private static function legacy_border( Node $node, string $name, string $fallback ): string {
+		$version = $node->attr( '_builder_version', Values::LEGACY_BUILDER_VERSION );
+
+		if ( ! $node->is_on( 'use_border_color' ) || version_compare( $version, self::LEGACY_BORDER_VERSION, '>=' ) ) {
+			return $fallback;
+		}
+
+		$value = $node->attr( $name );
+
+		return '' === $value || 'default' === $value ? $fallback : $value;
 	}
 }

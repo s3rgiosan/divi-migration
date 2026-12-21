@@ -199,6 +199,21 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * Image size attributes with the value `undefined` are dropped, in a
+	 * figure and in a paragraph with text.
+	 *
+	 * @return void
+	 */
+	public function test_image_size_undefined_is_dropped(): void {
+		$inline = $this->raw_blocks( '<p>Lorem <img src="https://example.com/lorem.svg" width="undefined" height="undefined" alt="Lorem" class="wp-image-5"> ipsum</p>' );
+		$alone  = $this->raw_blocks( '<p><img src="https://example.com/lorem.svg" width="undefined" height="undefined" alt="Lorem"></p>' );
+		$markup = $inline[0]['innerHTML'] . $alone[0]['innerHTML'] . wp_json_encode( [ $inline, $alone ] );
+
+		$this->assertStringNotContainsString( 'undefined', $markup );
+		$this->assertStringContainsString( '<img src="https://example.com/lorem.svg"', $inline[0]['innerHTML'] );
+	}
+
+	/**
 	 * The ID of a paragraph or heading becomes its anchor.
 	 *
 	 * @return void

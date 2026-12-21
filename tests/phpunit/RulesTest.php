@@ -641,10 +641,10 @@ class RulesTest extends WP_UnitTestCase {
 		$columns = $this->specs( '[et_pb_row width="60%"][et_pb_column type="1_2"]' . $modules . '[/et_pb_column][et_pb_column type="1_2"][et_pb_text]E[/et_pb_text][/et_pb_column][/et_pb_row]' )[0]['innerBlocks'][0]['innerBlocks'];
 		$plain   = $this->specs( '[et_pb_row][et_pb_column type="4_4"]' . $modules . '[/et_pb_column][/et_pb_row]' )[0]['innerBlocks'];
 
-		$this->assertSame( 'calc(800px * 0.0275)', $single[0]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( 'calc(min(80%, 800px) * 0.0275)', $single[0]['attributes']['style']['spacing']['margin']['bottom'] );
 		$this->assertSame( '30px', $single[0]['attributes']['style']['@tablet']['spacing']['margin']['bottom'] );
 		$this->assertSame( '30px', $single[0]['attributes']['style']['@mobile']['spacing']['margin']['bottom'] );
-		$this->assertSame( 'calc(800px * 0.0275)', $single[1]['attributes']['style']['spacing']['margin']['bottom'] );
+		$this->assertSame( 'calc(min(80%, 800px) * 0.0275)', $single[1]['attributes']['style']['spacing']['margin']['bottom'] );
 		$this->assertSame( '12px', $single[1]['attributes']['style']['@tablet']['spacing']['margin']['bottom'] );
 		$this->assertSame( '12px', $single[1]['attributes']['style']['@mobile']['spacing']['margin']['bottom'] );
 		$this->assertSame( '10px', $single[2]['attributes']['style']['spacing']['margin']['bottom'] );
@@ -725,7 +725,7 @@ class RulesTest extends WP_UnitTestCase {
 			$sized_wrapper['attributes']
 		);
 		$this->assertArrayNotHasKey( 'align', $sized_wrapper['innerBlocks'][0]['attributes'] );
-		$this->assertSame( '800px', $sized_wrapper['innerBlocks'][0]['attributes']['layout']['contentSize'] );
+		$this->assertSame( 'min(80%, 800px)', $sized_wrapper['innerBlocks'][0]['attributes']['layout']['contentSize'] );
 		$this->assertSame( '50px', $sized_wrapper['innerBlocks'][0]['attributes']['style']['@tablet']['spacing']['margin']['left'] );
 		$this->assertSame( '20px', $sized_wrapper['innerBlocks'][0]['attributes']['style']['@mobile']['spacing']['margin']['right'] );
 
@@ -763,7 +763,7 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertSame( '100%', $wrapper['innerBlocks'][0]['attributes']['layout']['wideSize'] );
 		$this->assertSame( 'wide', $sized['attributes']['align'] );
-		$this->assertSame( '800px', $sized['attributes']['layout']['contentSize'] );
+		$this->assertSame( 'min(80%, 800px)', $sized['attributes']['layout']['contentSize'] );
 		$this->assertSame(
 			[
 				'align'  => 'wide',
@@ -1210,7 +1210,7 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( '80%', $section_desktop['attributes']['layout']['contentSize'] );
 
 		$sized_rows = $this->find( $this->specs( '[et_pb_section][et_pb_row max_width="800px" max_width_last_edited="on|desktop"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' ), 'core/group' );
-		$sized_rows = array_values( array_filter( $sized_rows, fn( array $spec ) => '800px' === ( $spec['attributes']['layout']['contentSize'] ?? '' ) ) );
+		$sized_rows = array_values( array_filter( $sized_rows, fn( array $spec ) => 'min(80%, 800px)' === ( $spec['attributes']['layout']['contentSize'] ?? '' ) ) );
 
 		$this->assertCount( 1, $sized_rows );
 

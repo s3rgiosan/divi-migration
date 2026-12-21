@@ -27,6 +27,12 @@ class Values {
 	const MOBILE_PADDING = '50px|0|50px|0';
 
 	/**
+	 * The Divi version that moved button hover values from `<name>_hover` to
+	 * `<name>__hover`.
+	 */
+	const HOVER_OPTIONS_VERSION = '3.16';
+
+	/**
 	 * Positions of the parts in a Divi font value, `family|weight|italic|uppercase|underline|smallcaps|strikethrough|line color|line style`.
 	 */
 	const FONT_PARTS = [ 'family', 'weight', 'italic', 'uppercase', 'underline', 'smallcaps', 'strikethrough' ];
@@ -99,18 +105,43 @@ class Values {
 	/**
 	 * Returns an attribute's hover value, when hover styles are enabled for it.
 	 *
+	 * Divi switches the background color hover with the background group's
+	 * switch, `background__hover_enabled`.
+	 *
 	 * @param Node   $node Module node.
 	 * @param string $name Attribute name.
 	 * @return string
 	 */
 	public static function hover( Node $node, string $name ): string {
-		$enabled = $node->attr( $name . '__hover_enabled' );
+		$switch  = 'background_color' === $name ? 'background' : $name;
+		$enabled = $node->attr( $switch . '__hover_enabled' );
 
 		if ( ! str_starts_with( $enabled, 'on' ) ) {
 			return '';
 		}
 
 		return $node->attr( $name . '__hover' );
+	}
+
+	/**
+	 * Returns a button setting's hover value, such as `button_bg_color`.
+	 *
+	 * Content saved before Divi 3.16 keeps the hover value in
+	 * `<name>_hover`. For such a module, Divi turns hover on when that value
+	 * is set, and uses it as the hover value.
+	 *
+	 * @param Node   $node Module node.
+	 * @param string $name Attribute name.
+	 * @return string
+	 */
+	public static function button_hover( Node $node, string $name ): string {
+		$version = $node->attr( '_builder_version', self::LEGACY_BUILDER_VERSION );
+
+		if ( version_compare( $version, self::HOVER_OPTIONS_VERSION, '>=' ) ) {
+			return self::hover( $node, $name );
+		}
+
+		return $node->attr( $name . '_hover' );
 	}
 
 	/**

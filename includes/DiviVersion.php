@@ -169,7 +169,8 @@ class DiviVersion {
 
 	/**
 	 * Returns the warning for the versions a site uses, or an empty string
-	 * when they match the tested one.
+	 * when the installed version is the tested one. The builder version of the
+	 * content gives a warning only for Divi 5 content.
 	 *
 	 * @param string             $installed Installed Divi version, or an empty string.
 	 * @param array<string, int> $content   Module count keyed by `_builder_version`.
@@ -205,14 +206,6 @@ class DiviVersion {
 				'Divi version differs from the tested version %s (installed: %s; newest content version: %s). Check layout defaults and module output against the old site.',
 				self::TESTED,
 				$installed_label,
-				$content_label
-			);
-		}
-
-		if ( in_array( $content_status, [ 'older', 'newer' ], true ) ) {
-			return sprintf(
-				'The installed Divi version is the tested version %s, but the newest content version is %s. Check layout defaults and module output against the old site.',
-				self::TESTED,
 				$content_label
 			);
 		}

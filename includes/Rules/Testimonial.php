@@ -42,6 +42,16 @@ class Testimonial extends Module implements Covered {
 		$presets = $converter->presets;
 		$inner   = [];
 
+		$this->note_unconverted( $node, $converter, 'quote icon style', [ 'quote_icon_color', 'quote_icon_background_color', 'use_icon_font_size' ] );
+
+		if ( 'off' === $node->attr( 'quote_icon' ) ) {
+			$converter->note( $node->tag, 'not converted: hidden quote icon' );
+		}
+
+		if ( 'off' === $node->attr( 'use_background_color' ) ) {
+			$converter->note( $node->tag, 'not converted: testimonial without background' );
+		}
+
 		$portrait = $node->attr( 'portrait_url' );
 
 		if ( '' !== $portrait ) {
@@ -84,6 +94,7 @@ class Testimonial extends Module implements Covered {
 			$author_style = new StyleSet();
 			$author_style->set_value( [ 'spacing', 'margin', 'top' ], '' !== $body ? self::AUTHOR_GAP : self::AUTHOR_GAP_ALONE );
 			$this->typography( $node, 'author', $author_style, $presets );
+			$this->note_unconverted( $node, $converter, 'job title and company font', [ 'position_font', 'position_text_color', 'position_font_size', 'company_font', 'company_text_color', 'company_font_size' ] );
 
 			$company = $node->attr( 'company_name' );
 			$content = '' !== $author ? '<strong>' . ( '' === $company ? self::link( $node, esc_html( $author ) ) : esc_html( $author ) ) . '</strong>' : '';
@@ -133,7 +144,10 @@ class Testimonial extends Module implements Covered {
 					$this->new_tab_coverage(),
 					$this->body_coverage()
 				)
-				->handled( [ 'portrait_url', 'portrait_width', 'author', 'job_title', 'company_name', 'url' ] ),
+				->handled( [ 'portrait_url', 'portrait_width', 'author', 'job_title', 'company_name', 'url' ] )
+				->noted( [ 'quote_icon', 'quote_icon_color', 'quote_icon_background_color', 'use_icon_font_size', 'icon_font_size' ], 'quote icon style' )
+				->noted( [ 'use_background_color' ], 'testimonial without background' )
+				->noted( [ 'position_*', 'company_*' ], 'job title and company font' ),
 		];
 	}
 

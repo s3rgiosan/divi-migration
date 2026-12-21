@@ -1,0 +1,52 @@
+/*
+ * Module links. The last paragraph of a `has-divi-module-link` container
+ * holds the module's link. The link covers the whole container, so a click
+ * anywhere on the module opens it. The link text stays for screen readers
+ * only. Other links and controls of the module stay above it.
+ *
+ * The paragraph has no height and hides its overflow, so the link text does
+ * not show. The paragraph and the link are not positioned, so the container
+ * is the containing block of the link's `::after`, and the paragraph does
+ * not clip it.
+ */
+.has-divi-module-link {
+	position: relative;
+}
+
+.has-divi-module-link > .divi-module-link {
+	block-size: 0;
+	margin: 0;
+	overflow: hidden;
+	padding: 0;
+}
+
+.has-divi-module-link > .divi-module-link a::after {
+	content: "";
+	inset: 0;
+	position: absolute;
+	z-index: 1;
+}
+
+.has-divi-module-link > .divi-module-link a:focus-visible {
+	outline: none;
+}
+
+.has-divi-module-link > .divi-module-link a:focus-visible::after {
+	outline: 2px solid currentcolor;
+	outline-offset: 2px;
+}
+
+.has-divi-module-link > :not(.divi-module-link) :is(a, button, input, select, textarea, summary, label) {
+	position: relative;
+	z-index: 2;
+}
+
+/* The editor shows the link as a normal paragraph, so editors can change it. */
+.editor-styles-wrapper .has-divi-module-link > .divi-module-link {
+	block-size: auto;
+	overflow: visible;
+}
+
+.editor-styles-wrapper .has-divi-module-link > .divi-module-link a::after {
+	content: none;
+}

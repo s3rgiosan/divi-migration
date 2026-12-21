@@ -11,7 +11,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * Text widgets (core and Black Studio TinyMCE) become their HTML as blocks,
  * Search and Custom HTML widgets become their block counterparts, Block
- * widgets keep their blocks, and any other widget becomes a Legacy Widget
+ * widgets keep their blocks, Widgetify Divi Layouts widgets become the
+ * blocks of their Divi layout, and any other widget becomes a Legacy Widget
  * block. Widget titles become headings.
  */
 class Widgets {
@@ -32,13 +33,20 @@ class Widgets {
 	const TITLE_LEVEL = 4;
 
 	/**
+	 * Type of the Widgetify Divi Layouts widget, which shows the content of
+	 * a Divi layout.
+	 */
+	const LAYOUT_WIDGET = 'widgetify-divi-layouts-layout';
+
+	/**
 	 * Returns block specs for a widget area.
 	 *
-	 * @param string   $area_id Widget area ID, such as `sidebar-1`.
-	 * @param string[] $notes   Receives a note for each widget that needs a check.
+	 * @param string         $area_id   Widget area ID, such as `sidebar-1`.
+	 * @param string[]       $notes     Receives a note for each widget that needs a check.
+	 * @param Converter|null $converter Converter for the Divi content of layout widgets. Its report gets the notes of that content. By default, a converter without a map and without synced patterns.
 	 * @return array[]|WP_Error Block specs, or an error when the area is not found or has no widgets.
 	 */
-	public static function to_specs( string $area_id, array &$notes = [] ): array|WP_Error {
+	public static function to_specs( string $area_id, array &$notes = [], ?Converter $converter = null ): array|WP_Error {
 		$areas = wp_get_sidebars_widgets();
 
 		if ( ! is_array( $areas[ $area_id ] ?? null ) ) {
@@ -54,7 +62,7 @@ class Widgets {
 		$specs = [];
 
 		foreach ( $widgets as $widget_id ) {
-			array_push( $specs, ...self::widget_specs( (string) $widget_id, $notes ) );
+			array_push( $specs, ...self::widget_specs( (string) $widget_id, $notes, $converter ) );
 		}
 
 		return $specs;
@@ -63,11 +71,12 @@ class Widgets {
 	/**
 	 * Returns block specs for one widget.
 	 *
-	 * @param string   $widget_id Widget ID, such as `text-3`.
-	 * @param string[] $notes     Receives a note for each widget that needs a check.
+	 * @param string         $widget_id Widget ID, such as `text-3`.
+	 * @param string[]       $notes     Receives a note for each widget that needs a check.
+	 * @param Converter|null $converter Converter for the Divi content of layout widgets.
 	 * @return array[]
 	 */
-	private static function widget_specs( string $widget_id, array &$notes ): array {
+	private static function widget_specs( string $widget_id, array &$notes, ?Converter &$converter ): array {
 		$matched = preg_match( '/^(.+)-(\d+)$/', $widget_id, $matches );
 		$id_base = 1 === $matched ? $matches[1] : $widget_id;
 
@@ -76,6 +85,17 @@ class Widgets {
 		if ( 1 === $matched ) {
 			$instances = get_option( 'widget_' . $id_base, [] );
 			$instance  = is_array( $instances ) && is_array( $instances[ (int) $matches[2] ] ?? null ) ? $instances[ (int) $matches[2] ] : [];
+		}
+
+		$layout = [];
+
+		if ( self::LAYOUT_WIDGET === $id_base ) {
+			$layout = self::layout_specs( $widget_id, $instance, $notes, $converter );
+
+			// The widget prints nothing when its layout is missing or empty.
+			if ( [] === $layout ) {
+				return [];
+			}
 		}
 
 		$specs = [];
@@ -114,6 +134,8 @@ class Widgets {
 					'buttonText' => $search,
 				]
 			);
+		} elseif ( self::LAYOUT_WIDGET === $id_base ) {
+			array_push( $specs, ...$layout );
 		} elseif ( 'block' === $id_base ) {
 			$content = trim( (string) ( $instance['content'] ?? '' ) );
 
@@ -134,6 +156,39 @@ class Widgets {
 				$specs
 			),
 		];
+	}
+
+	/**
+	 * Returns the block specs of a Widgetify Divi Layouts widget: the Divi
+	 * content of its layout, converted as post content is.
+	 *
+	 * For a layout that `convert` already converted, the conversion reads
+	 * the backup of its Divi content. The widget has no title setting.
+	 *
+	 * @param string         $widget_id Widget ID.
+	 * @param array          $instance  Widget settings.
+	 * @param string[]       $notes     Receives a note when the layout is missing or empty.
+	 * @param Converter|null $converter Converter; created without a map and without synced patterns when null.
+	 * @return array[] Block specs, or an empty list when the layout is missing or empty.
+	 */
+	private static function layout_specs( string $widget_id, array $instance, array &$notes, ?Converter &$converter ): array {
+		$layout_id = $instance['layout_id'] ?? '';
+		$layout    = is_numeric( $layout_id ) ? get_post( (int) $layout_id ) : null;
+
+		if ( ! $layout instanceof \WP_Post || '' === trim( Content::source( $layout ) ) ) {
+			$notes[] = sprintf( 'Widget %s not converted: Divi layout %s not found or empty.', $widget_id, is_scalar( $layout_id ) && '' !== (string) $layout_id ? (string) $layout_id : '(none)' );
+
+			return [];
+		}
+
+		if ( null === $converter ) {
+			$converter = Converter::create();
+
+			// Template parts hold no database IDs.
+			$converter->sync_globals = false;
+		}
+
+		return $converter->convert_post( $layout );
 	}
 
 	/**

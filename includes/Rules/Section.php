@@ -3,6 +3,8 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\Migrations;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -32,6 +34,7 @@ class Section extends Module implements Covered {
 		$style        = new StyleSet();
 
 		$this->design( $node, $style, $converter->presets, [], $converter );
+		$this->custom_css( $node, $style );
 
 		$inner = $node->is_on( 'specialty' )
 			? $this->specialty_columns( $node, $converter )
@@ -92,8 +95,11 @@ class Section extends Module implements Covered {
 	 */
 	public function coverage( string $tag ): array {
 		$declared = $this->common_coverage()
-			->merge( $this->design_coverage(), $this->sized_layout_coverage() )
-			->handled( [ 'fullwidth', 'specialty', 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*' ] )
+			->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->custom_css_coverage() )
+			->handled( [ 'fullwidth', 'specialty', 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*', 'transparent_background' ] )
+			->handled( [ 'inner_width', 'inner_max_width', 'inner_module_alignment' ], Declaration::RESPONSIVE )
+			->handled( Migrations::ROW_WIDTH_FIELDS, Declaration::DESKTOP, 'old custom width of the specialty row, read as its inner width' )
+			->meta( [ 'alt', 'title_text' ], 'not section settings; Divi does not read them' )
 			->meta( [ 'prev_background_color', 'next_background_color' ], 'colors of the neighbouring sections, for section dividers' );
 
 		return [ $tag => $declared ];
@@ -111,17 +117,65 @@ class Section extends Module implements Covered {
 		$gap     = Row::gutter_gap( $node, $converter );
 		$text    = Row::outside_text( $node, $converter );
 		$columns = ( new Row() )->columns( $node, $converter, $gap );
+		$layout  = $this->sized_layout( self::inner_sizing( $node ), true, Row::size_defaults( $converter->settings ) );
 
-		$columns_block = Spec::block(
-			'core/columns',
-			[
-				'className' => $converter->settings->class_name( 'row' ),
-				'style'     => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ],
-			],
-			$columns
-		);
+		if ( [] === $layout ) {
+			$columns_block = Spec::block(
+				'core/columns',
+				[
+					'className' => $converter->settings->class_name( 'row' ),
+					'style'     => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ],
+				],
+				$columns
+			);
 
-		return array_merge( $text['before'], [ $columns_block ], $text['after'] );
+			return array_merge( $text['before'], [ $columns_block ], $text['after'] );
+		}
+
+		// The specialty row with its own width is a Group that holds the size around the columns, as a row with its own width.
+		$attributes = [
+			'className' => $converter->settings->class_name( 'row' ),
+			'align'     => Row::SIZED_ALIGN,
+			'layout'    => $layout['base'],
+		];
+
+		foreach ( $layout['viewports'] as $state => $viewport_layout ) {
+			$attributes['style'][ $state ]['layout'] = $viewport_layout;
+		}
+
+		if ( isset( $layout['base']['contentSize'] ) ) {
+			$columns = Row::sized_module_margins( $columns, $gap );
+		}
+
+		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ] ], $columns );
+
+		return array_merge( $text['before'], [ Spec::block( 'core/group', $attributes, [ $columns_block ] ) ], $text['after'] );
+	}
+
+	/**
+	 * Returns a node that holds the width settings of a section's specialty
+	 * row under the names `sized_layout()` reads.
+	 *
+	 * Divi sizes the row of a specialty section with the section's inner
+	 * width, inner maximum width and row alignment, per viewport.
+	 *
+	 * @param Node $node Section node.
+	 * @return Node
+	 */
+	private static function inner_sizing( Node $node ): Node {
+		$attrs = [];
+
+		foreach ( [ 'width', 'max_width', 'module_alignment' ] as $name ) {
+			foreach ( [ '', '_tablet', '_phone', '_last_edited' ] as $suffix ) {
+				$value = $node->attr( 'inner_' . $name . $suffix );
+
+				if ( '' !== $value ) {
+					$attrs[ $name . $suffix ] = $value;
+				}
+			}
+		}
+
+		return new Node( $node->tag, $attrs );
 	}
 
 	/**

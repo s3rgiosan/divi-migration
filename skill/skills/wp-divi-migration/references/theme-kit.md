@@ -13,11 +13,11 @@ wp divi-migration theme-kit <theme-dir> --namespace='<Theme\Namespace>'
 
 - `--namespace` is required. The PHP classes go in `<Theme\Namespace>\DiviCompat`, so they do not clash with the theme's own classes, and a PSR-4 autoload of `<Theme\Namespace>\` from `includes/` finds them in `includes/DiviCompat/`.
 - `--text-domain` defaults to the `Text Domain` header of `style.css`, then to the folder name. `--prefix` (hook names) defaults to the text domain with underscores.
-- `--php-dir` (default `includes/DiviCompat`) and `--css-dir` (default `assets/css/divi-compat`) are folders inside the theme. The partials always go to `styles/`, where WordPress reads them.
+- `--php-dir` (default `includes/DiviCompat`) and `--css-dir` (default `assets/css/divi-compat`) are folders inside the theme. The partials always go to `styles/`, the templates to `templates/` and the parts to `parts/`, where WordPress reads them.
 - The command stops, and writes nothing, when a file exists with other contents. `--force` overwrites. A file with the same contents is `unchanged`, so running it again is safe.
 - It does not touch `functions.php` or `theme.json`. It prints the lines to add and the path of the `theme.json` fragment to merge.
 
-In the kit, the PHP files use the namespace `DiviCompat`, the text domain `divi-compat` and the hook prefix `divi_compat`. The copy replaces the three. CSS and JSON files are copied as they are.
+In the kit, the PHP files use the namespace `DiviCompat`, the text domain `divi-compat` and the hook prefix `divi_compat`. The copy replaces the three. CSS, JSON and HTML files are copied as they are.
 
 ## Load it
 
@@ -40,6 +40,8 @@ The stylesheets and the partials read these `settings.custom.diviCompat` values 
 | `moduleGap` | `min(2.2vw, 29.7px)` | 2.75% of the row width in a full-width column, gutter 3; the row is `min(80%, 1080px)` wide |
 | `gutter` | `5.5%` | `gutter_width` 3 |
 | `bodyFontSizeTablet`, `bodyFontSizePhone` | `14px` | `tablet_body_font_size`, `phone_body_font_size` |
+| `sidebarWidth` | `20.875%` | `#sidebar` in `style.dev.css`; with `use_sidebar_width` on and `sidebar_width` other than 21, that percentage |
+| `sidebarGap` | `5.5%` | the content column's padding on the sidebar side (`#left-area`, `padding-right: 5.5%`) |
 
 Recompute `sectionPadding`, `rowPadding` and `moduleGap` when `content_width` is not 1080: `moduleGap` is `min(<0.8 × 2.75>vw, <content_width × 0.0275>px)`. Divi prints a tablet or phone body size only when it differs from 14 and from the size of the next wider viewport. When the Divi site prints none, set both to the desktop body size; a value of 14px on a site with another desktop size shrinks the text on tablets and phones.
 
@@ -54,8 +56,10 @@ Recompute `sectionPadding`, `rowPadding` and `moduleGap` when `content_width` is
 - `styles.elements.heading`: margin 0, `padding-bottom: 10px`, `line-height: 1em` (`style.dev.css`, `h1, h2, h3, h4, h5, h6`). Heading sizes, weights and colours are site design.
 - `styles.elements.button`: padding `0.3em 1em` (`style.dev.css`, `.et_pb_button`). Button colours, border and font are site design.
 - `styles.blocks["core/group"].variations` and `styles.blocks["core/columns"].variations`: the tablet and phone padding of `section`, `row` and `row-inner`, and the gap of the `row` and `row-inner` Columns (`top` 30px for stacked columns, `left` the gutter). WordPress 7.1 drops `@tablet` and `@mobile` from a partial, so they live here (layout-model.md, "Spacing").
+- `customTemplates`: the page templates below, with their titles and post types. Add a post type to `postTypes` when the site's own post types use the single templates (converter.md, "Commands", paragraph "Page templates").
+- `templateParts`: `sidebar`, `post-header` and `post-comments`.
 
-Merge it key by key. Where the theme already sets a key, keep the theme's value only when it is the Divi site's measured value.
+Merge it key by key. Where the theme already sets a key, keep the theme's value only when it is the Divi site's measured value. Append the `customTemplates` and `templateParts` entries to the theme's own lists.
 
 ## Files
 
@@ -74,7 +78,8 @@ Merge it key by key. Where the theme already sets a key, keep the theme's value 
 | File | Divi behaviour | Divi default and source |
 |---|---|---|
 | `base/elements.css` | Border-box sizing; tablet and phone body size; responsive images; no margins on `p`, `ul`, `ol`; strong text 700; a centred image in classic content | `* { box-sizing: border-box }`; the "Browser Reset" block; `img { max-width: 100%; height: auto }`; `strong { font-weight: bold }`; `.aligncenter` |
-| `base/text.css` | Paragraph and list spacing inside text modules (`.is-style-text`) and post content: `padding-bottom: 1em` on paragraphs except the last of each parent; lists with 23px below, 26px lines, bullets indented 1em, numbers inside; nested lists indented 20px or 35px; a list in a text module 1em below | `p`, `p:not(.has-background):last-of-type`, the "List Styles" block in `style.dev.css` |
+| `base/text.css` | Paragraph and list spacing inside text modules (`.is-style-text`) and post content: `padding-bottom: 1em` on paragraphs except the last of each parent (a module link paragraph does not count); lists with 23px below, 26px lines, bullets indented 1em, numbers inside; nested lists indented 20px or 35px; a list in a text module 1em below | `p`, `p:not(.has-background):last-of-type`, the "List Styles" block in `style.dev.css` |
+| `base/text-shadow.css` | Text shadows: the classes `has-divi-text-shadow-preset1` to `preset5`, with the color and lengths from the `--divi-text-shadow-color`, `-x`, `-y` and `-blur` custom properties that the converter writes in the block's custom CSS. The properties do not inherit (`@property`), so a nested shadow keeps its own values. On a Button block, the link takes the wrapper's values and the shadow, so em lengths use the button text size, as Divi's shadow on `.et_pb_button`. | `includes/builder/module/field/TextShadow.php`: preset1 `0 0.1em 0.1em`, preset2 `0.08em 0.08em 0.08em`, preset3 `0 0 0.3em`, preset4 `0 0.08em 0`, preset5 `0.08em 0.08em 0`; color `rgba(0,0,0,0.4)` |
 | `base/layout.css` | Space between the modules of a row: `moduleGap` on desktop, 30px at 980px and below, none after the last module. Row Groups are `display: flow-root`, so a module's negative top margin does not collapse into the section. | `.et_pb_gutters3 .et_pb_column_4_4 .et_pb_module { margin-bottom: 2.75% }`; `.et_pb_column .et_pb_module { margin-bottom: 30px }` at 980px |
 | `blocks/columns.css` | Columns stack at 980px, except a row that holds a Bloom opt-in form (`.is-style-optin`, `.is-style-optin-light`), which stacks at 767px. A stacked column keeps 30px below it when the columns after it are hidden on that viewport. | `.et_pb_column { width: 100%; margin-bottom: 30px }` at 980px; `bloom/css/style.css`, `min-width: 768px` |
 | `blocks/gallery.css` | Gallery images do not grow to fill a row that is not full. Three images per row up to 980px, two up to 767px, one up to 479px, whatever the desktop count. Divi shows one per row on tablets for a narrow column in a row of four, five or six columns; this file does not. | `.et_pb_grid_item` floats; `.et_pb_column .et_pb_grid_item` at 980px, 767px and 479px |
@@ -82,13 +87,32 @@ Merge it key by key. Where the theme already sets a key, keep the theme's value 
 | `blocks/navigation.css` | The menu button shows, and the menu hides, up to 980px. Core switches at 600px. | Divi's mobile menu at `max-width: 980px` |
 | `blocks/post-comments-form.css` | Comments section 75px above; form 17px above and 50px below; grey fields (`#eee`, `#999` text, 18px, `line-height: 1em`, padding 12px, no border); name, e-mail and site fields 47% wide; 1em between the form parts; the button on the right | `#comment-wrap`, `#respond`, `#commentform` and `.form-submit` rules in `style.dev.css` |
 | `blocks/post-excerpt.css` | A listed post's excerpt has no bottom padding | the excerpt is bare text in Divi's post list |
-| `blocks/post-template.css` | Grid cards keep the height of their content. Project titles in a grid are 18px with no bottom padding from 981px up; project titles are 18px at 767px and below; between, they keep the h2 size. | Divi's blog grid stacks cards in columns; `.et_pb_portfolio_grid .et_pb_portfolio_item h2` in the `min-width: 981px` block; `.et_pb_portfolio_item h2` in the `max-width: 767px` block |
+| `blocks/post-template.css` | Grid cards keep the height of their content. Project titles, and the titles of a post template with the class `is-divi-portfolio` (the Post Type Archive module), are 18px with no bottom padding in a grid from 981px up, and 18px at 767px and below; between, they keep the h2 size. | Divi's blog grid stacks cards in columns; `.et_pb_portfolio_grid .et_pb_portfolio_item h2` in the `min-width: 981px` block; `.et_pb_portfolio_item h2` in the `max-width: 767px` block |
 | `blocks/social-links.css` | Social Icons in the default style are squares with 3px corners, twice as wide as the icon (16px icon, 32px square) | `.et_pb_social_media_follow li a.icon`: 32px box, 16px icon, `border-radius: 3px` |
 | `blocks/accordion.css` | Toggle titles have no bottom padding (Outstand Accordion and core Accordion targets) | `.et_pb_toggle .et_pb_toggle_title { padding: 0 50px 0 0 }` |
+| `blocks/button.css` | A button for a dark background (`has-divi-dark-layout`) has white text, unless it sets its own color, and a lighter background on hover | `.et_pb_bg_layout_dark { color: #FFF !important }`; `.et_pb_button:hover { background-color: rgba(255, 255, 255, 0.2) }` |
+| `blocks/module-link.css` | Module links: the link paragraph (`divi-module-link`) has no height and hides its text, and its link covers the module's Group (`has-divi-module-link`) with `::after`, so the whole module is clickable. The paragraph and the link are not positioned, so the Group is the containing block of `::after`. Keyboard focus shows an outline around the module. The module's own links and form fields stay above it. In the editor, the paragraph shows as normal text. | `class-et-builder-element.php`: `et_clickable` and the `link_option_url` data on the module |
 | `blocks/carousel.css` | Slider arrows over the slides, 22px from each side, shown on hover with a 0.2s fade; dots 7px, 10px apart, 20px above the bottom (Outstand Carousel target) | `.et-pb-arrow-prev`, `.et-pb-arrow-next`, `.et_pb_slider:hover`, `.et-pb-controllers` |
+| `base/sidebar-layout.css` | The page templates with a sidebar: 58px above the content; from 981px up the content and the sidebar side by side, the sidebar `sidebarWidth` wide with 30px inside, `sidebarGap` before it, and a 1px `#e2e2e2` line between them; at 980px and below the sidebar below the content. A full-width post keeps its title area at the content size, 6% below the header. Builder rows inside these templates span the content column, and keep `min(80%, 1080px)` of it in a section with a background. | `#main-content .container` (`padding-top: 58px`), `#left-area` (79.125%, `padding-right: 5.5%`, `padding-bottom: 23px`), `#sidebar` (20.875%, `padding-left: 30px`, `padding-bottom: 28px`), `.container:before` (the line), the `max-width: 980px` block; `.et_full_width_page .et_post_meta_wrapper` (`padding-top: 6%`); `.et_pb_pagebuilder_layout.single-post #main-content .et_pb_row` (100%) and `.et_pb_with_background .et_pb_row` (80%) |
 | `index.css` | Imports the files above in order | |
 
 The selectors match the class names that the converter writes (`is-style-section`, `is-style-row`, `is-style-row-inner`, `is-style-text`). Add the theme's own text containers, such as a testimonial style, to the `base/text.css` selectors in the theme's CSS.
+
+### Templates (`templates/`) and parts (`parts/`)
+
+`convert` sets these templates from Divi's page layout (converter.md, "Commands", paragraph "Page templates"). Each template uses the theme's `header` and `footer` parts, and a constrained `main` Group, so the content is `min(80%, 1080px)` wide like Divi's container.
+
+| File | Divi behaviour |
+|---|---|
+| `templates/page-sidebar-right.html`, `templates/page-sidebar-left.html` | A page without the builder: title (h1), content, and the sidebar on the right or left (`page.php`, `sidebar.php`) |
+| `templates/page-with-title.html` | A page without the builder and without a sidebar: title (h1) and content (`et_no_sidebar`, `et_full_width_page`) |
+| `templates/single-sidebar-right.html`, `templates/single-sidebar-left.html`, `templates/single-no-sidebar.html` | A post whose layout differs from the site's default side: the post header, the content, the comments, and the sidebar on that side or none (`single.php`) |
+| `templates/single-full-width.html` | A builder post with `et_full_width_page`: the post header at the content size, then the content across the page, then the comments |
+| `parts/sidebar.html` | An empty `widget-area` Group. Replace it with the blocks of the `sidebar-1` widget area (site-parts.md, "Widget areas"). The `sidebar` slug is the Settings `sidebar_part` default, so Sidebar modules use the same part. |
+| `parts/post-header.html` | Post title (h1), a meta line (author, date, categories) and the featured image (`post-wide`). Match it to the site's `divi_postinfo2` and `divi_thumbnails` options. |
+| `parts/post-comments.html` | The Comments block: the count title, each comment with an 80px avatar, author, date, text and reply link, pagination, and the form |
+
+The theme's own `single.html` holds the site's default layout: the post with the sidebar on the `divi_sidebar` side (right by default). Build it from the same parts. `page.html` stays the page without a title and without a sidebar (site-parts.md, "Page titles").
 
 ### PHP modules (`php/`)
 
@@ -101,6 +125,7 @@ The selectors match the class names that the converter writes (`is-style-section
 | `Buttons.php` | Removes the justification class from a Buttons block that has a tablet or phone justification, so the viewport justification applies (layout-model.md, "Buttons, links, colors, fonts") | |
 | `Comments.php` | Comment form title "Submit a Comment" and button "Submit Comment"; each field's label becomes its placeholder and stays for screen readers (site-parts.md, "Comment form") | `comments.php`; `js/custom.unified.js`, `et_pb_form_placeholders_init()` |
 | `BlockStyles.php` | Registers the `optin` and `optin-light` styles of the WS Form block, which the converter writes on forms made from Bloom opt-ins, so the editor shows them as styles. The theme styles them. | |
+| `ColumnBackground.php` | Adds background image support (`background.backgroundImage`, `backgroundSize`) to the Column block with the `block_type_metadata` filter, so the background image of a Divi column, which the converter writes on the Column block, renders. Core Column supports colors and gradients only. | |
 
 The strings are Divi's English defaults with the theme's text domain. On a site in another language, translate them with the words that the Divi site shows.
 
@@ -114,7 +139,8 @@ These parts are site design. Build them in the theme from the capture:
 - Query pagination styles. The converter writes previous and next links with block attributes; numbered pagination is the theme's choice.
 - Accordion and carousel colours and icon sizes, which the converter writes on the blocks or the theme sets.
 - The comment form's extra spacing that the capture shows (for example between the comment box and the button): core sets the fields to `display: block`, so measure and add it in the theme.
-- Components: separators, testimonials, newsletter boxes, sidebars, widgets, header, footer, WooCommerce and plugin styles.
+- Components: separators, testimonials, newsletter boxes, the widgets inside the sidebar, header, footer, WooCommerce and plugin styles.
+- `single.html`, `page.html` and the archive templates.
 
 ## Check the copy
 

@@ -74,6 +74,19 @@ class CoreCover implements CarouselTarget {
 	}
 
 	/**
+	 * Returns the Cover attribute of an overlay color: `overlayColor` for a
+	 * preset reference, `customOverlayColor` for any other color.
+	 *
+	 * @param string $color Preset reference or CSS color.
+	 * @return array<string, string>
+	 */
+	private static function overlay_color( string $color ): array {
+		return str_starts_with( $color, Css::PRESET_PREFIX )
+			? [ 'overlayColor' => substr( $color, strlen( Css::PRESET_PREFIX ) ) ]
+			: [ 'customOverlayColor' => $color ];
+	}
+
+	/**
 	 * Returns the Cover spec for one slide.
 	 *
 	 * @param Slide  $slide  Slide.
@@ -93,9 +106,17 @@ class CoreCover implements CarouselTarget {
 		$image = $slide->background['image'] ?? '';
 		$color = $slide->background['color'] ?? '';
 
+		$overlay = $slide->background['overlay'] ?? '';
+
 		if ( '' !== $image ) {
 			$attributes['url']      = $image;
 			$attributes['dimRatio'] = 0;
+
+			// The overlay color holds its own opacity, so it covers the image in full.
+			if ( '' !== $overlay ) {
+				$attributes             = array_merge( $attributes, self::overlay_color( $overlay ) );
+				$attributes['dimRatio'] = 100;
+			}
 
 			if ( ! empty( $slide->background['id'] ) ) {
 				$attributes['id'] = $slide->background['id'];
@@ -108,12 +129,7 @@ class CoreCover implements CarouselTarget {
 			}
 		} elseif ( '' !== $color ) {
 			$attributes['dimRatio'] = 100;
-
-			if ( str_starts_with( $color, Css::PRESET_PREFIX ) ) {
-				$attributes['overlayColor'] = substr( $color, strlen( Css::PRESET_PREFIX ) );
-			} else {
-				$attributes['customOverlayColor'] = $color;
-			}
+			$attributes             = array_merge( $attributes, self::overlay_color( $color ) );
 		}
 
 		$found = preg_match( '/^(\d*\.?\d+)(px|vh|vw|em|rem|%)$/', $height, $matches );

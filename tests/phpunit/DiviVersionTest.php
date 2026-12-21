@@ -58,8 +58,7 @@ class DiviVersionTest extends TestCase {
 	}
 
 	/**
-	 * A different 4.x version, installed or in the content, gives the
-	 * version warning.
+	 * A different installed 4.x version gives the version warning.
 	 *
 	 * @return void
 	 */
@@ -72,17 +71,15 @@ class DiviVersionTest extends TestCase {
 	}
 
 	/**
-	 * With the tested version installed, content of another version gives a
-	 * note about the content only, and never says that the versions differ.
+	 * With the tested version installed, content of another builder version
+	 * gives no warning.
 	 *
 	 * @return void
 	 */
-	public function test_content_note_when_installed_version_is_tested(): void {
-		$expected = 'The installed Divi version is the tested version 4.9.11, but the newest content version is %s. Check layout defaults and module output against the old site.';
-
-		$this->assertSame( sprintf( $expected, '3.25' ), DiviVersion::warning( '4.9.11', [ '3.25' => 1 ] ) );
+	public function test_no_warning_when_installed_version_is_tested(): void {
+		$this->assertSame( '', DiviVersion::warning( '4.9.11', [ '3.25' => 1 ] ) );
 		$this->assertSame(
-			sprintf( $expected, '4.10.0' ),
+			'',
 			DiviVersion::warning(
 				'4.9.11',
 				[
@@ -242,22 +239,19 @@ class DiviVersionTest extends TestCase {
 	}
 
 	/**
-	 * With the tested version installed, one post with older content gets the
-	 * content note, not the differs warning.
+	 * With the tested version installed, a post with an old builder version
+	 * gives no warning.
 	 *
 	 * @return void
 	 */
-	public function test_preview_of_one_post_with_older_content_warns_about_content(): void {
+	public function test_preview_of_one_post_with_older_content_gives_no_warning(): void {
 		$this->install_divi( DiviVersion::TESTED );
 
 		$id = $this->insert_post( '[et_pb_section _builder_version="3.25"][/et_pb_section]' );
 
 		$this->command( 'preview', [ (string) $id ], [ 'tree' => true ] );
 
-		$this->assertSame(
-			[ 'The installed Divi version is the tested version 4.9.11, but the newest content version is 3.25. Check layout defaults and module output against the old site.' ],
-			$this->messages( 'warning' )
-		);
+		$this->assertSame( [], $this->messages( 'warning' ) );
 	}
 
 	/**

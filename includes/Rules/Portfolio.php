@@ -211,25 +211,26 @@ class Portfolio extends Module implements Covered {
 	}
 
 	/**
-	 * Returns the project category IDs a module includes.
+	 * Returns the term IDs of a taxonomy that a module includes.
 	 *
 	 * Divi stores IDs and the keywords `all` and `current`. With `all` in
 	 * the list, Divi shows every project, so the query is unfiltered.
 	 * `current` adds no ID: on a page it stands for the page's project
 	 * categories, which pages do not have. While the taxonomy is registered,
-	 * IDs that are not project categories are dropped, as Divi drops them.
+	 * IDs that are not terms of it are dropped, as Divi drops them.
 	 *
-	 * @param string $value Comma-separated categories.
+	 * @param string $value    Comma-separated categories.
+	 * @param string $taxonomy Taxonomy of the terms.
 	 * @return int[]
 	 */
-	private function categories( string $value ): array {
+	protected function categories( string $value, string $taxonomy = self::TAXONOMY ): array {
 		$values = array_map( 'trim', explode( ',', $value ) );
 
 		if ( in_array( 'all', $values, true ) ) {
 			return [];
 		}
 
-		$is_registered = taxonomy_exists( self::TAXONOMY );
+		$is_registered = taxonomy_exists( $taxonomy );
 		$ids           = [];
 
 		foreach ( $values as $item ) {
@@ -239,7 +240,7 @@ class Portfolio extends Module implements Covered {
 				continue;
 			}
 
-			if ( ! $is_registered || get_term( $id, self::TAXONOMY ) instanceof \WP_Term ) {
+			if ( ! $is_registered || get_term( $id, $taxonomy ) instanceof \WP_Term ) {
 				$ids[] = $id;
 			}
 		}
@@ -254,7 +255,7 @@ class Portfolio extends Module implements Covered {
 	 * @param Converter $converter Converter.
 	 * @return array
 	 */
-	private function grid_style( Converter $converter ): array {
+	protected function grid_style( Converter $converter ): array {
 		$types   = $converter->column_types();
 		$desktop = self::grid_item_columns( $types );
 		$style   = [ 'spacing' => [ 'blockGap' => self::grid_item_gap( $types, $converter->settings ) ] ];

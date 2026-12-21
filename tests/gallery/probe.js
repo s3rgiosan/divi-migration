@@ -294,6 +294,10 @@ async function capturePage( context, url, options ) {
 			.waitForLoadState( 'networkidle', { timeout: 15000 } )
 			.catch( () => {} );
 		await page.evaluate( settle );
+
+		// No element keeps a hover or focus state, such as the lightbox button that shows on an image hover.
+		await page.mouse.move( 0, 0 );
+		await page.evaluate( () => document.activeElement?.blur?.() );
 		await page.waitForTimeout( 500 );
 
 		const cases = await page.evaluate( collect, {

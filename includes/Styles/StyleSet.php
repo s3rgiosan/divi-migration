@@ -9,7 +9,10 @@ defined( 'ABSPATH' ) || exit;
  *
  * Desktop values go in the root of `style`. Tablet and phone values go in
  * `style['@tablet']` and `style['@mobile']`, and hover values in
- * `style[':hover']`, which WordPress 7.1 renders as scoped rules.
+ * `style[':hover']`. WordPress 7.1 renders the viewport styles as scoped
+ * rules. It renders `style[':hover']` for buttons and navigation links only,
+ * so the serializer moves the hover styles of other blocks into their custom
+ * CSS.
  */
 class StyleSet {
 

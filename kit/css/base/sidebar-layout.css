@@ -1,0 +1,99 @@
+/*
+ * Page templates with a sidebar (templates/page-sidebar-*.html,
+ * templates/single-*.html). The layout Group spans the theme's content
+ * size, with 58px above. From 981px up the content and the sidebar sit
+ * side by side: the sidebar takes `sidebarWidth`, the content the rest,
+ * with `sidebarGap` before the sidebar, 30px inside the sidebar, and a 1px
+ * line between them over the full height. At 980px and below the sidebar
+ * goes below the content, without the line.
+ */
+.sidebar-layout {
+	position: relative;
+	padding-top: 58px;
+}
+
+.sidebar-layout:is(.sidebar-layout-right, .sidebar-layout-left) > .sidebar-layout-content {
+	padding-bottom: 23px;
+}
+
+.sidebar-layout-sidebar {
+	padding-bottom: 28px;
+}
+
+/*
+ * Builder content in these templates: rows span the content column. In a
+ * section with a background, rows keep 80% of the column, up to 1080px.
+ */
+.sidebar-layout .wp-block-post-content {
+	--wp--style--global--content-size: 100%;
+	--wp--style--global--wide-size: 100%;
+}
+
+.sidebar-layout .wp-block-post-content :is(.has-background, [style*="background-image"]) {
+	--wp--style--global--content-size: min(80%, 1080px);
+}
+
+/*
+ * Full-width post: the title area keeps the theme's content size, with
+ * space above as a share of the page width. The content spans the page.
+ */
+.sidebar-layout-full > .sidebar-layout-header {
+	padding-top: 6%;
+}
+
+@media (min-width: 981px) {
+
+	.sidebar-layout:is(.sidebar-layout-right, .sidebar-layout-left) {
+		display: flex;
+		align-items: flex-start;
+	}
+
+	.sidebar-layout-left {
+		flex-direction: row-reverse;
+	}
+
+	.sidebar-layout:is(.sidebar-layout-right, .sidebar-layout-left) > .sidebar-layout-content {
+		flex: 0 0 calc(100% - var(--wp--custom--divi-compat--sidebar-width, 20.875%));
+		min-width: 0;
+		margin: 0;
+	}
+
+	.sidebar-layout-right > .sidebar-layout-content {
+		padding-right: var(--wp--custom--divi-compat--sidebar-gap, 5.5%);
+	}
+
+	.sidebar-layout-left > .sidebar-layout-content {
+		padding-left: var(--wp--custom--divi-compat--sidebar-gap, 5.5%);
+	}
+
+	.sidebar-layout:is(.sidebar-layout-right, .sidebar-layout-left) > .sidebar-layout-sidebar {
+		flex: 0 0 var(--wp--custom--divi-compat--sidebar-width, 20.875%);
+		min-width: 0;
+		margin: 0;
+	}
+
+	.sidebar-layout-right > .sidebar-layout-sidebar {
+		padding-left: 30px;
+	}
+
+	.sidebar-layout-left > .sidebar-layout-sidebar {
+		padding-right: 30px;
+	}
+
+	.sidebar-layout:is(.sidebar-layout-right, .sidebar-layout-left)::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		width: 1px;
+		height: 100%;
+		background-color: #e2e2e2;
+	}
+
+	.sidebar-layout-right::before {
+		right: var(--wp--custom--divi-compat--sidebar-width, 20.875%);
+	}
+
+	.sidebar-layout-left::before {
+		left: var(--wp--custom--divi-compat--sidebar-width, 20.875%);
+	}
+}

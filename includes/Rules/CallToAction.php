@@ -33,7 +33,11 @@ class CallToAction extends Module implements Covered {
 			$this->typography( $node, 'header', $heading_style, $presets );
 			$heading_style->set_value( [ 'typography', 'textAlign' ], $this->text_align( $node, 'header_text_align', $align, $converter ) );
 
-			$inner[] = $this->heading_block( esc_html( $title ), $this->heading_level( $node, 'header_level', 2 ), $heading_style );
+			$heading = $this->heading_block( esc_html( $title ), $this->heading_level( $node, 'header_level', 2 ), $heading_style );
+
+			$heading['attributes'] = $this->with_text_shadow( $node, 'header', $heading['attributes'], $presets );
+
+			$inner[] = $heading;
 		}
 
 		$body = trim( $node->content );
@@ -42,7 +46,7 @@ class CallToAction extends Module implements Covered {
 			$body_style = new StyleSet();
 			$this->typography( $node, 'body', $body_style, $presets );
 			$body_style->set_value( [ 'typography', 'textAlign' ], $align );
-			$inner[] = Spec::raw( wpautop( $body ), [ 'core/paragraph' => [ 'style' => $body_style->to_style() ] ] );
+			$inner[] = Spec::raw( wpautop( $body ), [ 'core/paragraph' => $this->with_text_shadow( $node, 'body', [ 'style' => $body_style->to_style() ], $presets ) ] );
 		}
 
 		array_push( $inner, ...$this->button_block( $node, 'button', $node->attr( 'button_text' ), $node->attr( 'button_url' ), $converter, $align ) );
@@ -83,7 +87,9 @@ class CallToAction extends Module implements Covered {
 					$this->alignment_coverage( 'text_orientation' ),
 					$this->alignment_coverage( 'header_text_align' ),
 					$this->button_block_coverage( 'button' ),
-					$this->body_coverage()
+					$this->body_coverage(),
+					$this->text_shadow_coverage( 'header' ),
+					$this->text_shadow_coverage( 'body' )
 				)
 				->handled( [ 'title', 'header_level', 'button_text', 'button_url', 'use_background_color' ] ),
 		];

@@ -3,4 +3,6 @@
 [et_pb_button module_class="dmg-button-center" button_text="Centred button" button_url="#ipsum" button_alignment="center"][/et_pb_button]
 [et_pb_button module_class="dmg-button-custom" button_text="Custom button" button_url="#dolor" custom_button="on" button_text_size="18px" button_text_color="#ffffff" button_bg_color="#2b87da" button_border_width="2px" button_border_color="#1b5e99" button_border_radius="30px" button_letter_spacing="1px" button_font="|700||on|||||" button_use_icon="off" custom_padding="12px|28px|12px|28px|true|true"][/et_pb_button]
 [et_pb_button module_class="dmg-button-responsive" button_text="Responsive button" button_url="#sit" button_alignment="left" button_alignment_tablet="center" button_alignment_phone="right" button_alignment_last_edited="on|phone" custom_button="on" button_text_size="22px" button_text_size_tablet="18px" button_text_size_phone="14px" button_text_size_last_edited="on|phone"][/et_pb_button]
+[et_pb_button module_class="dmg-button-dark" button_text="Dark button" button_url="#amet" background_layout="dark"][/et_pb_button]
+[et_pb_button module_class="dmg-button-shadow" button_text="Shadow button" button_url="#elit" custom_button="on" button_text_color="#ffffff" button_bg_color="#2b87da" button_text_shadow_style="preset1" button_text_shadow_color="#112233"][/et_pb_button]
 [/et_pb_column][/et_pb_row][/et_pb_section]

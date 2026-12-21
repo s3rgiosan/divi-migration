@@ -354,6 +354,10 @@ final class RawHandler {
 			if ( $node instanceof DOMElement && $this->has_inline_images( $node ) && ! $this->has_block_shortcode( $node ) ) {
 				$flush();
 
+				foreach ( $node->getElementsByTagName( 'img' ) as $inline_image ) {
+					$this->drop_unknown_sizes( $inline_image );
+				}
+
 				$attributes = [ 'content' => $this->inline_buttons( Html::strip_comments( $this->inner_html( $node ) ) ) ];
 				$text_align = $this->text_align( $node );
 
@@ -747,6 +751,7 @@ final class RawHandler {
 					$this->reduce_list( $child );
 					break;
 				case 'img':
+					$this->drop_unknown_sizes( $child );
 					$this->wrap_image( $child );
 					break;
 				case 'blockquote':
@@ -754,6 +759,22 @@ final class RawHandler {
 					break;
 				default:
 					break;
+			}
+		}
+	}
+
+	/**
+	 * Removes the width and height of an image when the value is the text
+	 * `undefined`, `null` or `NaN`, which an editor writes for an image of
+	 * unknown size.
+	 *
+	 * @param DOMElement $image Image element.
+	 * @return void
+	 */
+	private function drop_unknown_sizes( DOMElement $image ): void {
+		foreach ( [ 'width', 'height' ] as $name ) {
+			if ( 1 === preg_match( '/^\s*(undefined|null|nan)\s*$/i', $image->getAttribute( $name ) ) ) {
+				$image->removeAttribute( $name );
 			}
 		}
 	}

@@ -55,6 +55,15 @@ class Button extends Module implements Covered {
 
 		$button['style'] = $style->to_style();
 
+		$this->note_button_icon( $node, 'button', $converter );
+
+		$button = $this->with_text_shadow( $node, 'button', $button, $converter->presets );
+
+		// Divi gives a button on a dark background white text and a lighter hover background.
+		if ( 'dark' === $node->attr( 'background_layout' ) ) {
+			$button = self::with_class_and_css( $button, [ 'className' => self::DARK_LAYOUT_CLASS ] );
+		}
+
 		$wrapper = new StyleSet();
 		$this->spacing( $node, 'custom_margin', [ 'spacing', 'margin' ], $wrapper );
 
@@ -98,6 +107,8 @@ class Button extends Module implements Covered {
 				->merge( $this->button_styles_coverage( 'button' ), $this->new_tab_coverage() )
 				->handled( [ 'button_text', 'button_url' ] )
 				->handled( [ 'custom_padding', 'custom_margin', 'button_alignment' ], Declaration::RESPONSIVE )
+				->handled( [ 'background_layout' ], Declaration::DESKTOP, 'dark adds a theme kit class: white text and a lighter hover background' )
+				->meta( [ 'background_color' ], 'Divi 4.9.11 has no module background on a button' )
 				->meta( [ 'button_custom_padding' ], 'Divi does not read it; the button padding is custom_padding' ),
 		];
 	}

@@ -41,6 +41,7 @@ class Config {
 		 *     @type bool     $include_classic_editor_types Whether the convert passes of step 8 get `--include-classic-editor-types`, so they also convert post types that do not use the block editor. Default false.
 		 *     @type string   $form_shortcode      Shortcode that step 9 converts into form markup. Empty skips step 9.
 		 *     @type string   $verification_option Option that receives the site verification token in step 10. Empty skips step 10.
+		 *     @type string[] $runtime_options     More option name patterns (`*` matches any text) that the option check of a dry run does not count, see Options::RUNTIME.
 		 * }
 		 */
 		$config = apply_filters( 's3s_divi_migration_cutover_config', [] );
@@ -78,10 +79,11 @@ class Config {
 		}
 
 		$lists = [
-			'plugins'        => [],
-			'required_files' => [],
-			'builder_types'  => self::BUILDER_TYPES,
-			'classic_types'  => [],
+			'plugins'         => [],
+			'required_files'  => [],
+			'builder_types'   => self::BUILDER_TYPES,
+			'classic_types'   => [],
+			'runtime_options' => [],
 		];
 		foreach ( $lists as $key => $fallback ) {
 			$value = $config[ $key ] ?? $fallback;

@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Leftovers\Catalog;
 use S3S\WP\DiviMigration\Leftovers\Scan;
+use S3S\WP\DiviMigration\PageLayout;
 use S3S\WP\DiviMigration\ThemeKit;
 use WP_CLI;
 use WP_Post;
@@ -71,7 +72,7 @@ class ThemeKitTest extends TestCase {
 
 		$files = array_column( WP_CLI::$rows, 'file' );
 
-		foreach ( [ 'includes/DiviCompat/Kit.php', 'includes/DiviCompat/Menus.php', 'assets/css/divi-compat/index.css', 'assets/css/divi-compat/base/layout.css', 'assets/css/divi-compat/blocks/columns.css', 'styles/row.json', 'styles/section.json' ] as $file ) {
+		foreach ( [ 'includes/DiviCompat/Kit.php', 'includes/DiviCompat/Menus.php', 'assets/css/divi-compat/index.css', 'assets/css/divi-compat/base/layout.css', 'assets/css/divi-compat/blocks/columns.css', 'styles/row.json', 'styles/section.json', 'templates/page-sidebar-right.html', 'templates/single-full-width.html', 'parts/sidebar.html' ] as $file ) {
 			$this->assertContains( $file, $files );
 			$this->assertFileExists( $this->theme_dir . '/' . $file );
 		}
@@ -442,6 +443,76 @@ class ThemeKitTest extends TestCase {
 	}
 
 	/**
+	 * Each template and part of the kit parses into registered blocks with
+	 * known attributes, and theme.json names each template and each part
+	 * that the templates use.
+	 *
+	 * @return void
+	 */
+	public function test_templates_and_parts_are_valid(): void {
+		$data      = json_decode( $this->read_kit( 'theme.json' ), true );
+		$templates = array_column( $data['customTemplates'] ?? [], 'name' );
+		$parts     = array_column( $data['templateParts'] ?? [], 'name' );
+		$registry  = \WP_Block_Type_Registry::get_instance();
+		$used      = [];
+		$files     = array_filter( $this->kit_files(), fn( string $file ) => str_starts_with( $file, 'templates/' ) || str_starts_with( $file, 'parts/' ) );
+
+		foreach ( array_merge( ...array_values( array_map( 'array_values', PageLayout::TEMPLATES ) ) ) as $slug ) {
+			$this->assertContains( $slug, $templates );
+			$this->assertFileExists( S3S_DIVI_MIGRATION_PATH . 'kit/templates/' . $slug . '.html' );
+		}
+
+		foreach ( $files as $file ) {
+			$name = basename( $file, '.html' );
+
+			if ( str_starts_with( $file, 'templates/' ) ) {
+				$this->assertContains( $name, $templates, $file );
+			} else {
+				$this->assertContains( $name, $parts, $file );
+			}
+
+			$blocks = parse_blocks( $this->read_kit( $file ) );
+
+			$this->assertNotEmpty( $blocks, $file );
+
+			$walk = function ( array $blocks ) use ( &$walk, $registry, $file, &$used ): void {
+				foreach ( $blocks as $block ) {
+					if ( null === $block['blockName'] ) {
+						$this->assertSame( '', trim( $block['innerHTML'] ), $file );
+						continue;
+					}
+
+					$type = $registry->get_registered( $block['blockName'] );
+
+					$this->assertNotNull( $type, $file . ': ' . $block['blockName'] );
+
+					$known = array_keys( $type->get_attributes() );
+
+					foreach ( array_keys( $block['attrs'] ) as $attribute ) {
+						$this->assertContains( $attribute, $known, $file . ': ' . $block['blockName'] );
+					}
+
+					if ( 'core/template-part' === $block['blockName'] ) {
+						$used[] = $block['attrs']['slug'];
+					}
+
+					$walk( $block['innerBlocks'] );
+				}
+			};
+
+			$walk( $blocks );
+		}
+
+		foreach ( array_diff( array_unique( $used ), [ 'header', 'footer' ] ) as $slug ) {
+			$this->assertContains( $slug, $parts );
+			$this->assertFileExists( S3S_DIVI_MIGRATION_PATH . 'kit/parts/' . $slug . '.html' );
+		}
+
+		// The converter's sidebar modules use the same part.
+		$this->assertContains( 'sidebar', $used );
+	}
+
+	/**
 	 * The release package keeps the kit: `.gitattributes` does not leave it
 	 * out of `git archive`.
 	 *
@@ -493,7 +564,7 @@ class ThemeKitTest extends TestCase {
 		$kit   = S3S_DIVI_MIGRATION_PATH . 'kit/';
 		$files = [];
 
-		foreach ( [ 'php', 'css', 'styles' ] as $folder ) {
+		foreach ( [ 'php', 'css', 'styles', 'templates', 'parts' ] as $folder ) {
 			$iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $kit . $folder, \FilesystemIterator::SKIP_DOTS ) );
 
 			foreach ( $iterator as $file ) {

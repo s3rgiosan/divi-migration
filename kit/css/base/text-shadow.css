@@ -1,0 +1,62 @@
+/*
+ * Text shadows of converted modules. A `has-divi-text-shadow-<preset>` class
+ * sets one of Divi's five shadow presets. The block's custom CSS can set the
+ * color and the lengths through the `--divi-text-shadow-*` properties. The
+ * properties do not inherit, so a nested shadow keeps its own values.
+ */
+@property --divi-text-shadow-x {
+	syntax: "*";
+	inherits: false;
+}
+
+@property --divi-text-shadow-y {
+	syntax: "*";
+	inherits: false;
+}
+
+@property --divi-text-shadow-blur {
+	syntax: "*";
+	inherits: false;
+}
+
+@property --divi-text-shadow-color {
+	syntax: "*";
+	inherits: false;
+}
+
+.has-divi-text-shadow-preset1,
+.wp-block-button.has-divi-text-shadow-preset1 > .wp-block-button__link {
+	text-shadow: var(--divi-text-shadow-x, 0) var(--divi-text-shadow-y, 0.1em) var(--divi-text-shadow-blur, 0.1em) var(--divi-text-shadow-color, rgba(0, 0, 0, 0.4));
+}
+
+.has-divi-text-shadow-preset2,
+.wp-block-button.has-divi-text-shadow-preset2 > .wp-block-button__link {
+	text-shadow: var(--divi-text-shadow-x, 0.08em) var(--divi-text-shadow-y, 0.08em) var(--divi-text-shadow-blur, 0.08em) var(--divi-text-shadow-color, rgba(0, 0, 0, 0.4));
+}
+
+.has-divi-text-shadow-preset3,
+.wp-block-button.has-divi-text-shadow-preset3 > .wp-block-button__link {
+	text-shadow: var(--divi-text-shadow-x, 0) var(--divi-text-shadow-y, 0) var(--divi-text-shadow-blur, 0.3em) var(--divi-text-shadow-color, rgba(0, 0, 0, 0.4));
+}
+
+.has-divi-text-shadow-preset4,
+.wp-block-button.has-divi-text-shadow-preset4 > .wp-block-button__link {
+	text-shadow: var(--divi-text-shadow-x, 0) var(--divi-text-shadow-y, 0.08em) var(--divi-text-shadow-blur, 0) var(--divi-text-shadow-color, rgba(0, 0, 0, 0.4));
+}
+
+.has-divi-text-shadow-preset5,
+.wp-block-button.has-divi-text-shadow-preset5 > .wp-block-button__link {
+	text-shadow: var(--divi-text-shadow-x, 0.08em) var(--divi-text-shadow-y, 0.08em) var(--divi-text-shadow-blur, 0) var(--divi-text-shadow-color, rgba(0, 0, 0, 0.4));
+}
+
+/*
+ * A button block has its class and custom CSS on the wrapper, and its text
+ * in the link. The link takes the wrapper's shadow values and sets its own
+ * shadow, so the em lengths use the size of the button text.
+ */
+.wp-block-button[class*="has-divi-text-shadow-"] > .wp-block-button__link {
+	--divi-text-shadow-x: inherit;
+	--divi-text-shadow-y: inherit;
+	--divi-text-shadow-blur: inherit;
+	--divi-text-shadow-color: inherit;
+}
