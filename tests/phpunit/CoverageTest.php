@@ -578,22 +578,26 @@ class CoverageTest extends TestCase {
 			],
 			$this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' )
 		);
-		$this->assertSame( 'not a Divi module; convert drops it in et_pb_column', $this->find_row( 'lorem_slider', Report::WHOLE_MODULE, '' )['note'] );
+		$this->assertSame( 'not a Divi module; convert keeps it in the text of et_pb_column', $this->find_row( 'lorem_slider', Report::WHOLE_MODULE, '' )['note'] );
 		$this->assertNull( $this->find_row( 'Note', Report::WHOLE_MODULE, '' ) );
 		$this->assertContains( 'Posts with modules or shortcodes without a rule: 1', $this->messages( 'log' ) );
 	}
 
 	/**
-	 * Convert drops the text of a column, with its shortcodes, and keeps
-	 * the text of a Text module, as the shortcode rows say.
+	 * Convert keeps the text of a column, with its shortcodes, before the
+	 * Text module that follows it, as the shortcode rows say.
 	 *
 	 * @return void
 	 */
-	public function test_convert_drops_column_text(): void {
+	public function test_convert_keeps_column_text(): void {
 		$specs = (string) wp_json_encode( Converter::create()->convert_content( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][lorem_slider id="1"][et_pb_text]<p>[ipsum_list count="2"]</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' ) );
 
-		$this->assertStringNotContainsString( 'lorem_slider', $specs );
-		$this->assertStringContainsString( 'ipsum_list', $specs );
+		$slider = strpos( $specs, 'lorem_slider' );
+		$list   = strpos( $specs, 'ipsum_list' );
+
+		$this->assertIsInt( $slider );
+		$this->assertIsInt( $list );
+		$this->assertLessThan( $list, $slider );
 	}
 
 	/**

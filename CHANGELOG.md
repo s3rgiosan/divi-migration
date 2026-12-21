@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Text and shortcodes placed in a section, row or column outside any module stay in their place, as Divi prints them. Convert dropped them. A shortcode alone there becomes a Shortcode block, and white space between modules gives no block.
+- In a row or specialty section with several columns, text before the first column goes before the Columns block, and other text goes after it. Text between two columns gets the note `text between columns: placed after the columns`.
+- The coverage report says that convert keeps the shortcodes in the text of sections, rows and columns. It said that convert drops them.
 - The skill's module map names Divi's post navigation module `et_pb_post_nav`, its real shortcode tag. It said `et_pb_posts_nav`.
 
 ## [1.3.1] - 2026-12-21

@@ -500,16 +500,17 @@ class Report {
 	}
 
 	/**
-	 * Whether convert keeps the text of a module: the root text, the text of a
-	 * module without a rule (the fallback keeps it), and the text of a module
-	 * whose rule declares its `content`. The text of a module that the map
-	 * skips or replaces is not added (see `add_content()`).
+	 * Whether convert keeps the text of a module: the root text, the text of
+	 * a section, row or column outside its modules, the text of a module
+	 * without a rule (the fallback keeps it), and the text of a module whose
+	 * rule declares its `content`. The text of a module that the map skips
+	 * or replaces is not added (see `add_content()`).
 	 *
 	 * @param string $tag Module tag, or `root`.
 	 * @return bool
 	 */
 	private function keeps_text( string $tag ): bool {
-		if ( 'root' === $tag ) {
+		if ( Converter::keeps_text( $tag ) ) {
 			return true;
 		}
 

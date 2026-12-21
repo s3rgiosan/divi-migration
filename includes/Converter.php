@@ -15,6 +15,17 @@ defined( 'ABSPATH' ) || exit;
 class Converter {
 
 	/**
+	 * Tags whose text outside child modules Divi prints in place: the page
+	 * itself, sections, rows and columns.
+	 */
+	const TEXT_PARENTS = [ 'root', 'et_pb_section', 'et_pb_row', 'et_pb_row_inner', 'et_pb_column', 'et_pb_column_inner' ];
+
+	/**
+	 * Matches one opening shortcode tag with nothing around it.
+	 */
+	const LONE_SHORTCODE_PATTERN = '/^\[[a-z][a-z0-9_-]*(?:\s[^\[\]]*)?\]$/i';
+
+	/**
 	 * Whether the conversion only reports: targets do not create anything,
 	 * such as forms in a form plugin.
 	 *
@@ -309,43 +320,54 @@ class Converter {
 	/**
 	 * Converts a node's child modules.
 	 *
-	 * Text outside any module, such as content written before the page used
-	 * the builder, becomes raw HTML in its place before, between or after the
-	 * top-level modules.
+	 * Text outside any module stays in its place before, between or after
+	 * the modules. This applies to the root and to sections, rows and
+	 * columns, where Divi prints such text too: for example content written
+	 * before the page used the builder, or a shortcode placed in a column.
 	 *
 	 * @param Node $node Parent node.
 	 * @return array[]
 	 */
 	public function convert_children( Node $node ): array {
-		$specs      = [];
-		$is_root    = 'root' === $node->tag;
-		$content    = trim( $node->content );
-		$segments   = $node->segments;
-		$has_pieces = [] !== $segments;
+		$specs = [];
 
-		// A root built without segments keeps its text before the first module.
-		if ( $is_root && ! $has_pieces && '' !== $content ) {
-			$specs[] = Spec::raw( $node->content );
+		// A node built without segments keeps its text before the first module.
+		if ( [] === $node->segments ) {
+			array_push( $specs, ...$this->text_specs( $node->tag, $node->content ) );
 		}
 
 		foreach ( $node->children as $index => $child ) {
-			$segment = trim( $segments[ $index ] ?? '' );
-
-			if ( $is_root && '' !== $segment ) {
-				$specs[] = Spec::raw( $segments[ $index ] );
-			}
-
+			array_push( $specs, ...$this->text_before( $node, $index ) );
 			array_push( $specs, ...$this->convert_node( $child ) );
 		}
 
-		$tail         = $segments[ count( $node->children ) ] ?? '';
-		$trimmed_tail = trim( $tail );
-
-		if ( $is_root && '' !== $trimmed_tail ) {
-			$specs[] = Spec::raw( $tail );
-		}
+		array_push( $specs, ...$this->text_before( $node, count( $node->children ) ) );
 
 		return $specs;
+	}
+
+	/**
+	 * Returns the block specs of a node's text before one of its children,
+	 * or after the last child when the index is the number of children.
+	 * The list is empty for blank text, and for a node whose text Divi
+	 * does not print.
+	 *
+	 * @param Node $node  Parent node.
+	 * @param int  $index Index of the child that follows the text.
+	 * @return array[]
+	 */
+	public function text_before( Node $node, int $index ): array {
+		return $this->text_specs( $node->tag, $node->segments[ $index ] ?? '' );
+	}
+
+	/**
+	 * Whether Divi prints the text of a node outside its child modules.
+	 *
+	 * @param string $tag Node tag, or `root`.
+	 * @return bool
+	 */
+	public static function keeps_text( string $tag ): bool {
+		return in_array( $tag, self::TEXT_PARENTS, true );
 	}
 
 	/**
@@ -666,6 +688,7 @@ class Converter {
 
 		$merged->children = $content ? $global->children : $node->children;
 		$merged->content  = $content ? $global->content : $node->content;
+		$merged->segments = $content ? $global->segments : $node->segments;
 
 		unset( $merged->attrs['global_module'] );
 
@@ -712,5 +735,41 @@ class Converter {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Returns the block specs of text outside the modules of a node.
+	 *
+	 * Root text that is not blank becomes raw HTML. In a section, row or
+	 * column, text made only of white space, paragraph tags and line breaks
+	 * also counts as blank: it shows no content, and Divi removes paragraph
+	 * tags and line breaks next to its modules. A shortcode alone there
+	 * becomes a paragraph of its own, so the raw handler treats it as a
+	 * standalone shortcode.
+	 *
+	 * @param string $tag  Tag of the node that holds the text.
+	 * @param string $text Text.
+	 * @return array[]
+	 */
+	private function text_specs( string $tag, string $text ): array {
+		if ( ! self::keeps_text( $tag ) ) {
+			return [];
+		}
+
+		$trimmed = trim( $text );
+
+		if ( 'root' === $tag ) {
+			return '' === $trimmed ? [] : [ Spec::raw( $text ) ];
+		}
+
+		$visible = trim( (string) preg_replace( '#</?p\s*>|<br\s*/?>#i', '', $trimmed ) );
+
+		if ( '' === $visible ) {
+			return [];
+		}
+
+		$is_lone_shortcode = 1 === preg_match( self::LONE_SHORTCODE_PATTERN, $trimmed );
+
+		return [ Spec::raw( $is_lone_shortcode ? '<p>' . $trimmed . '</p>' : $text ) ];
 	}
 }
