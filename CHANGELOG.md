@@ -9,14 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The skill's parity loop says how to run the editor check in the background when it can take longer than the time limit of the tool that starts it: remove the old exit code file, start the check detached, wait for the new exit code file, and read it.
+
+## [1.4.0] - 2026-12-21
+
+### Added
+
 - `wp divi-migration analyze --coverage` lists each Divi setting the content uses and how the converter handles it: `handled`, `partial`, `noted`, `ignored-meta` or `ignored`, with one row per responsive, hover and sticky variant. A module without a rule, or whose rule has no target and falls back, is `no-rule`, and Divi's page settings (`_et_pb_*` post meta) have their own rows. With `--map`, a module that the map skips or replaces is `handled`, and the modules and text inside it have no rows. `--map` works only with `--coverage`.
 - The coverage report lists the other shortcodes in the modules' text, such as those of other plugins, and says in which modules convert keeps them and in which it drops them. Divi's `[button]` and the shortcodes that the map replaces are `partial`, because convert replaces them only when they stand alone.
 - The coverage report counts only the values that change the page in `uses`, and every value in `uses_all`. A value equal to Divi's default, or one that its hover, sticky, responsive or shadow switch turns off, counts in `uses_all` only. A row with only such values is `default-only` and comes last.
 - Each conversion rule declares the Divi settings it reads through the `Rules\Covered` interface, so the coverage report follows the rules. A rule that converts into a target implements `Rules\Targeted`, so the report lists as `ignored` the settings that the picked target drops, such as autoplay and navigation with the `core-cover` carousel target and the title line height with the `core-accordion` target.
-- The skill's parity loop says to run the editor check in the background with an exit code file when it can take longer than the time limit of the tool that starts it.
+- The full-width header module (`et_pb_fullwidth_header`) converts into a full-width Cover when it has a background image or video or fills the screen, and into a full-width Group otherwise. It keeps the logo, the title, the subtitle, the text, both buttons and the header image, with Divi's text and image positions, padding, colors, gradient and overlay. The scroll down icon is not converted, and the report notes it. The coverage report lists `parallax_method` and `background_size` as `ignored`, because the Cover block has one parallax mode and always covers.
+- The person module (`et_pb_team_member`) converts into a Group with the image beside or above the text, as in Divi, then the name, the position, the text and Social Icons for the Facebook, Twitter and LinkedIn links. A Twitter link uses the X icon. The report notes a Google+ link, because Social Icons has no Google+ service. A module without text holds the image only, and an image above the text is 320px wide when its width is not known. A justified name, position or text is left-aligned. The text settings go on a Group, so the lists and headings in the text get them too. A transparent icon color becomes Divi's gray.
+- The serializer writes the Social Icons block (`core/social-links`).
 
 ### Fixed
 
+- A call to action's justified title is left-aligned, with the note `justified text set to left`. It had a `justified` text alignment, which blocks do not support.
+- Text and shortcodes placed in a section, row or column outside any module stay in their place, as Divi prints them. Convert dropped them. A shortcode alone there becomes a Shortcode block, or what the map's `shortcodes` puts in its place.
+- Text between modules that shows no content gives no block: white space, no-break spaces, empty paragraphs, line breaks, HTML comments, and the paragraph tags that automatic paragraphs leave next to modules.
+- In a row or specialty section with several columns, text before the first column goes before the Columns block, and other text goes after it. Text between two columns gets the note `text between columns: placed after the columns`. In a row, the text and the Columns block sit in a Group that keeps the row's class, anchor, visibility and styles.
+- A shortcode that wraps modules in a section, row or column gives no block, and the modules inside it convert. The note `wrapping shortcode dropped: [<tag>]` names it.
+- The coverage report says that convert keeps the shortcodes in the text of sections, rows and columns, and that it drops a shortcode that wraps modules there. It said that convert drops them all.
+- The reuse report counts two sections or rows apart when their text sits in different places among their modules.
 - The skill's module map names Divi's post navigation module `et_pb_post_nav`, its real shortcode tag. It said `et_pb_posts_nav`.
 
 ## [1.3.1] - 2026-12-21
@@ -130,7 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.3.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.4.0...HEAD
+[1.4.0]: https://github.com/s3rgiosan/divi-migration/compare/1.3.1...1.4.0
 [1.3.1]: https://github.com/s3rgiosan/divi-migration/compare/1.3.0...1.3.1
 [1.3.0]: https://github.com/s3rgiosan/divi-migration/compare/1.2.3...1.3.0
 [1.2.3]: https://github.com/s3rgiosan/divi-migration/compare/1.2.2...1.2.3

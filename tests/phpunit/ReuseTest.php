@@ -84,4 +84,24 @@ class ReuseTest extends TestCase {
 
 		remove_shortcode( 'lorem_box' );
 	}
+
+	/**
+	 * Two sections with the same modules and text count apart when the text
+	 * of a row sits in another place, as convert keeps it there.
+	 *
+	 * @return void
+	 */
+	public function test_report_tells_text_positions_apart(): void {
+		$section = '[et_pb_section][et_pb_row]%s[et_pb_column type="4_4"][et_pb_text]<p>Lorem ipsum.</p>[/et_pb_text][/et_pb_column]%s[/et_pb_row][/et_pb_section]';
+
+		for ( $copy = 0; $copy < 3; $copy++ ) {
+			$this->insert_post( sprintf( $section, 'Dolor sit', '' ) );
+			$this->insert_post( sprintf( $section, '', 'Dolor sit' ) );
+		}
+
+		$sections = array_values( array_filter( $this->report(), fn( array $row ) => 'section' === $row['kind'] ) );
+
+		$this->assertCount( 2, $sections );
+		$this->assertSame( [ 3, 3 ], array_column( $sections, 'posts' ) );
+	}
 }

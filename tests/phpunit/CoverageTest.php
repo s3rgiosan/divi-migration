@@ -136,13 +136,13 @@ class CoverageTest extends TestCase {
 	 * @return void
 	 */
 	public function test_module_without_rule_is_no_rule(): void {
-		$id = $this->insert_post( $this->divi_page( '[et_pb_team_member name="Example"][/et_pb_team_member][et_pb_slider][et_pb_slide heading="Lorem" video_url="https://example.org/a.mp4"][/et_pb_slide][/et_pb_slider]' ) );
+		$id = $this->insert_post( $this->divi_page( '[et_pb_circle_counter title="Example"][/et_pb_circle_counter][et_pb_slider][et_pb_slide heading="Lorem" video_url="https://example.org/a.mp4"][/et_pb_slide][/et_pb_slider]' ) );
 
 		$this->analyze();
 
 		$this->assertSame(
 			[
-				'module'   => 'et_pb_team_member',
+				'module'   => 'et_pb_circle_counter',
 				'family'   => Report::WHOLE_MODULE,
 				'variant'  => '',
 				'status'   => Report::NO_RULE,
@@ -152,7 +152,7 @@ class CoverageTest extends TestCase {
 				'sample'   => $id,
 				'note'     => 'fallback: kept in a hidden marker',
 			],
-			$this->find_row( 'et_pb_team_member', Report::WHOLE_MODULE, '' )
+			$this->find_row( 'et_pb_circle_counter', Report::WHOLE_MODULE, '' )
 		);
 		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_slide', 'heading', 'desktop' )['status'] );
 		$this->assertSame( Declaration::NOTED, $this->find_row( 'et_pb_slide', 'video_url', 'desktop' )['status'] );
@@ -167,7 +167,7 @@ class CoverageTest extends TestCase {
 	 * @return void
 	 */
 	public function test_map_action_is_noted(): void {
-		$this->insert_post( $this->divi_page( '[et_pb_team_member name="Example"][/et_pb_team_member][et_pb_code]Lorem[/et_pb_code]' ) );
+		$this->insert_post( $this->divi_page( '[et_pb_circle_counter title="Example"][/et_pb_circle_counter][et_pb_code]Lorem[/et_pb_code]' ) );
 
 		$map = wp_tempnam( 'divi-migration-map' );
 
@@ -179,8 +179,8 @@ class CoverageTest extends TestCase {
 			(string) wp_json_encode(
 				[
 					'modules' => [
-						'et_pb_team_member' => 'skip',
-						'et_pb_code'        => [ 'markup' => '<!-- wp:separator /-->' ],
+						'et_pb_circle_counter' => 'skip',
+						'et_pb_code'           => [ 'markup' => '<!-- wp:separator /-->' ],
 					],
 				]
 			)
@@ -188,10 +188,10 @@ class CoverageTest extends TestCase {
 
 		$this->analyze( [ 'map' => $map ] );
 
-		$member = $this->find_row( 'et_pb_team_member', Report::WHOLE_MODULE, '' );
-		$code   = $this->find_row( 'et_pb_code', Report::WHOLE_MODULE, '' );
+		$counter = $this->find_row( 'et_pb_circle_counter', Report::WHOLE_MODULE, '' );
+		$code    = $this->find_row( 'et_pb_code', Report::WHOLE_MODULE, '' );
 
-		$this->assertSame( [ Declaration::HANDLED, 'map: skip' ], [ $member['status'], $member['note'] ] );
+		$this->assertSame( [ Declaration::HANDLED, 'map: skip' ], [ $counter['status'], $counter['note'] ] );
 		$this->assertSame( [ Declaration::HANDLED, 'map: replace' ], [ $code['status'], $code['note'] ] );
 		$this->assertContains( 'Posts with modules or shortcodes without a rule: 0', $this->messages( 'log' ) );
 	}
@@ -309,6 +309,68 @@ class CoverageTest extends TestCase {
 
 		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_top_1', 'desktop' )['status'] );
 		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_right_2', 'desktop' )['status'] );
+	}
+
+	/**
+	 * The full-width header rule declares its content, background, image and
+	 * scroll down settings. The Cover block ignores the parallax method and
+	 * the background size.
+	 *
+	 * @return void
+	 */
+	public function test_fullwidth_header_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_fullwidth_header title="Lorem" title_level="h2" background_image="https://example.org/bg.jpg" background_overlay_color="rgba(0,0,0,0.5)" header_scroll_down="on" scroll_down_icon_color="#112233" button_one_text="Ipsum" title_text_shadow_style="preset1" parallax="on" parallax_method="off" background_size="contain"]<p>Dolor</p>[/et_pb_fullwidth_header]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'title', Declaration::HANDLED ],
+			[ 'title_level', Declaration::HANDLED ],
+			[ 'background_image', Declaration::HANDLED ],
+			[ 'background_overlay_color', Declaration::PARTIAL ],
+			[ 'button_one_text', Declaration::HANDLED ],
+			[ 'header_scroll_down', Declaration::NOTED ],
+			[ 'scroll_down_icon_color', Declaration::IGNORED ],
+			[ 'title_text_shadow_style', Declaration::IGNORED ],
+			[ 'parallax', Declaration::HANDLED ],
+			[ 'parallax_method', Declaration::IGNORED ],
+			[ 'background_size', Declaration::IGNORED ],
+		];
+
+		foreach ( $expected as [ $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( 'et_pb_fullwidth_header', $family, 'desktop' )['status'], $family );
+		}
+
+		$this->assertSame( 'the scroll down icon is not converted', $this->find_row( 'et_pb_fullwidth_header', 'scroll_down_icon_color', 'desktop' )['note'] );
+		$this->assertSame( 'the Cover block has one parallax mode', $this->find_row( 'et_pb_fullwidth_header', 'parallax_method', 'desktop' )['note'] );
+	}
+
+	/**
+	 * The person rule declares its content, link and social link settings.
+	 * Its text alignments are partial, because justified becomes left.
+	 *
+	 * @return void
+	 */
+	public function test_team_member_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_team_member name="Lorem" position="Ipsum" image_url="https://example.org/a.jpg" facebook_url="https://facebook.com/example" google_url="https://plus.google.com/example" link_option_url="/lorem/" header_text_align="center"]<p>Dolor</p>[/et_pb_team_member]' ) );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'name', Declaration::HANDLED ],
+			[ 'position', Declaration::HANDLED ],
+			[ 'image_url', Declaration::HANDLED ],
+			[ 'facebook_url', Declaration::HANDLED ],
+			[ 'header_text_align', Declaration::PARTIAL ],
+			[ 'google_url', Declaration::NOTED ],
+			[ 'link_option_url', Declaration::PARTIAL ],
+		];
+
+		foreach ( $expected as [ $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( 'et_pb_team_member', $family, 'desktop' )['status'], $family );
+		}
+
+		$this->assertNull( $this->find_row( 'et_pb_team_member', Report::WHOLE_MODULE, '' ) );
 	}
 
 	/**
@@ -578,22 +640,44 @@ class CoverageTest extends TestCase {
 			],
 			$this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' )
 		);
-		$this->assertSame( 'not a Divi module; convert drops it in et_pb_column', $this->find_row( 'lorem_slider', Report::WHOLE_MODULE, '' )['note'] );
+		$this->assertSame( 'not a Divi module; convert keeps it in the text of et_pb_column', $this->find_row( 'lorem_slider', Report::WHOLE_MODULE, '' )['note'] );
 		$this->assertNull( $this->find_row( 'Note', Report::WHOLE_MODULE, '' ) );
 		$this->assertContains( 'Posts with modules or shortcodes without a rule: 1', $this->messages( 'log' ) );
 	}
 
 	/**
-	 * Convert drops the text of a column, with its shortcodes, and keeps
-	 * the text of a Text module, as the shortcode rows say.
+	 * Convert keeps the text of a column, with its shortcodes, before the
+	 * Text module that follows it, as the shortcode rows say.
 	 *
 	 * @return void
 	 */
-	public function test_convert_drops_column_text(): void {
+	public function test_convert_keeps_column_text(): void {
 		$specs = (string) wp_json_encode( Converter::create()->convert_content( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][lorem_slider id="1"][et_pb_text]<p>[ipsum_list count="2"]</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' ) );
 
-		$this->assertStringNotContainsString( 'lorem_slider', $specs );
-		$this->assertStringContainsString( 'ipsum_list', $specs );
+		$slider = strpos( $specs, 'lorem_slider' );
+		$list   = strpos( $specs, 'ipsum_list' );
+
+		$this->assertIsInt( $slider );
+		$this->assertIsInt( $list );
+		$this->assertLessThan( $list, $slider );
+	}
+
+	/**
+	 * A shortcode that wraps modules in a column has a note that convert
+	 * drops it there. The same shortcode closed in the column's text stays.
+	 *
+	 * @return void
+	 */
+	public function test_wrapping_shortcode_note_says_convert_drops_it(): void {
+		$this->insert_post( $this->divi_page( '[lorem_restrict level="2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/lorem_restrict][lorem_restrict level="3"]Ipsum[/lorem_restrict]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'lorem_restrict', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( Report::NO_RULE, $row['status'] );
+		$this->assertSame( 2, $row['uses'] );
+		$this->assertSame( 'not a Divi module; convert keeps it in the text of et_pb_column; convert drops it where it wraps modules in et_pb_column', $row['note'] );
 	}
 
 	/**

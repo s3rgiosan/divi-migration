@@ -300,6 +300,31 @@ class SavesTest extends TestCase {
 	}
 
 	/**
+	 * The social icons write their size, label and icon color classes on a
+	 * list.
+	 *
+	 * @return void
+	 */
+	public function test_social_links_write_their_classes(): void {
+		$plain  = $this->markup( Spec::block( 'core/social-links' ) );
+		$styled = $this->markup(
+			Spec::block(
+				'core/social-links',
+				[
+					'className'                => 'is-style-logos-only',
+					'size'                     => 'has-large-icon-size',
+					'showLabels'               => true,
+					'iconColorValue'           => '#123456',
+					'iconBackgroundColorValue' => '#654321',
+				]
+			)
+		);
+
+		$this->assertStringContainsString( '<ul class="wp-block-social-links"></ul>', $plain );
+		$this->assertStringContainsString( '<ul class="wp-block-social-links has-large-icon-size has-visible-labels has-icon-color has-icon-background-color is-style-logos-only"></ul>', $styled );
+	}
+
+	/**
 	 * A block without color support gets no color classes.
 	 *
 	 * @return void

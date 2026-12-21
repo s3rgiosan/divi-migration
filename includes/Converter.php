@@ -15,6 +15,48 @@ defined( 'ABSPATH' ) || exit;
 class Converter {
 
 	/**
+	 * Tags whose text outside child modules Divi prints in place: the page
+	 * itself, sections, rows and columns.
+	 */
+	const TEXT_PARENTS = [ 'root', 'et_pb_section', 'et_pb_row', 'et_pb_row_inner', 'et_pb_column', 'et_pb_column_inner' ];
+
+	/**
+	 * Matches one opening shortcode tag with nothing around it.
+	 */
+	const LONE_SHORTCODE_PATTERN = '/^\[[a-z][a-z0-9_-]*(?:\s[^\[\]]*)?\]$/i';
+
+	/**
+	 * Matches one opening, closing or self-closing shortcode tag. The first
+	 * group holds the `/` of a closing tag, the second the tag name.
+	 */
+	const SHORTCODE_TAG_PATTERN = '/\[(\/?)([a-zA-Z][\w-]*)(?=[\s\]\/])[^\[\]]*\]/';
+
+	/**
+	 * Matches the closing paragraph tags and line breaks at the start of
+	 * text that follows a module or the opening tag of its parent.
+	 */
+	const STRAY_START_PATTERN = '#^(?:\s*(?:</p>|<br\s*/?>))+#i';
+
+	/**
+	 * Matches the opening paragraph tags and line breaks at the end of text
+	 * that comes before a module or the closing tag of its parent.
+	 */
+	const STRAY_END_PATTERN = '#(?:(?:<p(?:\s[^>]*)?>|<br\s*/?>)\s*)+$#i';
+
+	/**
+	 * Matches the parts of text that show no content: white space, no-break
+	 * spaces, paragraph tags, line breaks and HTML comments.
+	 */
+	const BLANK_PATTERN = '#<!--.*?-->|</?p(?:\s[^>]*)?>|<br\s*/?>|&nbsp;|&\#160;|&\#xa0;|\xC2\xA0|\s#is';
+
+	/**
+	 * Matches the parts at the start or end of text that show no content
+	 * around a shortcode: white space, no-break spaces, plain paragraph
+	 * tags, line breaks and HTML comments.
+	 */
+	const BLANK_EDGES_PATTERN = '#^(?:<!--.*?-->|</?p>|<br\s*/?>|&nbsp;|\xC2\xA0|\s)+|(?:<!--.*?-->|</?p>|<br\s*/?>|&nbsp;|\xC2\xA0|\s)+$#is';
+
+	/**
 	 * Whether the conversion only reports: targets do not create anything,
 	 * such as forms in a form plugin.
 	 *
@@ -131,6 +173,8 @@ class Converter {
 			'et_pb_fullwidth_slider' => new Rules\Slider(),
 			'et_pb_blurb'            => new Rules\Blurb(),
 			'et_pb_cta'              => new Rules\CallToAction(),
+			'et_pb_fullwidth_header' => new Rules\FullwidthHeader(),
+			'et_pb_team_member'      => new Rules\TeamMember(),
 			'et_pb_testimonial'      => new Rules\Testimonial(),
 			'et_pb_counters'         => new Rules\Counters(),
 			'et_pb_number_counter'   => new Rules\NumberCounter(),
@@ -309,43 +353,139 @@ class Converter {
 	/**
 	 * Converts a node's child modules.
 	 *
-	 * Text outside any module, such as content written before the page used
-	 * the builder, becomes raw HTML in its place before, between or after the
-	 * top-level modules.
+	 * Text outside any module stays in its place before, between or after
+	 * the modules. This applies to the root and to sections, rows and
+	 * columns, where Divi prints such text too: for example content written
+	 * before the page used the builder, or a shortcode placed in a column.
+	 * A shortcode that wraps modules in a section, row or column is dropped,
+	 * and the report notes it (see `wrapping_shortcodes()`).
 	 *
 	 * @param Node $node Parent node.
 	 * @return array[]
 	 */
 	public function convert_children( Node $node ): array {
-		$specs      = [];
-		$is_root    = 'root' === $node->tag;
-		$content    = trim( $node->content );
-		$segments   = $node->segments;
-		$has_pieces = [] !== $segments;
+		$specs = [];
 
-		// A root built without segments keeps its text before the first module.
-		if ( $is_root && ! $has_pieces && '' !== $content ) {
-			$specs[] = Spec::raw( $node->content );
+		// A node built without segments keeps its text before the first module.
+		if ( [] === $node->segments ) {
+			array_push( $specs, ...$this->text_specs( $node->tag, $node->content ) );
 		}
 
 		foreach ( $node->children as $index => $child ) {
-			$segment = trim( $segments[ $index ] ?? '' );
-
-			if ( $is_root && '' !== $segment ) {
-				$specs[] = Spec::raw( $segments[ $index ] );
-			}
-
+			array_push( $specs, ...$this->text_before( $node, $index ) );
 			array_push( $specs, ...$this->convert_node( $child ) );
 		}
 
-		$tail         = $segments[ count( $node->children ) ] ?? '';
-		$trimmed_tail = trim( $tail );
-
-		if ( $is_root && '' !== $trimmed_tail ) {
-			$specs[] = Spec::raw( $tail );
-		}
+		array_push( $specs, ...$this->text_before( $node, count( $node->children ) ) );
 
 		return $specs;
+	}
+
+	/**
+	 * Returns the block specs of a node's text before one of its children,
+	 * or after the last child when the index is the number of children.
+	 * The list is empty for blank text, and for a node whose text Divi
+	 * does not print. The tags of a shortcode that wraps modules are left
+	 * out, and the report notes the shortcode once, with its opening tag.
+	 *
+	 * @param Node $node  Parent node.
+	 * @param int  $index Index of the child that follows the text.
+	 * @return array[]
+	 */
+	public function text_before( Node $node, int $index ): array {
+		$text = $node->segments[ $index ] ?? '';
+		$cuts = [];
+
+		foreach ( self::wrapping_shortcodes( $node ) as $wrapper ) {
+			if ( $index === $wrapper['open'][0] ) {
+				$this->note( $node->tag, 'wrapping shortcode dropped: [' . $wrapper['tag'] . ']' );
+
+				$cuts[] = $wrapper['open'];
+			}
+
+			if ( $index === $wrapper['close'][0] ) {
+				$cuts[] = $wrapper['close'];
+			}
+		}
+
+		// Cut from the end, so the offsets of the other tags stay valid.
+		usort( $cuts, fn( array $a, array $b ) => $b[1] <=> $a[1] );
+
+		foreach ( $cuts as [ , $offset, $length ] ) {
+			$text = substr_replace( $text, '', $offset, $length );
+		}
+
+		return $this->text_specs( $node->tag, $text );
+	}
+
+	/**
+	 * Whether Divi prints the text of a node outside its child modules.
+	 *
+	 * @param string $tag Node tag, or `root`.
+	 * @return bool
+	 */
+	public static function keeps_text( string $tag ): bool {
+		return in_array( $tag, self::TEXT_PARENTS, true );
+	}
+
+	/**
+	 * Returns the shortcodes that wrap modules in a section, row or column:
+	 * the opening tag is in the text before one child, and its closing tag
+	 * is in the text before a later child or after the last child.
+	 *
+	 * A block cannot hold other blocks inside a shortcode, so convert drops
+	 * both tags and converts the modules between them. Each tag position
+	 * holds the index of the text, the byte offset in it and the length.
+	 *
+	 * @param Node $node Section, row or column node.
+	 * @return array<int, array{tag: string, open: array{0: int, 1: int, 2: int}, close: array{0: int, 1: int, 2: int}}>
+	 */
+	public static function wrapping_shortcodes( Node $node ): array {
+		if ( 'root' === $node->tag || ! self::keeps_text( $node->tag ) ) {
+			return [];
+		}
+
+		$segments = $node->segments;
+		$openers  = [];
+		$wrappers = [];
+
+		ksort( $segments );
+
+		foreach ( $segments as $index => $text ) {
+			preg_match_all( self::SHORTCODE_TAG_PATTERN, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+
+			foreach ( $matches as $match ) {
+				$tag      = $match[2][0];
+				$position = [ (int) $index, (int) $match[0][1], strlen( $match[0][0] ) ];
+
+				if ( '/' !== $match[1][0] ) {
+					$is_self_closed = str_ends_with( $match[0][0], '/]' );
+
+					if ( ! $is_self_closed ) {
+						$openers[ $tag ][] = $position;
+					}
+
+					continue;
+				}
+
+				$open_tags       = $openers[ $tag ] ?? [];
+				$open            = array_pop( $open_tags );
+				$openers[ $tag ] = $open_tags;
+
+				// A shortcode closed in the same text stays in that text.
+				if ( null === $open || $open[0] === $position[0] ) {
+					continue;
+				}
+
+				$wrappers[] = [
+					'tag'   => $tag,
+					'open'  => $open,
+					'close' => $position,
+				];
+			}
+		}
+
+		return $wrappers;
 	}
 
 	/**
@@ -666,6 +806,7 @@ class Converter {
 
 		$merged->children = $content ? $global->children : $node->children;
 		$merged->content  = $content ? $global->content : $node->content;
+		$merged->segments = $content ? $global->segments : $node->segments;
 
 		unset( $merged->attrs['global_module'] );
 
@@ -712,5 +853,44 @@ class Converter {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Returns the block specs of text outside the modules of a node.
+	 *
+	 * Root text that is not blank becomes raw HTML. In a section, row or
+	 * column, the paragraph tags and line breaks that automatic paragraphs
+	 * leave next to the modules are removed first. Text that then shows no
+	 * content gives no block: white space, no-break spaces, empty
+	 * paragraphs, line breaks and HTML comments. A shortcode alone there
+	 * becomes a paragraph of its own, so the raw handler treats it as a
+	 * standalone shortcode.
+	 *
+	 * @param string $tag  Tag of the node that holds the text.
+	 * @param string $text Text.
+	 * @return array[]
+	 */
+	private function text_specs( string $tag, string $text ): array {
+		if ( ! self::keeps_text( $tag ) ) {
+			return [];
+		}
+
+		$trimmed = trim( $text );
+
+		if ( 'root' === $tag ) {
+			return '' === $trimmed ? [] : [ Spec::raw( $text ) ];
+		}
+
+		$text    = (string) preg_replace( [ self::STRAY_START_PATTERN, self::STRAY_END_PATTERN ], '', $text );
+		$visible = (string) preg_replace( self::BLANK_PATTERN, '', $text );
+
+		if ( '' === $visible ) {
+			return [];
+		}
+
+		$core              = (string) preg_replace( self::BLANK_EDGES_PATTERN, '', $text );
+		$is_lone_shortcode = 1 === preg_match( self::LONE_SHORTCODE_PATTERN, $core );
+
+		return [ Spec::raw( $is_lone_shortcode ? '<p>' . $core . '</p>' : $text ) ];
 	}
 }
