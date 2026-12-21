@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The skill's parity loop says how to run the editor check in the background when it can take longer than the time limit of the tool that starts it: remove the old exit code file, start the check detached, wait for the new exit code file, and read it.
+
 ## [1.4.0] - 2026-12-21
 
 ### Added
