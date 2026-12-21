@@ -463,6 +463,24 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A grid card has the height of its content, as in Divi. Its title
+	 * keeps the theme's heading padding and loses the bottom padding on
+	 * phones.
+	 *
+	 * @return void
+	 */
+	public function test_blog_grid_card_height_and_title_padding(): void {
+		$specs = $this->specs( '[et_pb_blog fullwidth="off"][/et_pb_blog]' );
+		$card  = $this->find( $specs, 'core/post-template' )[0]['innerBlocks'][0]['attributes']['style'];
+		$title = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'];
+
+		$this->assertArrayNotHasKey( 'dimensions', $card );
+		$this->assertSame( '19px', $card['spacing']['padding']['top'] );
+		$this->assertSame( '0px', $title['@mobile']['spacing']['padding']['bottom'] );
+		$this->assertArrayNotHasKey( 'padding', $title['spacing'] ?? [] );
+	}
+
+	/**
 	 * A grid of posts shows as many posts per row as Divi does for the
 	 * columns that hold it, then two on tablets and one on phones.
 	 *

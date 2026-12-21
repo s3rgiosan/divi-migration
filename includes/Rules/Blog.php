@@ -69,11 +69,6 @@ class Blog extends Module {
 	const FULLWIDTH_GAP_MOBILE = '42px';
 
 	/**
-	 * Divi's space below a grid card title.
-	 */
-	const GRID_TITLE_GAP = '6px';
-
-	/**
 	 * Divi's space between grid columns.
 	 */
 	const GRID_COLUMN_GAP = '5.5%';
@@ -162,7 +157,7 @@ class Blog extends Module {
 		$title_style->set(
 			[ 'spacing', 'padding', 'bottom' ],
 			[
-				'desktop' => $is_grid ? self::GRID_TITLE_GAP : '',
+				'desktop' => '',
 				'phone'   => '0px',
 			]
 		);
@@ -466,13 +461,13 @@ class Blog extends Module {
 	 */
 	private static function grid_card_style( Presets $presets ): array {
 		return [
-			'color'      => [ 'background' => $presets->color( '#ffffff' ) ],
-			'border'     => [
+			'color'   => [ 'background' => $presets->color( '#ffffff' ) ],
+			'border'  => [
 				'color' => $presets->color( '#d8d8d8' ),
 				'style' => 'solid',
 				'width' => '1px',
 			],
-			'spacing'    => [
+			'spacing' => [
 				'padding' => [
 					'top'    => '19px',
 					'right'  => '19px',
@@ -480,7 +475,6 @@ class Blog extends Module {
 					'left'   => '19px',
 				],
 			],
-			'dimensions' => [ 'minHeight' => '100%' ],
 		];
 	}
 }

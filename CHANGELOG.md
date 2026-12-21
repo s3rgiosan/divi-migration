@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A row's side margins on tablets and phones apply again in a section that holds a row with its own width. Such a row now sits in a wide-aligned Group, because the section's centring of its rows replaced the margins.
+- Blog grid cards have the height of their content, and their titles keep the theme's heading padding, as in Divi. The cards filled their grid cell, and the titles had 6px of bottom padding.
 
 ### Changed
 
