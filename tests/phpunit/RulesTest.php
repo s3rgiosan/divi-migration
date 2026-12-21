@@ -271,6 +271,20 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A justified call to action title is left-aligned, and the report notes
+	 * it.
+	 *
+	 * @return void
+	 */
+	public function test_cta_justified_title_is_left(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[et_pb_cta title="Lorem ipsum" header_text_align="justified"]Lorem[/et_pb_cta]' );
+
+		$this->assertSame( 'left', $this->find( $specs, 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );
+		$this->assertSame( 1, $converter->report()['et_pb_cta']['justified text set to left'] );
+	}
+
+	/**
 	 * A checkbox field without options becomes one option, labelled by the
 	 * field title.
 	 *

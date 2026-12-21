@@ -628,6 +628,23 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Returns the desktop value of a text alignment setting, or the fallback
+	 * when the setting is empty. Divi's `justified` becomes `left`, as in
+	 * `alignment()`.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $attribute Attribute name, such as `header_text_align`.
+	 * @param string    $fallback  Alignment when the setting is empty.
+	 * @param Converter $converter Converter, for the report.
+	 * @return string
+	 */
+	protected function text_align( Node $node, string $attribute, string $fallback, Converter $converter ): string {
+		$value = $this->alignment( $node, $attribute, $converter )['desktop'];
+
+		return '' !== $value ? $value : $fallback;
+	}
+
+	/**
 	 * Declares an alignment setting that `alignment()` reads.
 	 *
 	 * @param string   $attribute Attribute name, such as `text_orientation`.

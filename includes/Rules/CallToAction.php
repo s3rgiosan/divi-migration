@@ -31,7 +31,7 @@ class CallToAction extends Module implements Covered {
 		if ( '' !== $title ) {
 			$heading_style = new StyleSet();
 			$this->typography( $node, 'header', $heading_style, $presets );
-			$heading_style->set_value( [ 'typography', 'textAlign' ], $node->attr( 'header_text_align', $align ) );
+			$heading_style->set_value( [ 'typography', 'textAlign' ], $this->text_align( $node, 'header_text_align', $align, $converter ) );
 
 			$inner[] = $this->heading_block( esc_html( $title ), $this->heading_level( $node, 'header_level', 2 ), $heading_style );
 		}
@@ -81,10 +81,11 @@ class CallToAction extends Module implements Covered {
 					$this->typography_coverage( 'header' ),
 					$this->typography_coverage( 'body' ),
 					$this->alignment_coverage( 'text_orientation' ),
+					$this->alignment_coverage( 'header_text_align' ),
 					$this->button_block_coverage( 'button' ),
 					$this->body_coverage()
 				)
-				->handled( [ 'title', 'header_level', 'header_text_align', 'button_text', 'button_url', 'use_background_color' ] ),
+				->handled( [ 'title', 'header_level', 'button_text', 'button_url', 'use_background_color' ] ),
 		];
 	}
 }
