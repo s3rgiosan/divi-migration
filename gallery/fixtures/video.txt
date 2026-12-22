@@ -1,4 +1,8 @@
 [et_pb_section][et_pb_row column_structure="1_2,1_2"][et_pb_column type="1_2"]
+[et_pb_video module_class="dmg-video-tablet-empty" src="{{media:clip}}" src_tablet="" src_phone="" src_last_edited="on|phone"][/et_pb_video]
+[/et_pb_column][et_pb_column type="1_2"]
+[et_pb_video module_class="dmg-video-phone-empty" src="{{media:clip}}" src_phone="" src_last_edited="on|phone"][/et_pb_video]
+[/et_pb_column][/et_pb_row][et_pb_row column_structure="1_2,1_2"][et_pb_column type="1_2"]
 [et_pb_video module_class="dmg-video-file" src="{{media:clip}}"][/et_pb_video]
 [/et_pb_column][et_pb_column type="1_2"]
 [et_pb_video module_class="dmg-video-image" src="{{media:clip}}" image_src="{{media:landscape}}"][/et_pb_video]

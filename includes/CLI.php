@@ -68,9 +68,11 @@ class CLI extends BaseModule {
 	 * target keeps. Responsive, hover and sticky values have a row per
 	 * variant. Divi's page settings (`_et_pb_*` post meta) have rows with the
 	 * module `(page)`, and the other shortcodes in the modules' text have a
-	 * row each, with the modules whose text convert keeps or drops. Divi's
-	 * `[button]` and the shortcodes that the map replaces are `partial`,
-	 * because convert replaces them only when they stand alone.
+	 * row each, with the modules whose text convert keeps or drops. A
+	 * bracketed name that no code registers as a shortcode is `text`, because
+	 * the page shows it as text. Divi's `[button]` and the shortcodes that
+	 * the map replaces are `partial`, because convert replaces them only when
+	 * they stand alone.
 	 * `uses` counts the values that change how the page looks, and
 	 * `uses_all` counts every value: a value equal to Divi's default, or one
 	 * that its switch turns off, makes no change. The settings to decide come
@@ -530,7 +532,14 @@ class CLI extends BaseModule {
 		$total = count( $rows );
 
 		if ( 0 === $total ) {
-			WP_CLI::warning( 'No menu locations found. Pass the Divi theme with --theme.' );
+			$menu_theme = SiteSettings::menu_theme( $stylesheet );
+
+			// Without --theme, the theme read can be a guess, so the warning names the option.
+			WP_CLI::warning(
+				'' !== $stylesheet
+					? sprintf( 'No menu locations found: the theme %s assigns no menu to a location.', $menu_theme )
+					: sprintf( 'No menu locations found in the theme %s. When it is not the Divi theme, pass the Divi theme with --theme.', '' !== $menu_theme ? $menu_theme : '(none)' )
+			);
 		} elseif ( 'navigation' === $mode ) {
 			WP_CLI\Utils\format_items( 'table', $rows, [ 'location', 'menu', 'navigation' ] );
 		} else {
@@ -1402,7 +1411,8 @@ class CLI extends BaseModule {
 	 *
 	 * The command stops without writing when a file exists with other
 	 * contents, unless `--force` is passed. A file with the same contents is
-	 * `unchanged`.
+	 * `unchanged`. A WooCommerce template of the theme with other contents is
+	 * `kept`.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1430,11 +1440,22 @@ class CLI extends BaseModule {
 	 * default: assets/css/divi-compat
 	 * ---
 	 *
+	 * [--woocommerce=<mode>]
+	 * : WooCommerce templates. `classic` copies theme templates for the shop, products, product categories, tags and attributes, and product search, which render WooCommerce's classic templates through the `woocommerce/legacy-template` block. `blocks` copies none, so WooCommerce's block templates render. A WooCommerce template that the theme already has with other contents is kept, also with `--force`. The map's `woocommerce` value sets what `convert` does with the cart, checkout and account shortcodes. Default: the map's `woocommerce` value, else `classic` when WooCommerce is active, otherwise no WooCommerce template.
+	 * ---
+	 * options:
+	 *   - classic
+	 *   - blocks
+	 * ---
+	 *
+	 * [--map=<file>]
+	 * : Migration map (JSON). Its `woocommerce` value is the default WooCommerce mode. The command stops when `--woocommerce` sets another mode.
+	 *
 	 * [--dry-run]
 	 * : List the files and what would happen to each. Write nothing.
 	 *
 	 * [--force]
-	 * : Overwrite files that exist with other contents.
+	 * : Overwrite files that exist with other contents. WooCommerce templates of the theme are not overwritten.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -1455,9 +1476,10 @@ class CLI extends BaseModule {
 		$kit     = new ThemeKit();
 		$dry_run = self::flag( $assoc_args, 'dry-run' );
 		$force   = self::flag( $assoc_args, 'force' );
+		$values  = array_merge( $assoc_args, [ 'map-woocommerce' => (string) ( $this->map( $assoc_args )->settings['woocommerce'] ?? '' ) ] );
 
 		try {
-			$options = $kit->options( (string) $args[0], $assoc_args );
+			$options = $kit->options( (string) $args[0], $values );
 			$plan    = $kit->plan( $options, $force );
 		} catch ( \InvalidArgumentException | \RuntimeException $e ) {
 			WP_CLI::error( $e->getMessage() );
@@ -1468,6 +1490,12 @@ class CLI extends BaseModule {
 			array_map( fn( array $row ) => array_intersect_key( $row, array_flip( [ 'file', 'status' ] ) ), $plan ),
 			[ 'file', 'status' ]
 		);
+
+		$kept = array_column( array_filter( $plan, fn( array $row ) => 'kept' === $row['status'] ), 'file' );
+
+		if ( [] !== $kept ) {
+			WP_CLI::warning( sprintf( 'The theme has its own WooCommerce templates, which stay as they are: %s.', implode( ', ', $kept ) ) );
+		}
 
 		$conflicts = array_column( array_filter( $plan, fn( array $row ) => 'exists' === $row['status'] ), 'file' );
 

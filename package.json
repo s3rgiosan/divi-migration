@@ -14,7 +14,8 @@
   },
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "gallery": "node tests/gallery/run.js"
   },
   "engines": {
     "node": ">=20.0.0",

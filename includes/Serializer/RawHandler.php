@@ -836,7 +836,8 @@ final class RawHandler {
 	/**
 	 * Wraps an image in a figure when it stands alone in its paragraph or
 	 * div, or is aligned. A link around only the image goes into the figure.
-	 * An image that is already in a figure stays there.
+	 * An image that is already in a figure or in a heading stays there, so
+	 * the heading shows it inline with no figure margin.
 	 *
 	 * @param DOMElement $image Image element.
 	 * @return void
@@ -859,6 +860,10 @@ final class RawHandler {
 			return;
 		}
 
+		if ( $this->closest( $node, [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' ] ) instanceof DOMElement ) {
+			return;
+		}
+
 		$wrapper = $this->closest( $node, [ 'p', 'div' ] );
 
 		if ( $wrapper instanceof DOMElement ) {
@@ -868,12 +873,32 @@ final class RawHandler {
 
 			if ( $aligned || '' === $wrapper_text ) {
 				$this->wrap_in_figure( $node, $wrapper );
+				$this->drop_emptied_paragraph( $wrapper );
 			}
 
 			return;
 		}
 
 		$this->wrap_in_figure( $node, $node );
+	}
+
+	/**
+	 * Removes a paragraph that has no element and no text left after its
+	 * images moved into figures, so it gives no empty Paragraph block.
+	 *
+	 * @param DOMElement $paragraph Paragraph or div that held the image.
+	 * @return void
+	 */
+	private function drop_emptied_paragraph( DOMElement $paragraph ): void {
+		$is_paragraph = 'p' === $this->tag( $paragraph );
+
+		if ( ! $is_paragraph || null === $paragraph->parentNode || null !== $this->first_element( $paragraph ) ) {
+			return;
+		}
+
+		if ( '' === $this->js_trim( $paragraph->textContent ) ) {
+			$paragraph->parentNode->removeChild( $paragraph );
+		}
 	}
 
 	/**

@@ -5,6 +5,9 @@ namespace S3S\WP\DiviMigration\Tests;
 use S3S\WP\DiviMigration\Leftovers\Catalog;
 use S3S\WP\DiviMigration\Leftovers\Scan;
 use S3S\WP\DiviMigration\PageLayout;
+use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Rules\FullwidthHeader;
+use S3S\WP\DiviMigration\Rules\Row;
 use S3S\WP\DiviMigration\ThemeKit;
 use WP_CLI;
 use WP_Post;
@@ -257,7 +260,138 @@ class ThemeKitTest extends TestCase {
 			'invalid prefix'    => [ [ 'prefix' => 'acme-theme' ], 'The hook prefix acme-theme is not valid.' ],
 			'parent folder'     => [ [ 'php-dir' => '../outside' ], 'The --php-dir option must be a folder inside the theme' ],
 			'absolute folder'   => [ [ 'css-dir' => '/tmp/css' ], 'The --css-dir option must be a folder inside the theme' ],
+			'woocommerce mode'  => [ [ 'woocommerce' => 'legacy' ], 'The --woocommerce option must be classic or blocks.' ],
 		];
+	}
+
+	/**
+	 * The classic WooCommerce mode copies one theme template per WooCommerce
+	 * template type, each with the legacy template block for its slug. A
+	 * template that the theme already has with other contents stays, also
+	 * with `--force`, and so do the classic overrides in `woocommerce/`.
+	 *
+	 * @return void
+	 */
+	public function test_woocommerce_classic_copies_legacy_templates(): void {
+		$slugs = [ 'archive-product', 'product-search-results', 'single-product', 'taxonomy-product_attribute', 'taxonomy-product_cat', 'taxonomy-product_tag' ];
+
+		wp_mkdir_p( $this->theme_dir . '/templates' );
+		wp_mkdir_p( $this->theme_dir . '/woocommerce' );
+
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary test files.
+		file_put_contents( $this->theme_dir . '/templates/single-product.html', "<!-- wp:paragraph -->\n<p>Lorem</p>\n<!-- /wp:paragraph -->\n" );
+		file_put_contents( $this->theme_dir . '/woocommerce/content-product.php', "<?php // Lorem.\n" );
+		// phpcs:enable
+
+		$flags = [
+			'woocommerce' => 'classic',
+			'force'       => true,
+		];
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( $flags ) );
+
+		$statuses = array_column( WP_CLI::$rows, 'status', 'file' );
+
+		$this->assertSame( 'kept', $statuses['templates/single-product.html'] );
+		$this->assertStringContainsString( '<p>Lorem</p>', $this->read( 'templates/single-product.html' ) );
+		$this->assertSame( "<?php // Lorem.\n", $this->read( 'woocommerce/content-product.php' ) );
+		$this->assertSame( [ 'The theme has its own WooCommerce templates, which stay as they are: templates/single-product.html.' ], $this->messages( 'warning' ) );
+		$this->assertSame( array_map( fn( string $slug ) => 'templates/' . $slug . '.html', $slugs ), ( new ThemeKit() )->woocommerce_templates() );
+
+		foreach ( $slugs as $slug ) {
+			$file = 'templates/' . $slug . '.html';
+
+			if ( 'single-product' === $slug ) {
+				continue;
+			}
+
+			$this->assertSame( 'create', $statuses[ $file ], $file );
+
+			$legacy = array_values( array_filter( $this->flatten( parse_blocks( $this->read( $file ) ) ), fn( array $block ) => 'woocommerce/legacy-template' === $block['blockName'] ) );
+
+			$this->assertCount( 1, $legacy, $file );
+			$this->assertSame( [ 'template' => $slug ], $legacy[0]['attrs'], $file );
+		}
+
+		$this->assertNotEmpty( array_filter( $this->messages( 'log' ), fn( string $line ) => str_starts_with( $line, 'WooCommerce: classic templates.' ) ) );
+	}
+
+	/**
+	 * The blocks WooCommerce mode copies no WooCommerce template, keeps the
+	 * theme's own, and names the theme templates that still hold the legacy
+	 * template block. Without the option and without WooCommerce, the copy
+	 * has no WooCommerce template; with WooCommerce, the default is classic.
+	 *
+	 * @return void
+	 */
+	public function test_woocommerce_blocks_and_default_modes(): void {
+		wp_mkdir_p( $this->theme_dir . '/templates' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $this->theme_dir . '/templates/archive-product.html', $this->read_kit( 'woocommerce/archive-product.html' ) );
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'woocommerce' => 'blocks' ] ) );
+
+		$files = array_column( WP_CLI::$rows, 'file' );
+
+		$this->assertNotContains( 'templates/archive-product.html', $files );
+		$this->assertFileDoesNotExist( $this->theme_dir . '/templates/single-product.html' );
+		$this->assertFileExists( $this->theme_dir . '/templates/archive-product.html' );
+		$this->assertContains( "\tThese theme templates hold the woocommerce/legacy-template block and still render the classic templates: templates/archive-product.html. Delete them to use the block templates.", $this->messages( 'log' ) );
+
+		$kit = new ThemeKit();
+
+		$this->assertSame( 'none', $kit->options( $this->theme_dir, $this->flags() )['woocommerce'] );
+
+		$active = new class() extends ThemeKit {
+			/**
+			 * WooCommerce is active.
+			 *
+			 * @return bool
+			 */
+			protected function woocommerce_active(): bool {
+				return true;
+			}
+		};
+
+		$this->assertSame( 'classic', $active->options( $this->theme_dir, $this->flags() )['woocommerce'] );
+		$this->assertSame( 'blocks', $active->options( $this->theme_dir, $this->flags( [ 'woocommerce' => 'blocks' ] ) )['woocommerce'] );
+	}
+
+	/**
+	 * The map's `woocommerce` value is the default mode, and a different
+	 * `--woocommerce` option stops the copy.
+	 *
+	 * @return void
+	 */
+	public function test_woocommerce_mode_from_map(): void {
+		$map = wp_tempnam( 'divi-migration-map' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $map, '{"woocommerce":"blocks"}' );
+
+		try {
+			$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'map' => $map ] ) );
+		} finally {
+			wp_delete_file( $map );
+		}
+
+		$this->assertFileDoesNotExist( $this->theme_dir . '/templates/single-product.html' );
+		$this->assertContains( "\tconvert with this map replaces the cart and checkout shortcodes with the Cart and Checkout blocks, and puts the account shortcode in a Shortcode block.", $this->messages( 'log' ) );
+
+		$kit = new ThemeKit();
+
+		$this->assertSame( 'classic', $kit->options( $this->theme_dir, $this->flags( [ 'map-woocommerce' => 'classic' ] ) )['woocommerce'] );
+
+		$this->expectException( \InvalidArgumentException::class );
+		$this->expectExceptionMessage( 'The --woocommerce option is blocks, but the map sets woocommerce to classic. Use one mode, so the templates and the converted pages match.' );
+
+		$flags = [
+			'woocommerce'     => 'blocks',
+			'map-woocommerce' => 'classic',
+		];
+
+		$kit->options( $this->theme_dir, $this->flags( $flags ) );
 	}
 
 	/**
@@ -440,6 +574,113 @@ class ThemeKitTest extends TestCase {
 		foreach ( array_unique( $matches[0] ) as $property ) {
 			$this->assertStringContainsString( $property . ':', $css, $property );
 		}
+	}
+
+	/**
+	 * The page templates give the page title 20px below it, and the comment
+	 * form's name, e-mail and site fields fill the row at 767px and below,
+	 * as in Divi.
+	 *
+	 * @return void
+	 */
+	public function test_page_title_margin_and_phone_comment_fields(): void {
+		foreach ( [ 'page-with-title', 'page-sidebar-left', 'page-sidebar-right' ] as $template ) {
+			$titles = array_values( array_filter( $this->flatten( parse_blocks( $this->read_kit( 'templates/' . $template . '.html' ) ) ), fn( array $block ) => 'core/post-title' === $block['blockName'] ) );
+
+			$this->assertCount( 1, $titles, $template );
+			$this->assertSame( '20px', $titles[0]['attrs']['style']['spacing']['margin']['bottom'] ?? null, $template );
+		}
+
+		$css   = $this->read_kit( 'css/blocks/post-comments-form.css' );
+		$phone = substr( $css, (int) strpos( $css, '@media (max-width: 767px)' ) );
+
+		$this->assertStringContainsString( '@media (max-width: 767px)', $css );
+		$this->assertMatchesRegularExpression( '/comment-form-author, \.comment-form-email, \.comment-form-url\) input[^{]*\{\s*box-sizing: border-box;\s*width: 100%;/', $phone );
+	}
+
+	/**
+	 * The full-width header columns do not stack at 980px and below, and
+	 * stay side by side from 768px to 781px, where core stacks columns.
+	 *
+	 * @return void
+	 */
+	public function test_header_columns_stack_at_767px(): void {
+		$css    = $this->read_kit( 'css/blocks/columns.css' );
+		$tablet = substr( $css, (int) strpos( $css, '@media (max-width: 980px)' ), 600 );
+		$narrow = substr( $css, (int) strpos( $css, '@media (min-width: 768px) and (max-width: 781px)' ) );
+
+		$this->assertSame( 2, substr_count( $tablet, ':not(.is-not-stacked-on-mobile, .' . FullwidthHeader::COLUMNS_CLASS . ')' ) );
+		$this->assertStringContainsString( '@media (min-width: 768px) and (max-width: 781px)', $css );
+		$this->assertMatchesRegularExpression( '/\.wp-block-columns\.' . FullwidthHeader::COLUMNS_CLASS . ':not\(\.is-not-stacked-on-mobile\) \{\s*flex-wrap: nowrap !important;/', $narrow );
+		$this->assertMatchesRegularExpression( '/' . FullwidthHeader::COLUMNS_CLASS . ':not\(\.is-not-stacked-on-mobile\) > \.wp-block-column \{\s*flex-basis: 0 !important;/', $narrow );
+	}
+
+	/**
+	 * On desktops, a module in a column at a Divi grid width gets the
+	 * percentage of the column that the converter computes for a row with
+	 * its own width. The rule matches the flex basis the converter writes,
+	 * per gutter width and column type. Gutter width 1 gives no space.
+	 *
+	 * @return void
+	 */
+	public function test_module_gap_follows_column_width(): void {
+		$css       = $this->read_kit( 'css/base/layout.css' );
+		$desktop   = substr( $css, (int) strpos( $css, '@media (min-width: 981px)' ) );
+		$converter = Converter::create();
+
+		$gaps = [
+			1 => '0%',
+			2 => '3%',
+			3 => '5.5%',
+			4 => '8%',
+		];
+
+		foreach ( $gaps as $gutter => $gap ) {
+			foreach ( [ '3_4', '2_3', '3_5', '1_2', '2_5', '1_3', '1_4', '1_5', '1_6' ] as $type ) {
+				$column  = sprintf( '[et_pb_column type="%s"][et_pb_text]<p>Lorem</p>[/et_pb_text][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column]', $type );
+				$content = sprintf( '[et_pb_section][et_pb_row use_custom_gutter="on" gutter_width="%d"]%s%s[/et_pb_row][/et_pb_section]', $gutter, $column, $column );
+				$markup  = $converter->serializer()->serialize( $converter->convert_content( $content ) );
+
+				$this->assertSame( 1, preg_match( '/<div class="wp-block-column" style="flex-basis:([\d.]+%)"/', $markup, $width ), "$gutter $type" );
+
+				$pattern = '/\[style\*="flex-basis:' . preg_quote( $width[1], '/' ) . '"\][^{]*\{\s*margin-block-end: ([\d.]+)%?;/';
+				$this->assertSame( 1, preg_match( $pattern, $desktop, $rule ), "$gutter $type {$width[1]}" );
+
+				$expected = (float) Row::module_gap( $gap, (float) $width[1] )['desktop'];
+				$this->assertEqualsWithDelta( $expected, (float) $rule[1], 0.002, "$gutter $type {$width[1]}" );
+			}
+		}
+	}
+
+	/**
+	 * Accordion and toggle titles keep 50px on their right for the icon, on
+	 * the Outstand Accordion and core Accordion targets, and the icon sits
+	 * in that space.
+	 *
+	 * @return void
+	 */
+	public function test_accordion_title_keeps_icon_space(): void {
+		$css = $this->read_kit( 'css/blocks/accordion.css' );
+
+		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-accordion-header__toggle,\s*\.wp-block-accordion-heading__toggle:has\(> \.wp-block-accordion-heading__toggle-icon:last-child\) \{\s*padding-inline-end: 50px;\s*position: relative;/', $css );
+		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-accordion-icon,\s*\.wp-block-accordion-heading__toggle > \.wp-block-accordion-heading__toggle-icon:last-child \{[^}]*inset-inline-end: 0;\s*position: absolute;/', $css );
+	}
+
+	/**
+	 * Returns the blocks and all their inner blocks, in document order.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return array[]
+	 */
+	private function flatten( array $blocks ): array {
+		$all = [];
+
+		foreach ( $blocks as $block ) {
+			$all[] = $block;
+			array_push( $all, ...$this->flatten( $block['innerBlocks'] ) );
+		}
+
+		return $all;
 	}
 
 	/**

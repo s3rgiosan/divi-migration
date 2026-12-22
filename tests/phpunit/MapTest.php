@@ -66,6 +66,7 @@ class MapTest extends TestCase {
 			'emptyParagraphs unknown value'     => [ [ 'emptyParagraphs' => 'remove' ], 'The map key emptyParagraphs must be keep or drop.' ],
 			'menus unknown value'               => [ [ 'menus' => 'both' ], 'The map key menus must be classic or navigation.' ],
 			'globals unknown value'             => [ [ 'globals' => 'both' ], 'The map key globals must be synced or inline.' ],
+			'woocommerce unknown value'         => [ [ 'woocommerce' => 'legacy' ], 'The map key woocommerce must be classic or blocks.' ],
 			'targets value not a string'        => [ [ 'targets' => [ 'carousel' => 5 ] ], 'The map key targets needs a string value for carousel.' ],
 			'targets unknown kind'              => [ [ 'targets' => [ 'bogus' => 'auto' ] ], 'The map key targets names an unknown kind: bogus.' ],
 			'targets unknown name'              => [ [ 'targets' => [ 'carousel' => 'nope' ] ], sprintf( 'The map key targets needs auto or one of %s for carousel, not nope.', $known ) ],
@@ -137,6 +138,7 @@ class MapTest extends TestCase {
 				],
 				'menus'           => 'navigation',
 				'emptyParagraphs' => 'drop',
+				'woocommerce'     => 'blocks',
 				'colors'          => [ '#FF0000' => 'accent' ],
 				'fonts'           => [ 'Open Sans' => 'body' ],
 				'modules'         => [
@@ -155,6 +157,7 @@ class MapTest extends TestCase {
 		$this->assertSame( 4, $map->settings['gutter'] );
 		$this->assertSame( 'navigation', $map->settings['menus'] );
 		$this->assertSame( 'drop', $map->settings['emptyParagraphs'] );
+		$this->assertSame( 'blocks', $map->settings['woocommerce'] );
 		$this->assertSame( 'lorem-sidebar', $map->settings['sidebarPart'] );
 		$this->assertSame( [ '#ff0000' => 'accent' ], $map->colors );
 		$this->assertSame( [ 'open sans' => 'body' ], $map->fonts );

@@ -239,4 +239,190 @@ class VideoRuleTest extends WP_UnitTestCase {
 		$this->assertSame( 'wp-embed-aspect-16-9 wp-has-aspect-ratio lorem-video', $specs[0]['attributes']['className'] );
 		$this->assertSame( 'ipsum', $specs[0]['attributes']['anchor'] );
 	}
+
+	/**
+	 * A module with a different phone source puts its module ID on one
+	 * Group around the blocks, so the page has one element with the ID.
+	 *
+	 * @return void
+	 */
+	public function test_sources_per_viewport_share_one_anchor(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[et_pb_video src="https://example.com/lorem.mp4" src_phone="https://youtu.be/abc123" src_last_edited="on|phone" module_id="ipsum" module_class="lorem-video" admin_label="Dolor"][/et_pb_video]' );
+
+		$this->assertCount( 1, $specs );
+		$this->assertSame( 'core/group', $specs[0]['name'] );
+		$this->assertSame( 'ipsum', $specs[0]['attributes']['anchor'] );
+		$this->assertSame( 'lorem-video', $specs[0]['attributes']['className'] );
+		$this->assertSame( 'Dolor', $specs[0]['attributes']['metadata']['name'] );
+		$this->assertArrayNotHasKey( 'blockVisibility', $specs[0]['attributes']['metadata'] );
+		$this->assertCount( 2, $specs[0]['innerBlocks'] );
+
+		foreach ( $specs[0]['innerBlocks'] as $inner ) {
+			$this->assertArrayNotHasKey( 'anchor', $inner['attributes'] );
+			$this->assertArrayNotHasKey( 'name', $inner['attributes']['metadata'] );
+			$this->assertStringNotContainsString( 'lorem-video', $inner['attributes']['className'] ?? '' );
+		}
+
+		$this->assertSame( 'wp-embed-aspect-16-9 wp-has-aspect-ratio', $specs[0]['innerBlocks'][1]['attributes']['className'] );
+
+		$markup = $converter->serializer()->serialize( $specs );
+
+		$this->assertSame( 1, substr_count( $markup, 'id="ipsum"' ) );
+	}
+
+	/**
+	 * The Group of a module with more than one source is hidden on the
+	 * viewports that hide all of its blocks.
+	 *
+	 * @return void
+	 */
+	public function test_source_group_hides_where_no_source_shows(): void {
+		$specs = Converter::create()->convert_content( '[et_pb_video src="https://example.com/lorem.mp4" src_tablet="https://example.com/ipsum.mp4" src_phone="" src_last_edited="on|phone"][/et_pb_video]' );
+
+		$this->assertSame( 'core/group', $specs[0]['name'] );
+		$this->assertSame( [ 'mobile' => false ], $specs[0]['attributes']['metadata']['blockVisibility']['viewport'] );
+		$this->assertArrayNotHasKey( 'anchor', $specs[0]['attributes'] );
+	}
+
+	/**
+	 * A module with one source keeps its module ID on the Video or Embed
+	 * block, with no Group.
+	 *
+	 * @return void
+	 */
+	public function test_single_source_keeps_anchor_on_block(): void {
+		$converter = Converter::create();
+		$blocks    = [
+			'https://example.com/lorem.mp4' => 'core/video',
+			'https://youtu.be/abc123'       => 'core/embed',
+		];
+
+		foreach ( $blocks as $src => $name ) {
+			$specs = $converter->convert_content( '[et_pb_video src="' . $src . '" module_id="ipsum"][/et_pb_video]' );
+
+			$this->assertCount( 1, $specs, $src );
+			$this->assertSame( $name, $specs[0]['name'], $src );
+			$this->assertSame( 'ipsum', $specs[0]['attributes']['anchor'], $src );
+			$this->assertSame( 1, substr_count( $converter->serializer()->serialize( $specs ), 'id="ipsum"' ), $src );
+		}
+	}
+
+	/**
+	 * Returns the block name, source and hidden viewports of each block that
+	 * a video module converts to. The blocks of a module with more than one
+	 * source come from inside the module's Group.
+	 *
+	 * @param string $attributes Module attributes.
+	 * @return array<int, array{0: string, 1: string, 2: array<string, bool>}>
+	 */
+	private function variants( string $attributes ): array {
+		$specs = Converter::create()->convert_content( '[et_pb_video ' . $attributes . '][/et_pb_video]' );
+
+		if ( 1 === count( $specs ) && 'core/group' === $specs[0]['name'] ) {
+			$specs = $specs[0]['innerBlocks'];
+		}
+
+		return array_map(
+			fn( array $spec ) => [
+				$spec['name'],
+				$spec['attributes']['src'] ?? $spec['attributes']['url'],
+				$spec['attributes']['metadata']['blockVisibility']['viewport'] ?? [],
+			],
+			$specs
+		);
+	}
+
+	/**
+	 * An empty tablet source hides the video on tablets. An empty phone
+	 * source after an empty tablet source shows the desktop video, as Divi
+	 * does.
+	 *
+	 * @return void
+	 */
+	public function test_empty_tablet_source_hides_video_on_tablet(): void {
+		$expected = [ [ 'core/video', 'https://example.com/lorem.mp4', [ 'tablet' => false ] ] ];
+
+		$this->assertSame( $expected, $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="on|phone"' ) );
+		$this->assertSame( $expected, $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_last_edited="on|tablet"' ) );
+	}
+
+	/**
+	 * An empty phone source hides the video on phones when the tablet has a
+	 * source, and each source shows only on its viewports.
+	 *
+	 * @return void
+	 */
+	public function test_sources_per_viewport(): void {
+		$this->assertSame(
+			[
+				[
+					'core/video',
+					'https://example.com/lorem.mp4',
+					[
+						'mobile' => false,
+						'tablet' => false,
+					],
+				],
+				[
+					'core/video',
+					'https://example.com/ipsum.mp4',
+					[
+						'mobile'  => false,
+						'desktop' => false,
+					],
+				],
+			],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_tablet="https://example.com/ipsum.mp4" src_phone="" src_last_edited="on|phone"' )
+		);
+
+		$this->assertSame(
+			[
+				[ 'core/video', 'https://example.com/lorem.mp4', [ 'mobile' => false ] ],
+				[
+					'core/embed',
+					'https://youtu.be/abc123',
+					[
+						'tablet'  => false,
+						'desktop' => false,
+					],
+				],
+			],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_phone="https://youtu.be/abc123" src_last_edited="on|phone"' )
+		);
+
+		$this->assertSame(
+			[ [ 'core/video', 'https://example.com/lorem.mp4', [ 'mobile' => false ] ] ],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_phone="" src_last_edited="on|phone"' )
+		);
+	}
+
+	/**
+	 * Responsive sources apply only when `src_last_edited` starts with `on`,
+	 * and the viewports that `disabled_on` hides stay hidden.
+	 *
+	 * @return void
+	 */
+	public function test_responsive_sources_need_the_switch_and_keep_disabled_on(): void {
+		$this->assertSame(
+			[ [ 'core/video', 'https://example.com/lorem.mp4', [] ] ],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="off|desktop"' )
+		);
+
+		$this->assertSame(
+			[
+				[
+					'core/video',
+					'https://example.com/lorem.mp4',
+					[
+						'mobile' => false,
+						'tablet' => false,
+					],
+				],
+			],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_last_edited="on|tablet" disabled_on="on|off|off"' )
+		);
+
+		$this->assertSame( [], $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="on|phone" disabled_on="on|off|on"' ) );
+	}
 }

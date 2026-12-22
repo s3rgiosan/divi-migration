@@ -462,7 +462,7 @@ class RulesTest extends WP_UnitTestCase {
 
 	/**
 	 * A grid of posts spaces its rows from the row width, as Divi's card
-	 * margins do, and its columns by the gutter.
+	 * margins do, also on tablets, and its columns by the gutter.
 	 *
 	 * @return void
 	 */
@@ -472,8 +472,23 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertSame( '59.4px', $style['spacing']['blockGap']['top'] );
 		$this->assertSame( '5.5%', $style['spacing']['blockGap']['left'] );
+		$this->assertSame( '6.13vw', $style['@tablet']['spacing']['blockGap']['top'] );
+		$this->assertSame( '5.5%', $style['@tablet']['spacing']['blockGap']['left'] );
 		$this->assertSame( '9.2vw', $style['@mobile']['spacing']['blockGap']['top'] );
 		$this->assertSame( '30px', $style['spacing']['margin']['bottom'] );
+	}
+
+	/**
+	 * The featured image of a grid card has 30px below it: Divi's 29px image
+	 * container margin and 30px image link margin collapse into 30px.
+	 *
+	 * @return void
+	 */
+	public function test_blog_grid_image_gap(): void {
+		$image = $this->find( $this->specs( '[et_pb_blog fullwidth="off"][/et_pb_blog]' ), 'core/post-featured-image' )[0]['attributes']['style'];
+
+		$this->assertSame( '30px', $image['spacing']['margin']['bottom'] );
+		$this->assertSame( '-20px', $image['spacing']['margin']['top'] );
 	}
 
 	/**
@@ -1572,6 +1587,21 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( 'taxQuery', $all[0]['attributes']['query'] );
 		$this->assertSame( [ 'category' => [ $category ] ], $filtered[0]['attributes']['query']['taxQuery'] );
+	}
+
+	/**
+	 * A blog that includes a category also lists its child categories, as
+	 * Divi's `cat` query includes their posts.
+	 *
+	 * @return void
+	 */
+	public function test_blog_categories_add_child_categories(): void {
+		$parent = self::factory()->category->create();
+		$child  = self::factory()->category->create( [ 'parent' => $parent ] );
+
+		$query = $this->find( $this->specs( '[et_pb_blog include_categories="' . $parent . '"][/et_pb_blog]' ), 'core/query' );
+
+		$this->assertSame( [ 'category' => [ $parent, $child ] ], $query[0]['attributes']['query']['taxQuery'] );
 	}
 
 	/**

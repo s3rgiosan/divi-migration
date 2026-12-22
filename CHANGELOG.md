@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `npm run gallery` (`tests/gallery/run.js`) runs the whole module gallery check in one command: it seeds and captures the Divi site, converts and captures the gallery pages on the converted copy, and prints the differences per module case, width, element and property. On one site, `--theme` names the block theme; the command restores the gallery pages and the Divi theme at the end.
+- The map key `woocommerce` (`classic` or `blocks`) and `theme-kit --woocommerce=<classic|blocks>` choose between WooCommerce's classic and block templates and pages. `classic`, the default, keeps the cart, checkout and account shortcodes, and `theme-kit` writes theme templates for the shop, products, product categories, tags and attributes, and product search with the `woocommerce/legacy-template` block, so WooCommerce's classic templates render. With `blocks`, `convert` replaces a cart or checkout shortcode that stands alone with the Cart or Checkout block that WooCommerce writes for a new store, and puts the account shortcode in a Shortcode block, as WooCommerce does; `theme-kit` writes no template, so WooCommerce's block templates render, and names the theme templates that still hold the legacy block. `theme-kit --map` reads the map's value and stops when `--woocommerce` differs. WooCommerce templates the theme already has stay, also with `--force`, and the command never touches the theme's `woocommerce/` overrides. `analyze --coverage` lists the three shortcodes as `handled`, with the mode in the note.
+- Gallery cases for a full-width header with right-aligned text and a header image, a header with an overlay color over a gradient over the image, a text module paragraph that holds only an image, a stack of modules in a 1/3 column and in a 1/4 column with gutter width 2, a toggle and an accordion with long titles, and video modules with an empty tablet source and an empty phone source.
+
+### Changed
+
+- `analyze --coverage` lists a bracketed name that no code registers as a shortcode with the status `text`, since the page shows it as text. `no-rule` now lists only shortcodes that run, and the count of posts without a rule leaves these names out.
+
+### Fixed
+
+- A paragraph that holds only an image, alone or in a link, gives an Image block and no empty Paragraph block after it.
+- A converted blog, portfolio, filterable portfolio or post type archive that includes a category or term also lists its child terms, so the Query Loop shows the posts of child terms as Divi does. Without the taxonomy, the children come from the term parents in the database.
+- A full-width header with right-aligned text and a header image keeps the content first and reverses the row, so the image shows first side by side and the content comes first when the columns stack, as in Divi.
+- A full-width header with an overlay color and a gradient that overlays the background image shows both: the Cover gradient layers the overlay color over the gradient.
+- The kit's page templates give the page title 20px below it, as Divi's `.main_title` does.
+- The kit's comment form makes the name, e-mail and site fields full width at 767px and below, as in Divi.
+- The text and image columns of a full-width header stay side by side down to 768px and stack at 767px, as in Divi: they get the kit class `is-divi-header-columns`, which the kit's 980px stacking rule leaves out and which overrides core's stacking from 768px to 781px.
+- `site` no longer asks for `--theme` when it was given and the theme assigns no menu to a location: the warning says so. Without `--theme`, the warning names the theme it read.
+- The kit spaces the modules of a column at one of Divi's grid widths as Divi does on desktops: a percentage of the column width per column type and gutter width, taken from Divi's stylesheet, so the space follows the row's width and gutter, also in a section with side padding or a row with its own gutter width. Gutter width 1 gives no space at any width. `moduleGap` still sets the space in one-column rows, full-width columns, inner rows and other column widths.
+- The kit keeps 50px on the right of each accordion and toggle title for its icon, as Divi does, so the title text wraps at the same width. The icon sits in that space at the right edge, on the Outstand Accordion and the core Accordion.
+- A video module follows its tablet and phone sources: each source shows only on its viewports, and the video is hidden on a viewport where Divi shows none, such as a tablet with an empty source.
+- A blog grid card has 30px below its image, as Divi's collapsed image margins give, and the grid rows are Divi's 16.21% of a column apart on tablets.
+- An image in a heading, alone or in a link, stays inline in the heading, as Divi shows it. The raw handler wrapped it in a figure inside the heading, and the figure's bottom margin added space below the image.
+- A site fix saves through `Cutover\Fixes::update()` with the content filters of the post author, as `convert` does, so kses no longer strips a fix's markup when WP-CLI runs without `--user`.
+
 ## [1.6.0] - 2026-12-21
 
 ### Added

@@ -7,3 +7,24 @@
 .wp-block-accordion-heading {
 	padding-bottom: 0;
 }
+
+/*
+ * The title text stops 50px before the right edge of the title, and the
+ * icon sits in that space at the right edge, centred on the title. The
+ * title text wraps at the same width as in Divi for any icon size. A core
+ * Accordion heading with its icon on the left keeps core's layout.
+ */
+.wp-block-outstand-accordion-header__toggle,
+.wp-block-accordion-heading__toggle:has(> .wp-block-accordion-heading__toggle-icon:last-child) {
+	padding-inline-end: 50px;
+	position: relative;
+}
+
+.wp-block-outstand-accordion-header__toggle > .wp-block-outstand-accordion-icon,
+.wp-block-accordion-heading__toggle > .wp-block-accordion-heading__toggle-icon:last-child {
+	align-items: center;
+	height: auto;
+	inset-block: 0;
+	inset-inline-end: 0;
+	position: absolute;
+}

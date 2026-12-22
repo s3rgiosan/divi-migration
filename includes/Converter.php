@@ -506,7 +506,8 @@ class Converter {
 	 * converts tables with the table target, matches inline styles to the
 	 * theme's presets, and replaces the shortcodes the map names. Classes
 	 * translate as the map says, and Bloom opt-ins become forms of the form
-	 * target.
+	 * target. With the map's `woocommerce: blocks`, the WooCommerce cart and
+	 * checkout shortcodes become the Cart and Checkout blocks.
 	 *
 	 * @return Serializer\Serializer
 	 */
@@ -516,12 +517,17 @@ class Converter {
 		$form  = $this->targets->resolve( 'form' );
 		$form  = null !== $form && $form[1] instanceof Targets\FormTarget ? $form[1] : null;
 
-		$classes = new Serializer\Classes( $this->map->classes );
+		$classes      = new Serializer\Classes( $this->map->classes );
+		$replacements = [ new Shortcodes\Bloom( $form, ! $this->dry_run, $this->presets, $this->targets ) ];
+
+		if ( 'blocks' === ( $this->map->settings['woocommerce'] ?? 'classic' ) ) {
+			$replacements[] = new Shortcodes\WooCommerce();
+		}
 
 		return new Serializer\Serializer(
 			new Serializer\RawHandler( $table, $this->presets, $this->map->shortcodes, 'drop' === ( $this->map->settings['emptyParagraphs'] ?? 'keep' ), $classes ),
 			$classes,
-			[ new Shortcodes\Bloom( $form, ! $this->dry_run, $this->presets, $this->targets ) ],
+			$replacements,
 		);
 	}
 

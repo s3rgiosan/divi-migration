@@ -202,6 +202,42 @@ class PortfolioRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The child terms of an included project category follow it at every
+	 * depth, as Divi's query includes their projects. Without the taxonomy,
+	 * the children come from the stored parents.
+	 *
+	 * @return void
+	 */
+	public function test_included_categories_add_child_terms(): void {
+		$this->register_projects();
+
+		$parent     = self::factory()->term->create( [ 'taxonomy' => 'project_category' ] );
+		$child      = self::factory()->term->create(
+			[
+				'taxonomy' => 'project_category',
+				'parent'   => $parent,
+			]
+		);
+		$grandchild = self::factory()->term->create(
+			[
+				'taxonomy' => 'project_category',
+				'parent'   => $child,
+			]
+		);
+		$other      = self::factory()->term->create( [ 'taxonomy' => 'project_category' ] );
+		$content    = sprintf( '[et_pb_filterable_portfolio include_categories="%d,%d"][/et_pb_filterable_portfolio]', $other, $parent );
+
+		$registered = Converter::create()->convert_content( $content )[0]['attributes']['query'];
+
+		unregister_taxonomy( 'project_category' );
+
+		$unregistered = Converter::create()->convert_content( $content )[0]['attributes']['query'];
+
+		$this->assertSame( [ 'project_category' => [ $other, $parent, $child, $grandchild ] ], $registered['taxQuery'] );
+		$this->assertSame( $registered['taxQuery'], $unregistered['taxQuery'] );
+	}
+
+	/**
 	 * Without the taxonomy, as after Divi is gone, the IDs stay.
 	 *
 	 * @return void

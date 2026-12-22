@@ -9,4 +9,5 @@
 [et_pb_text module_class="dmg-text-shadow" header_2_text_shadow_style="preset2" header_2_text_shadow_color="#112233" text_text_shadow_style="preset3" text_text_shadow_blur_strength="0.5em"]<h2>Example heading</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>[/et_pb_text]
 [et_pb_text module_class="dmg-text-module-link" link_option_url="#lorem" background_color="#f0f0f0"]<h3>Example linked module</h3><p>Lorem ipsum dolor sit amet, <a href="#dolor">consectetur</a> adipiscing elit.</p>[/et_pb_text]
 [et_pb_text module_class="dmg-text-parallax" background_image="{{media:landscape}}" parallax="on" parallax_method="off" custom_padding="60px|30px|60px|30px|false|false"]<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>[/et_pb_text]
+[et_pb_text module_class="dmg-text-image-only"]<p><img src="{{media:square}}" width="undefined" height="undefined" alt="Example image" /></p><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>[/et_pb_text]
 [/et_pb_column][/et_pb_row][/et_pb_section]

@@ -25,11 +25,20 @@
 }
 
 /*
- * The name, e-mail and site fields are narrower than the comment box. The
- * :not() parts give the selector the specificity of core's 100% width rule.
+ * The name, e-mail and site fields are narrower than the comment box, and
+ * as wide as it at 767px and below. The :not() parts give the selector the
+ * specificity of core's 100% width rule.
  */
 .wp-block-post-comments-form :is(.comment-form-author, .comment-form-email, .comment-form-url) input:not([type="submit"]):not([type="checkbox"]):not([type="hidden"]) {
 	width: 47%;
+}
+
+@media (max-width: 767px) {
+
+	.wp-block-post-comments-form :is(.comment-form-author, .comment-form-email, .comment-form-url) input:not([type="submit"]):not([type="checkbox"]):not([type="hidden"]) {
+		box-sizing: border-box;
+		width: 100%;
+	}
 }
 
 /*

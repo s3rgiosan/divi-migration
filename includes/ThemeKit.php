@@ -58,6 +58,18 @@ class ThemeKit {
 	const PARTS_DIR = 'parts';
 
 	/**
+	 * WooCommerce template modes: `classic` copies the theme templates that
+	 * render WooCommerce's classic templates, `blocks` copies none, so
+	 * WooCommerce's block templates render.
+	 */
+	const WOOCOMMERCE_MODES = [ 'classic', 'blocks' ];
+
+	/**
+	 * Kit folder of the classic WooCommerce templates.
+	 */
+	const WOOCOMMERCE_DIR = 'woocommerce';
+
+	/**
 	 * Kit folder.
 	 *
 	 * @var string
@@ -85,10 +97,18 @@ class ThemeKit {
 	/**
 	 * Checks the copy options and fills in the defaults.
 	 *
+	 * The WooCommerce mode comes from the `woocommerce` option, else from the
+	 * map's `woocommerce` value. When the two differ, the copy stops, because
+	 * the templates and the converted pages must use the same mode. Without
+	 * both, the mode is `classic` when WooCommerce is active, and `none`
+	 * otherwise: the copy writes no WooCommerce template.
+	 *
 	 * @param string $theme_dir Theme folder.
 	 * @param array  $values    Options: `namespace` (required), `text-domain`,
-	 *                          `prefix`, `php-dir` and `css-dir`.
-	 * @return array{theme_dir: string, namespace: string, text_domain: string, prefix: string, php_dir: string, css_dir: string}
+	 *                          `prefix`, `php-dir`, `css-dir`, `woocommerce`
+	 *                          (`classic` or `blocks`) and `map-woocommerce`
+	 *                          (the map's `woocommerce` value).
+	 * @return array{theme_dir: string, namespace: string, text_domain: string, prefix: string, php_dir: string, css_dir: string, woocommerce: string, map_woocommerce: string}
 	 * @throws \InvalidArgumentException When an option is not valid.
 	 */
 	public function options( string $theme_dir, array $values ): array {
@@ -133,13 +153,30 @@ class ThemeKit {
 			throw new \InvalidArgumentException( sprintf( 'The hook prefix %s is not valid. Use lowercase letters, digits and underscores.', $prefix ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- WP-CLI prints the message as text.
 		}
 
+		$woocommerce = trim( (string) ( $values['woocommerce'] ?? '' ) );
+		$from_map    = trim( (string) ( $values['map-woocommerce'] ?? '' ) );
+
+		if ( '' !== $woocommerce && '' !== $from_map && $woocommerce !== $from_map ) {
+			throw new \InvalidArgumentException( sprintf( 'The --woocommerce option is %1$s, but the map sets woocommerce to %2$s. Use one mode, so the templates and the converted pages match.', $woocommerce, $from_map ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- WP-CLI prints the message as text.
+		}
+
+		$woocommerce = '' !== $woocommerce ? $woocommerce : $from_map;
+
+		if ( '' === $woocommerce ) {
+			$woocommerce = $this->woocommerce_active() ? 'classic' : 'none';
+		} elseif ( ! in_array( $woocommerce, self::WOOCOMMERCE_MODES, true ) ) {
+			throw new \InvalidArgumentException( sprintf( 'The --woocommerce option must be %s.', implode( ' or ', self::WOOCOMMERCE_MODES ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- WP-CLI prints the message as text.
+		}
+
 		return [
-			'theme_dir'   => $real,
-			'namespace'   => $namespace,
-			'text_domain' => $text_domain,
-			'prefix'      => $prefix,
-			'php_dir'     => self::relative_dir( (string) ( $values['php-dir'] ?? self::PHP_DIR ), 'php-dir' ),
-			'css_dir'     => self::relative_dir( (string) ( $values['css-dir'] ?? self::CSS_DIR ), 'css-dir' ),
+			'theme_dir'       => $real,
+			'namespace'       => $namespace,
+			'text_domain'     => $text_domain,
+			'prefix'          => $prefix,
+			'php_dir'         => self::relative_dir( (string) ( $values['php-dir'] ?? self::PHP_DIR ), 'php-dir' ),
+			'css_dir'         => self::relative_dir( (string) ( $values['css-dir'] ?? self::CSS_DIR ), 'css-dir' ),
+			'woocommerce'     => $woocommerce,
+			'map_woocommerce' => $from_map,
 		];
 	}
 
@@ -147,6 +184,8 @@ class ThemeKit {
 	 * Lists the files that a copy writes, with their contents and status:
 	 * `create` (new file), `unchanged` (same contents), `overwrite` (other
 	 * contents, with `$force`) or `exists` (other contents, without `$force`).
+	 * A WooCommerce template of the theme with other contents is `kept`, also
+	 * with `$force`: it is the site's own template.
 	 *
 	 * @param array $options Options from options().
 	 * @param bool  $force   Whether to overwrite files with other contents.
@@ -156,7 +195,13 @@ class ThemeKit {
 	public function plan( array $options, bool $force ): array {
 		$plan = [];
 
-		foreach ( $this->sources() as $source => $relative ) {
+		$sources = $this->sources();
+
+		if ( 'classic' === ( $options['woocommerce'] ?? '' ) ) {
+			$sources = array_merge( $sources, $this->woocommerce_sources() );
+		}
+
+		foreach ( $sources as $source => $relative ) {
 			$target   = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
 			$contents = $this->contents( $source, $options );
 			$status   = 'create';
@@ -167,6 +212,8 @@ class ThemeKit {
 
 				if ( $current === $contents ) {
 					$status = 'unchanged';
+				} elseif ( str_starts_with( $relative, self::WOOCOMMERCE_DIR . '/' ) ) {
+					$status = 'kept';
 				} else {
 					$status = $force && is_file( $target ) ? 'overwrite' : 'exists';
 				}
@@ -234,12 +281,103 @@ class ThemeKit {
 			"\tcustomTemplates and templateParts for the page templates and parts.",
 			"\tSet settings.custom.diviCompat to the Divi site's values: spacing caps from content_width, gutter, sidebar width, tablet and phone body sizes.",
 			'Replace parts/sidebar.html with the blocks of the sidebar-1 widget area, and parts/post-header.html and parts/post-comments.html with the blocks of the site\'s single template.',
+			...$this->woocommerce_instructions( $options ),
 		];
 	}
 
 	/**
+	 * Returns the lines about the WooCommerce templates of a copy.
+	 *
+	 * In `blocks` mode, the theme templates that still hold the
+	 * `woocommerce/legacy-template` block are listed: they render the classic
+	 * templates until someone deletes them.
+	 *
+	 * @param array $options Options from options().
+	 * @return string[]
+	 */
+	public function woocommerce_instructions( array $options ): array {
+		$mode = $options['woocommerce'] ?? 'none';
+
+		if ( 'classic' === $mode ) {
+			return [
+				sprintf( 'WooCommerce: classic templates. %s hold the woocommerce/legacy-template block, which renders WooCommerce\'s classic templates. A template the theme already has with other contents is kept. Cart, checkout and account pages keep their shortcodes.', implode( ', ', $this->woocommerce_templates() ) ),
+			];
+		}
+
+		if ( 'blocks' !== $mode ) {
+			return [ 'WooCommerce is not active: no WooCommerce templates were copied. Pass --woocommerce=classic or --woocommerce=blocks to choose them.' ];
+		}
+
+		$legacy = [];
+
+		foreach ( glob( $options['theme_dir'] . '/' . self::TEMPLATES_DIR . '/*.html' ) ?: [] as $file ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
+			$contents = (string) file_get_contents( $file );
+
+			if ( str_contains( $contents, '<!-- wp:woocommerce/legacy-template' ) ) {
+				$legacy[] = self::TEMPLATES_DIR . '/' . basename( $file );
+			}
+		}
+
+		$lines = [ 'WooCommerce: block templates. The kit copies no WooCommerce template, so WooCommerce\'s block templates render.' ];
+
+		$lines[] = 'blocks' === ( $options['map_woocommerce'] ?? '' )
+			? "\tconvert with this map replaces the cart and checkout shortcodes with the Cart and Checkout blocks, and puts the account shortcode in a Shortcode block."
+			: "\tSet \"woocommerce\": \"blocks\" in the migration map, so convert replaces the cart and checkout shortcodes with the Cart and Checkout blocks.";
+
+		if ( [] !== $legacy ) {
+			$lines[] = sprintf( "\tThese theme templates hold the woocommerce/legacy-template block and still render the classic templates: %s. Delete them to use the block templates.", implode( ', ', $legacy ) );
+		}
+
+		return $lines;
+	}
+
+	/**
+	 * Whether WooCommerce is active on the site that runs the copy.
+	 *
+	 * @return bool
+	 */
+	protected function woocommerce_active(): bool {
+		return class_exists( 'WooCommerce' );
+	}
+
+	/**
+	 * Lists the theme templates of the classic WooCommerce mode.
+	 *
+	 * @return string[] Paths relative to the theme folder.
+	 */
+	public function woocommerce_templates(): array {
+		return array_values(
+			array_map(
+				fn( string $relative ) => self::TEMPLATES_DIR . '/' . substr( $relative, strlen( self::WOOCOMMERCE_DIR ) + 1 ),
+				$this->woocommerce_sources()
+			)
+		);
+	}
+
+	/**
+	 * Lists the classic WooCommerce templates of the kit, keyed by absolute
+	 * path, with their path in the kit.
+	 *
+	 * @return array<string, string>
+	 */
+	private function woocommerce_sources(): array {
+		$files = [];
+
+		foreach ( glob( $this->kit_dir . '/' . self::WOOCOMMERCE_DIR . '/*.html' ) ?: [] as $file ) {
+			$path           = wp_normalize_path( $file );
+			$files[ $path ] = self::WOOCOMMERCE_DIR . '/' . basename( $path );
+		}
+
+		ksort( $files );
+
+		return $files;
+	}
+
+	/**
 	 * Lists the kit files to copy, keyed by absolute path, with their path in
-	 * the kit. The theme.json fragment is left out.
+	 * the kit. The theme.json fragment and the WooCommerce templates are left
+	 * out.
 	 *
 	 * @return array<string, string>
 	 * @throws \RuntimeException When the kit folder is missing.
@@ -286,11 +424,12 @@ class ThemeKit {
 		[ $folder, $rest ] = explode( '/', $relative, 2 );
 
 		$dirs = [
-			'php'       => $options['php_dir'],
-			'css'       => $options['css_dir'],
-			'styles'    => self::STYLES_DIR,
-			'templates' => self::TEMPLATES_DIR,
-			'parts'     => self::PARTS_DIR,
+			'php'                 => $options['php_dir'],
+			'css'                 => $options['css_dir'],
+			'styles'              => self::STYLES_DIR,
+			'templates'           => self::TEMPLATES_DIR,
+			'parts'               => self::PARTS_DIR,
+			self::WOOCOMMERCE_DIR => self::TEMPLATES_DIR,
 		];
 
 		return $dirs[ $folder ] . '/' . $rest;

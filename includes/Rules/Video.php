@@ -15,6 +15,10 @@ defined( 'ABSPATH' ) || exit;
  * Converts a video module into an Embed block for the URL of an oEmbed
  * provider, or a Video block for a file. The overlay image and the WebM
  * source have no block attribute, so the report notes them.
+ *
+ * A module with a different source on a tablet or a phone gives one block
+ * per source in a Group. The Group holds the module ID, the module class and
+ * the admin label, because the page must have one element with the ID.
  */
 class Video extends Module implements Covered {
 
@@ -22,9 +26,9 @@ class Video extends Module implements Covered {
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
-		$src = $node->attr( 'src', $node->attr( 'src_webm' ) );
+		$sources = $this->viewport_sources( $node );
 
-		if ( '' === $src ) {
+		if ( [] === $sources ) {
 			return [];
 		}
 
@@ -33,30 +37,198 @@ class Video extends Module implements Covered {
 
 		$this->note_unconverted( $node, $converter, 'video overlay image', [ 'image_src' ] );
 
-		$source = $node->attr( 'src' );
-
-		if ( '' !== $source ) {
+		if ( '' !== $node->attr( 'src' ) ) {
 			$this->note_unconverted( $node, $converter, 'webm video source', [ 'src_webm' ] );
 		}
 
-		$provider = $this->provider( $src );
+		$hidden = [];
+
+		foreach ( $sources as $src => $viewports ) {
+			$hidden_on = $this->hidden_viewports_for( $node, $viewports );
+
+			if ( count( $hidden_on ) < count( self::VISIBILITY_VIEWPORTS ) ) {
+				$hidden[ $src ] = $hidden_on;
+			}
+		}
+
+		$is_wrapped = count( $hidden ) > 1;
+		$specs      = [];
+
+		foreach ( $sources as $src => $viewports ) {
+			$spec = $this->video_block( $node, (string) $src, $style, $viewports, $is_wrapped );
+
+			if ( null !== $spec ) {
+				$specs[] = $spec;
+			}
+		}
+
+		if ( ! $is_wrapped ) {
+			return $specs;
+		}
+
+		return [ $this->wrapper( $node, $specs, array_intersect( ...array_values( $hidden ) ) ) ];
+	}
+
+	/**
+	 * Returns the Group that holds the blocks of a module with more than one
+	 * source. The Group gets the module ID, the module class and the admin
+	 * label. It is hidden on the viewports that hide all of its blocks.
+	 *
+	 * @param Node     $node   Video module node.
+	 * @param array[]  $specs  Block specs, one for each source.
+	 * @param string[] $hidden Viewports that hide every block.
+	 * @return array
+	 */
+	private function wrapper( Node $node, array $specs, array $hidden ): array {
+		$attributes = $this->common_attributes( $node );
+
+		unset( $attributes['metadata']['blockVisibility'] );
+
+		if ( [] !== $hidden ) {
+			$attributes['metadata']['blockVisibility']['viewport'] = array_fill_keys( array_values( $hidden ), false );
+		}
+
+		if ( [] === ( $attributes['metadata'] ?? null ) ) {
+			unset( $attributes['metadata'] );
+		}
+
+		$attributes['layout'] = [ 'type' => 'default' ];
+
+		return Spec::block( 'core/group', $attributes, $specs );
+	}
+
+	/**
+	 * Returns the viewports that hide the block of a source: the viewports
+	 * that do not show the source and the viewports that `disabled_on`
+	 * hides.
+	 *
+	 * @param Node     $node      Video module node.
+	 * @param string[] $viewports Viewports that show the source.
+	 * @return string[]
+	 */
+	private function hidden_viewports_for( Node $node, array $viewports ): array {
+		$attributes = $this->common_attributes( $node );
+		$disabled   = array_keys( $attributes['metadata']['blockVisibility']['viewport'] ?? [] );
+
+		return array_values(
+			array_filter(
+				self::VISIBILITY_VIEWPORTS,
+				fn( string $viewport ) => in_array( $viewport, $disabled, true ) || ! in_array( $viewport, $viewports, true )
+			)
+		);
+	}
+
+	/**
+	 * Returns the viewports that show each video source.
+	 *
+	 * Divi keeps tablet and phone sources in `src_tablet` and `src_phone`
+	 * when `src_last_edited` starts with `on`, and the same for the WebM
+	 * source. A missing tablet value takes the desktop value, and a missing
+	 * phone value takes the tablet value. Divi shows no video on a tablet
+	 * with an empty source. On a phone with an empty source, Divi shows no
+	 * video when the tablet has a source, and the desktop video when the
+	 * tablet source is also empty.
+	 *
+	 * @param Node $node Video module node.
+	 * @return array<string, string[]> Viewports per source, empty when the desktop has no source.
+	 */
+	private function viewport_sources( Node $node ): array {
+		$values = [];
+
+		foreach ( [ 'src', 'src_webm' ] as $name ) {
+			$desktop    = $node->attr( $name );
+			$responsive = str_starts_with( $node->attr( $name . '_last_edited' ), 'on' );
+			$tablet     = $responsive && array_key_exists( $name . '_tablet', $node->attrs ) ? (string) $node->attrs[ $name . '_tablet' ] : $desktop;
+			$phone      = $responsive && array_key_exists( $name . '_phone', $node->attrs ) ? (string) $node->attrs[ $name . '_phone' ] : $tablet;
+
+			$values[ $name ] = [
+				'desktop' => $desktop,
+				'tablet'  => $tablet,
+				'mobile'  => $phone,
+			];
+		}
+
+		$by_viewport = [];
+
+		foreach ( [ 'desktop', 'tablet', 'mobile' ] as $viewport ) {
+			$by_viewport[ $viewport ] = '' !== $values['src'][ $viewport ] ? $values['src'][ $viewport ] : $values['src_webm'][ $viewport ];
+		}
+
+		if ( '' === $by_viewport['desktop'] ) {
+			return [];
+		}
+
+		if ( '' === $by_viewport['mobile'] && '' === $by_viewport['tablet'] ) {
+			$by_viewport['mobile'] = $by_viewport['desktop'];
+		}
+
+		$sources = [];
+
+		foreach ( $by_viewport as $viewport => $src ) {
+			if ( '' !== $src ) {
+				$sources[ $src ][] = $viewport;
+			}
+		}
+
+		return $sources;
+	}
+
+	/**
+	 * Builds the Embed block for the URL of an oEmbed provider, or the Video
+	 * block for a file. The block is hidden on the viewports that do not
+	 * show this source and on the viewports that `disabled_on` hides.
+	 *
+	 * A block in the Group of a module with more than one source does not
+	 * get the module ID, the module class or the admin label. The Group
+	 * holds them.
+	 *
+	 * @param Node     $node       Video module node.
+	 * @param string   $src        Video source.
+	 * @param StyleSet $style      Module styles.
+	 * @param string[] $viewports  Viewports that show this source.
+	 * @param bool     $is_wrapped Whether the block goes in the Group of a module with more than one source.
+	 * @return array|null Block spec, or null when every viewport hides the block.
+	 */
+	private function video_block( Node $node, string $src, StyleSet $style, array $viewports, bool $is_wrapped = false ): ?array {
+		$provider   = $this->provider( $src );
+		$class_name = null === $provider ? '' : 'wp-embed-aspect-16-9 wp-has-aspect-ratio';
+		$attributes = $this->common_attributes( $node, $class_name );
+		$hidden     = $this->hidden_viewports_for( $node, $viewports );
+
+		if ( count( $hidden ) === count( self::VISIBILITY_VIEWPORTS ) ) {
+			return null;
+		}
+
+		if ( $is_wrapped ) {
+			unset( $attributes['anchor'], $attributes['className'], $attributes['metadata']['name'] );
+
+			if ( '' !== $class_name ) {
+				$attributes['className'] = $class_name;
+			}
+
+			if ( [] === ( $attributes['metadata'] ?? null ) ) {
+				unset( $attributes['metadata'] );
+			}
+		}
+
+		if ( [] !== $hidden ) {
+			$attributes['metadata']['blockVisibility']['viewport'] = array_fill_keys( $hidden, false );
+		}
 
 		if ( null === $provider ) {
 			$attributes = array_merge(
-				$this->common_attributes( $node ),
+				$attributes,
 				[
 					'src'   => $src,
 					'style' => $style->to_style(),
 				]
 			);
 
-			$attributes = $this->with_attachment_id( $attributes, $src );
-
-			return [ Spec::block( 'core/video', $attributes ) ];
+			return Spec::block( 'core/video', $this->with_attachment_id( $attributes, $src ) );
 		}
 
 		$attributes = array_merge(
-			$this->common_attributes( $node, 'wp-embed-aspect-16-9 wp-has-aspect-ratio' ),
+			$attributes,
 			[
 				'url'              => self::watch_url( $src ),
 				'type'             => 'video',
@@ -66,7 +238,7 @@ class Video extends Module implements Covered {
 			]
 		);
 
-		return [ Spec::block( 'core/embed', $attributes ) ];
+		return Spec::block( 'core/embed', $attributes );
 	}
 
 	/**
@@ -76,8 +248,8 @@ class Video extends Module implements Covered {
 		return [
 			$tag => $this->common_coverage()
 				->merge( $this->design_coverage( [ 'background', 'padding' ] ) )
-				->handled( [ 'src' ] )
-				->partial( [ 'src_webm' ], Declaration::DESKTOP, 'used without src; noted as "webm video source" with src' )
+				->handled( [ 'src' ], Declaration::RESPONSIVE, 'tablet and phone sources show on their viewport; an empty one hides the video as Divi does' )
+				->partial( [ 'src_webm' ], Declaration::RESPONSIVE, 'used without src; noted as "webm video source" with src' )
 				->noted( [ 'image_src' ], 'video overlay image' ),
 		];
 	}
