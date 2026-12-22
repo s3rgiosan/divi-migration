@@ -551,6 +551,8 @@ If development packages remain in `vendor/`, remove them:
 git clean -fd vendor && git checkout -- vendor/composer/
 ```
 
+The stylelint check for the kit CSS runs with `npm run lint:css`. It uses the rules of `@wordpress/scripts`, and the Lint workflow runs it.
+
 ## Changelog
 
 All notable changes to this project are documented in [CHANGELOG.md](https://github.com/s3rgiosan/divi-migration/blob/main/CHANGELOG.md).

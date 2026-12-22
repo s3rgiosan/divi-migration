@@ -15,13 +15,16 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "test:e2e": "playwright test",
-    "gallery": "node tests/gallery/run.js"
+    "gallery": "node tests/gallery/run.js",
+    "lint:css": "stylelint \"kit/css/**/*.css\""
   },
   "engines": {
     "node": ">=20.0.0",
     "npm": ">=9.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.0"
+    "@playwright/test": "^1.56.0",
+    "@wordpress/stylelint-config": "^28.0.1",
+    "stylelint": "^18.2.0"
   }
 }
