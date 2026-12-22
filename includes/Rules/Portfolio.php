@@ -217,7 +217,8 @@ class Portfolio extends Module implements Covered {
 	 * the list, Divi shows every project, so the query is unfiltered.
 	 * `current` adds no ID: on a page it stands for the page's project
 	 * categories, which pages do not have. While the taxonomy is registered,
-	 * IDs that are not terms of it are dropped, as Divi drops them.
+	 * IDs that are not terms of it are dropped, as Divi drops them. The
+	 * child terms follow, since Divi's query includes their posts.
 	 *
 	 * @param string $value    Comma-separated categories.
 	 * @param string $taxonomy Taxonomy of the terms.
@@ -245,7 +246,7 @@ class Portfolio extends Module implements Covered {
 			}
 		}
 
-		return array_values( array_unique( $ids ) );
+		return TermChildren::add( array_values( array_unique( $ids ) ), $taxonomy );
 	}
 
 	/**

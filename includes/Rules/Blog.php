@@ -81,6 +81,12 @@ class Blog extends Module implements Covered {
 	const GRID_ROW_GAP = 0.055;
 
 	/**
+	 * Divi's space between grid rows on tablets, as a share of the row width:
+	 * 16.21% of a column that is 47.25% of the row wide.
+	 */
+	const GRID_ROW_GAP_TABLET = 0.1621 * 0.4725;
+
+	/**
 	 * Divi's space between grid posts on phones, as a share of the row width.
 	 */
 	const GRID_ROW_GAP_PHONE = 0.115;
@@ -143,12 +149,14 @@ class Blog extends Module implements Covered {
 
 	/**
 	 * Margins that take a grid card's image to the card's edges, over its
-	 * padding and border, with 29px below.
+	 * padding and border, with 30px below: the 29px bottom margin of Divi's
+	 * image container and the 30px bottom margin of the image link collapse
+	 * into 30px.
 	 */
 	const GRID_IMAGE_MARGIN = [
 		'top'    => '-20px',
 		'right'  => '-20px',
-		'bottom' => '29px',
+		'bottom' => '30px',
 		'left'   => '-20px',
 	];
 
@@ -360,7 +368,8 @@ class Blog extends Module implements Covered {
 	 * list, Divi shows posts of every category, so the query is unfiltered.
 	 * `current` adds no ID: on a page it stands for the page's categories,
 	 * which pages do not have. IDs that are not categories are dropped, as
-	 * Divi drops them.
+	 * Divi drops them. The child categories follow, since Divi's query
+	 * includes their posts.
 	 *
 	 * @param string $value Comma-separated categories.
 	 * @return int[]
@@ -383,7 +392,7 @@ class Blog extends Module implements Covered {
 			}
 		}
 
-		return array_values( array_unique( $ids ) );
+		return TermChildren::add( array_values( array_unique( $ids ) ), 'category' );
 	}
 
 	/**
@@ -478,10 +487,11 @@ class Blog extends Module implements Covered {
 	 *
 	 * Divi spaces the columns by its 5.5% gutter. It spaces the rows by a
 	 * bottom margin on each card, a percentage of the column width: 5.5% of
-	 * the row on desktop, and 11.5% of the row on phones, where one column
-	 * fills the row. The row is 80% of the viewport, up to the content width.
-	 * WordPress drops a block gap with a CSS function, so the desktop gap is
-	 * the one of a full-width row, and the phone gap is in viewport units.
+	 * the row on desktop, 16.21% of a two-column grid's column on tablets,
+	 * and 11.5% of the row on phones, where one column fills the row. The
+	 * row is 80% of the viewport, up to the content width. WordPress drops a
+	 * block gap with a CSS function, so the desktop gap is the one of a
+	 * full-width row, and the tablet and phone gaps are in viewport units.
 	 * The last cards keep Divi's 30px bottom margin.
 	 *
 	 * @param Settings $settings Converter settings.
@@ -495,6 +505,14 @@ class Blog extends Module implements Covered {
 					'left' => self::GRID_COLUMN_GAP,
 				],
 				'margin'   => [ 'bottom' => self::GRID_BOTTOM_GAP ],
+			],
+			'@tablet' => [
+				'spacing' => [
+					'blockGap' => [
+						'top'  => round( self::ROW_WIDTH * self::GRID_ROW_GAP_TABLET, 2 ) . 'vw',
+						'left' => self::GRID_COLUMN_GAP,
+					],
+				],
 			],
 			'@mobile' => [
 				'spacing' => [

@@ -29,7 +29,7 @@ class CoverageTest extends TestCase {
 	private array $files = [];
 
 	/**
-	 * Removes the temporary files.
+	 * Removes the temporary files and the shortcodes that tests register.
 	 *
 	 * @return void
 	 */
@@ -39,6 +39,10 @@ class CoverageTest extends TestCase {
 		}
 
 		$this->files = [];
+
+		foreach ( [ 'lorem_slider', 'ipsum_list', 'lorem_restrict' ] as $tag ) {
+			remove_shortcode( $tag );
+		}
 
 		parent::tear_down();
 	}
@@ -158,6 +162,31 @@ class CoverageTest extends TestCase {
 		$this->assertSame( Declaration::NOTED, $this->find_row( 'et_pb_slide', 'video_url', 'desktop' )['status'] );
 		$this->assertSame( 'slide video', $this->find_row( 'et_pb_slide', 'video_url', 'desktop' )['note'] );
 		$this->assertContains( 'Posts with modules or shortcodes without a rule: 1', $this->messages( 'log' ) );
+	}
+
+	/**
+	 * A bracketed name that no code registers as a shortcode is `text`, as
+	 * the page shows it as text, and does not count as a post without a
+	 * rule. A registered shortcode next to it stays `no-rule`.
+	 *
+	 * @return void
+	 */
+	public function test_unregistered_shortcode_is_text(): void {
+		add_shortcode( 'ipsum_list', '__return_empty_string' );
+
+		$id = $this->insert_post( $this->divi_page( '[et_pb_text]<p>Lorem [dolor-sit] ipsum [ipsum_list count="2"].</p>[/et_pb_text]' ) );
+		$this->insert_post( $this->divi_page( '[et_pb_text]<p>Amet [dolor-sit] consectetur.</p>[/et_pb_text]' ) );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'dolor-sit', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( Report::TEXT, $row['status'] );
+		$this->assertSame( 2, $row['posts'] );
+		$this->assertSame( 'not a Divi module; not a registered shortcode, so the page shows it as text; convert keeps it in the text of et_pb_text', $row['note'] );
+		$this->assertSame( Report::NO_RULE, $this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' )['status'] );
+		$this->assertContains( 'Posts with modules or shortcodes without a rule: 1', $this->messages( 'log' ) );
+		$this->assertSame( $id, $this->find_row( 'ipsum_list', Report::WHOLE_MODULE, '' )['sample'] );
 	}
 
 	/**
@@ -847,6 +876,9 @@ class CoverageTest extends TestCase {
 	 * @return void
 	 */
 	public function test_other_shortcodes_have_rows(): void {
+		add_shortcode( 'lorem_slider', '__return_empty_string' );
+		add_shortcode( 'ipsum_list', '__return_empty_string' );
+
 		$id = $this->insert_post( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][lorem_slider id="1"][et_pb_text]<p>[ipsum_list count="2"] [Note]</p>[/et_pb_text][et_pb_code][ipsum_list count="3"][/et_pb_code][/et_pb_column][/et_pb_row][/et_pb_section]' );
 
 		$this->analyze();
@@ -894,6 +926,8 @@ class CoverageTest extends TestCase {
 	 * @return void
 	 */
 	public function test_wrapping_shortcode_note_says_convert_drops_it(): void {
+		add_shortcode( 'lorem_restrict', '__return_empty_string' );
+
 		$this->insert_post( $this->divi_page( '[lorem_restrict level="2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/lorem_restrict][lorem_restrict level="3"]Ipsum[/lorem_restrict]' ) );
 
 		$this->analyze();

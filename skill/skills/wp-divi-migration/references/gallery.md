@@ -31,12 +31,38 @@ Seed only copies. Never seed production. Remove the gallery from both copies bef
 
 ## Tools
 
-The probe and the diff are Node scripts in the plugin repository: `tests/gallery/probe.js` and `tests/gallery/diff.js`. The release ZIP leaves `tests/` out, so run them from a checkout of the plugin at the same version as the plugin on the sites. They use the repository's `@playwright/test` dev dependency and its Chromium:
+The probe, the diff and the one-command run are Node scripts in the plugin repository: `tests/gallery/probe.js`, `tests/gallery/diff.js` and `tests/gallery/run.js`. The release ZIP leaves `tests/` out, so run them from a checkout of the plugin at the same version as the plugin on the sites. They use the repository's `@playwright/test` dev dependency and its Chromium:
 
 ```bash
 npm install
 npx playwright install chromium
 ```
+
+## One command
+
+`tests/gallery/run.js` (`npm run gallery -- <options>`) runs steps 1 to 5 of the procedure below in one command and prints the diff. Use it for each converter release and for each new site.
+
+Two sites, the Divi copy (source) and the converted copy (target):
+
+```bash
+npm run gallery -- --source=<source URL> --source-wp="wp @source" \
+  --target=<target URL> --target-wp="wp @target" --map=<map path on the target> --out=./capture/gallery
+```
+
+One site, with Divi active and the block theme installed with the theme kit:
+
+```bash
+npm run gallery -- --source=<URL> --source-wp="wp --path=<WordPress path>" --theme=<block theme> --out=./capture/gallery
+```
+
+- `--source-wp` and `--target-wp` are the commands that run WP-CLI on each site: an alias, `--path`, `--ssh` or a container wrapper. No shell runs them; quotes group words. The target values default to the source values.
+- Two sites: the command seeds and captures the source, seeds the target (a copy made after the source seed already has the pages), converts the gallery pages on the target with `--map`, captures the target and compares.
+- One site: give `--theme`. The command seeds and captures the site with its active theme (Divi), activates the block theme, converts and captures, compares, then restores the gallery pages (`reset --force`) and the theme it found. It stops when the block theme is already active.
+- `--skip-source` reuses `<out>/source.json`, for a new converter version while the source and the fixtures stay the same.
+- It passes the probe options (`--widths`, `--pages`, `--hide`, `--auth`, `--concurrency`, `--timeout`) and the diff options (`--tolerance`, `--box-tolerance`, `--ignore`) on.
+- It writes `source.json`, `target.json`, `convert.csv` and `diff.md`/`diff.json` in `--out` (default `gallery-run`), prints the time of each step, and exits with the diff's code (0 when the captures match, 1 when they differ), or 2 when a step fails.
+
+The 27 gallery pages at the three default widths take about a minute and a half on a local site.
 
 ## Procedure
 

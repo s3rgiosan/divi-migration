@@ -26,6 +26,12 @@ defined( 'ABSPATH' ) || exit;
 class FullwidthHeader extends Module implements Covered {
 
 	/**
+	 * Class of the header's text and image columns. The theme kit keeps them
+	 * side by side down to 768px, where Divi stacks them.
+	 */
+	const COLUMNS_CLASS = 'is-divi-header-columns';
+
+	/**
 	 * Divi's top and bottom padding of a header that is not fullscreen.
 	 */
 	const PADDING = '50px';
@@ -178,7 +184,7 @@ class FullwidthHeader extends Module implements Covered {
 			->partial( [ 'min_height' ], [ 'tablet', 'phone' ], 'lost on a Cover block: a header with a background image or video, or a fullscreen header' )
 			->handled( [ 'background_enable_color', 'background_enable_image', 'background_image', 'background_video_mp4', 'background_video_webm', 'parallax' ] )
 			->handled( $gradient )
-			->partial( [ 'background_color_gradient_overlays_image' ], Declaration::DESKTOP, 'with a background image, the gradient shows only when it overlays the image and the header has no overlay color' )
+			->partial( [ 'background_color_gradient_overlays_image' ], Declaration::DESKTOP, 'with a background image, the gradient shows only when it overlays the image, under the overlay color; over a video, the overlay color replaces it' )
 			->partial( [ 'background_color' ], Declaration::DESKTOP, 'hidden behind a background image or video; an empty color is Divi\'s accent color' )
 			->partial( [ 'background_overlay_color' ], Declaration::DESKTOP, 'shows only over a background image or video' )
 			->handled( [ 'background_position' ], Declaration::DESKTOP, 'the Cover focal point' )
@@ -384,8 +390,16 @@ class FullwidthHeader extends Module implements Covered {
 		$overlay   = $background['overlay'];
 		$gradient  = $background['gradient'];
 
-		// Over media, Divi's overlay color covers the gradient. Without media, the header's own background fills the cover.
-		if ( $has_media && '' !== $overlay ) {
+		$is_image = $has_media && 'video' !== ( $attributes['backgroundType'] ?? '' );
+
+		// Divi layers the overlay color over a gradient that overlays the image: one Cover gradient holds both layers.
+		// Over other media, the overlay color covers the gradient. Without media, the header's own background fills the cover.
+		if ( $is_image && '' !== $overlay && '' !== $gradient && $background['over_image'] ) {
+			$layer = Css::color( $overlay );
+
+			$attributes['customGradient'] = sprintf( 'linear-gradient(%1$s,%1$s),%2$s', $layer, $gradient );
+			$attributes['dimRatio']       = 100;
+		} elseif ( $has_media && '' !== $overlay ) {
 			$attributes = array_merge( $attributes, self::overlay_color( $overlay ) );
 		} elseif ( '' !== $gradient && ( ! $has_media || $background['over_image'] ) ) {
 			$attributes['customGradient'] = $gradient;
@@ -481,19 +495,21 @@ class FullwidthHeader extends Module implements Covered {
 		} elseif ( 'center' === $align ) {
 			$inner = [ ...$content, ...$image ];
 		} else {
-			// The content and the image share the width; Divi puts the image first with right-aligned text.
+			// The content and the image share the width. With right-aligned text, Divi shows the image first
+			// side by side, and the content first when they stack, so the columns keep that order and reverse the row.
 			$columns = [
 				Spec::block( 'core/column', [ 'verticalAlignment' => self::vertical( $node->attr( 'content_orientation' ) ) ], $content ),
 				Spec::block( 'core/column', [ 'verticalAlignment' => self::vertical( $node->attr( 'image_orientation' ) ) ], $image ),
 			];
+			$row     = [ 'className' => self::COLUMNS_CLASS ];
 
 			if ( [] === $content ) {
 				array_shift( $columns );
 			} elseif ( 'right' === $align ) {
-				$columns = array_reverse( $columns );
+				$row['style'] = [ 'css' => 'flex-direction: row-reverse;' ];
 			}
 
-			$inner = [ Spec::block( 'core/columns', [], $columns ) ];
+			$inner = [ Spec::block( 'core/columns', $row, $columns ) ];
 		}
 
 		$width = $fullscreen ? self::CONTAINER_WIDTH : sprintf( 'min(%s, %dpx)', self::CONTAINER_WIDTH, $converter->settings->content_width );

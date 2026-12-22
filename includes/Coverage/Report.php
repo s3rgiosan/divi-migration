@@ -8,6 +8,7 @@ use S3S\WP\DiviMigration\Map;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Rules;
 use S3S\WP\DiviMigration\Shortcodes\Census;
+use S3S\WP\DiviMigration\Shortcodes\WooCommerce;
 use S3S\WP\DiviMigration\Targets\Targets;
 
 defined( 'ABSPATH' ) || exit;
@@ -22,7 +23,8 @@ defined( 'ABSPATH' ) || exit;
  * module that the map skips or replaces has one `handled` row, and the
  * modules and text inside it have no rows. Divi's page settings (`_et_pb_*`
  * post meta) and the other shortcodes in the modules' text have rows of
- * their own.
+ * their own. A bracketed name in the text that no code registers as a
+ * shortcode is `text`: the page shows it as it is.
  *
  * `uses` counts the values that change how the page looks (see `Effect`),
  * and `uses_all` counts every value. A row whose values all have no effect
@@ -34,6 +36,12 @@ class Report {
 	 * Status of a module that no rule converts.
 	 */
 	const NO_RULE = 'no-rule';
+
+	/**
+	 * Status of a bracketed name that is not a registered shortcode: the
+	 * page shows it as text.
+	 */
+	const TEXT = 'text';
 
 	/**
 	 * Module column of the page setting rows.
@@ -65,6 +73,7 @@ class Report {
 		Declaration::NOTED        => 2,
 		Declaration::HANDLED      => 3,
 		Declaration::IGNORED_META => 4,
+		self::TEXT                => 5,
 	];
 
 	/**
@@ -267,8 +276,8 @@ class Report {
 
 	/**
 	 * Returns the report rows, the settings to decide first: `ignored` and
-	 * `no-rule`, then `partial`, `noted`, `handled` and `ignored-meta`, each
-	 * by uses, then the `default-only` rows.
+	 * `no-rule`, then `partial`, `noted`, `handled`, `ignored-meta` and
+	 * `text`, each by uses, then the `default-only` rows.
 	 *
 	 * The `posts` and `sample` columns count the posts with a use that has an
 	 * effect, or every post of a `default-only` row.
@@ -489,7 +498,10 @@ class Report {
 	 * it drops, and in which sections, rows and columns convert drops it
 	 * because it wraps modules. A shortcode that the map's `shortcodes` replaces, and Divi's
 	 * `[button]`, are `partial`: convert replaces them only when they stand
-	 * alone.
+	 * alone. The WooCommerce page shortcodes are `handled` as the map's
+	 * `woocommerce` mode says, or `partial` when convert drops them in a
+	 * module. Any other tag that no code registers is `text`, since WordPress
+	 * and Divi show it as text, so `no-rule` lists only shortcodes that run.
 	 *
 	 * @param string $tag   Shortcode tag.
 	 * @param array  $entry Shortcode uses, from `tally()`, with the tags of the modules that hold it and of those where it wraps modules.
@@ -513,12 +525,17 @@ class Report {
 		sort( $dropped );
 		sort( $wrapped );
 
-		$is_mapped = isset( $this->map->shortcodes[ $tag ] );
-		$is_button = 'button' === $tag;
-		$notes     = [ self::NOT_DIVI ];
+		$is_mapped      = isset( $this->map->shortcodes[ $tag ] );
+		$is_button      = 'button' === $tag;
+		$is_woocommerce = ! $is_mapped && in_array( $tag, ( new WooCommerce() )->tags(), true );
+		$notes          = [ self::NOT_DIVI ];
 
 		if ( $is_mapped ) {
 			$notes[] = $this->map_note( $tag );
+		}
+
+		if ( $is_woocommerce ) {
+			$notes[] = $this->woocommerce_note( $tag );
 		}
 
 		if ( $is_button ) {
@@ -538,6 +555,15 @@ class Report {
 		}
 
 		$status = $is_mapped || $is_button ? Declaration::PARTIAL : self::NO_RULE;
+
+		if ( $is_woocommerce ) {
+			$status = [] === $dropped && [] === $wrapped ? Declaration::HANDLED : Declaration::PARTIAL;
+		}
+
+		if ( self::NO_RULE === $status && ! shortcode_exists( $tag ) ) {
+			$status = self::TEXT;
+			array_splice( $notes, 1, 0, [ 'not a registered shortcode, so the page shows it as text' ] );
+		}
 
 		return self::row( $tag, self::WHOLE_MODULE, '', $status, $entry, implode( '; ', $notes ) );
 	}
@@ -564,6 +590,27 @@ class Report {
 		}
 
 		return 'map: shortcodes, only when it stands alone in a paragraph or block and its attrs match';
+	}
+
+	/**
+	 * Returns the note of a WooCommerce page shortcode, for the map's
+	 * `woocommerce` mode.
+	 *
+	 * @param string $tag Shortcode tag.
+	 * @return string
+	 */
+	private function woocommerce_note( string $tag ): string {
+		if ( 'blocks' !== ( $this->map->settings['woocommerce'] ?? 'classic' ) ) {
+			return 'map: woocommerce classic, convert keeps the shortcode and WooCommerce renders it';
+		}
+
+		if ( WooCommerce::ACCOUNT === $tag ) {
+			return 'map: woocommerce blocks, convert puts it in a Shortcode block, as WooCommerce writes the account page, when it stands alone in a paragraph or block';
+		}
+
+		$block = 'woocommerce_cart' === $tag ? 'Cart' : 'Checkout';
+
+		return "map: woocommerce blocks, convert replaces it with the {$block} block that WooCommerce writes, when it stands alone in a paragraph or block; elsewhere the shortcode stays";
 	}
 
 	/**

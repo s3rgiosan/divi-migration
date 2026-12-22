@@ -236,4 +236,38 @@ class PostTypeArchiveRuleTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Lorem ipsum dolor', $html );
 		$this->assertStringContainsString( 'is-divi-portfolio', $html );
 	}
+
+	/**
+	 * A post type archive that includes a term of a hierarchical taxonomy
+	 * also lists its child terms. A taxonomy that is not hierarchical adds
+	 * none.
+	 *
+	 * @return void
+	 */
+	public function test_included_terms_add_child_terms(): void {
+		$this->register_books();
+		register_taxonomy( 'lorem_mood', 'lorem_book', [ 'public' => true ] );
+
+		$parent = self::factory()->term->create( [ 'taxonomy' => 'lorem_genre' ] );
+		$child  = self::factory()->term->create(
+			[
+				'taxonomy' => 'lorem_genre',
+				'parent'   => $parent,
+			]
+		);
+		$mood   = self::factory()->term->create( [ 'taxonomy' => 'lorem_mood' ] );
+
+		$specs = Converter::create()->convert_content( sprintf( '[post_type_archive post_type="lorem_book" include_taxonomy_lorem_genre="%d" include_taxonomy_lorem_mood="%d"][/post_type_archive]', $parent, $mood ) );
+		$query = $this->find( $specs, 'core/query' )[0]['attributes']['query'];
+
+		unregister_taxonomy( 'lorem_mood' );
+
+		$this->assertSame(
+			[
+				'lorem_genre' => [ $parent, $child ],
+				'lorem_mood'  => [ $mood ],
+			],
+			$query['taxQuery']
+		);
+	}
 }

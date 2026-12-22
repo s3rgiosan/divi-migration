@@ -186,18 +186,29 @@ class SiteSettings {
 	}
 
 	/**
+	 * Returns the theme whose menu locations the menu import reads: the given
+	 * stylesheet, or else the active theme when it is Divi, or else the theme
+	 * that was active before the last theme switch.
+	 *
+	 * @param string $stylesheet Theme stylesheet, or empty for the default.
+	 * @return string Stylesheet, or an empty string when none is known.
+	 */
+	public static function menu_theme( string $stylesheet = '' ): string {
+		if ( '' !== $stylesheet ) {
+			return $stylesheet;
+		}
+
+		return 'Divi' === get_template() ? get_stylesheet() : (string) get_option( 'theme_switched' );
+	}
+
+	/**
 	 * Returns a theme's menu locations.
 	 *
 	 * @param string $stylesheet Theme stylesheet, or empty for the default (see `import_menus()`).
 	 * @return array<string, int> Menu IDs keyed by location.
 	 */
 	private static function menu_locations( string $stylesheet ): array {
-		if ( '' === $stylesheet ) {
-			$template   = get_template();
-			$stylesheet = 'Divi' === $template ? get_stylesheet() : (string) get_option( 'theme_switched' );
-		}
-
-		$mods      = get_option( 'theme_mods_' . $stylesheet, [] );
+		$mods      = get_option( 'theme_mods_' . self::menu_theme( $stylesheet ), [] );
 		$locations = is_array( $mods ) ? ( $mods['nav_menu_locations'] ?? [] ) : [];
 
 		return is_array( $locations ) ? array_map( 'intval', $locations ) : [];

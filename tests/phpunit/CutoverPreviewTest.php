@@ -328,6 +328,50 @@ class CutoverPreviewTest extends TestCase {
 	}
 
 	/**
+	 * A fix saves with the content filters of the post author, as `convert`
+	 * does: markup that kses strips stays for an author with
+	 * `unfiltered_html`, also when the WP-CLI user has none, and goes for an
+	 * author without it, also when the WP-CLI user has it. The filters of the
+	 * current user come back after the save.
+	 *
+	 * @return void
+	 */
+	public function test_fixes_save_with_the_author_filters(): void {
+		$markup = '<p>Lorem.</p><iframe src="https://example.com/embed/"></iframe>';
+		$admin  = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$writer = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$own    = self::factory()->post->create(
+			[
+				'post_author'  => $admin,
+				'post_content' => self::CLASSIC,
+			]
+		);
+		$other  = self::factory()->post->create(
+			[
+				'post_author'  => $writer,
+				'post_content' => self::CLASSIC,
+			]
+		);
+
+		wp_set_current_user( 0 );
+		kses_init();
+
+		( new Fixes( false ) )->update( $own, $markup, 'embed' );
+
+		$this->assertSame( 10, has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+
+		wp_set_current_user( $admin );
+		kses_init();
+
+		( new Fixes( false ) )->update( $other, $markup, 'embed' );
+
+		$this->assertFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+		$this->assertSame( $markup, get_post( $own )->post_content );
+		$this->assertStringNotContainsString( '<iframe', get_post( $other )->post_content );
+		$this->assertStringContainsString( '<p>Lorem.</p>', get_post( $other )->post_content );
+	}
+
+	/**
 	 * `--preview` needs `--dry-run`.
 	 *
 	 * @return void

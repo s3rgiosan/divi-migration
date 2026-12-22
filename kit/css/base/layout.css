@@ -2,8 +2,9 @@
  * Space the modules of a row: each child of a row Group or of a row column
  * gets a bottom margin, except the last one. A row with its own width is a
  * row Group around a Columns block without the row class. On desktops the
- * margin is 2.75% of the row width, and 30px at 980px and below. A margin on
- * the block itself replaces it.
+ * margin is the theme's module gap, 2.75% of a row at the theme's content
+ * size by default, and 30px at 980px and below. A margin on the block itself
+ * replaces it.
  */
 .wp-block-group:is(.is-style-row, .is-style-row-inner) > :not(:last-child),
 .wp-block-columns:is(.is-style-row, .is-style-row-inner) > .wp-block-column > :not(:last-child),
@@ -18,6 +19,143 @@
 	.wp-block-group:is(.is-style-row, .is-style-row-inner) > .wp-block-columns > .wp-block-column > :not(:last-child) {
 		margin-block-end: 30px;
 	}
+}
+
+/*
+ * In a column at one of Divi's grid widths, the space between modules is
+ * Divi's percentage of the column width: half the row's column gap. The
+ * column's flex basis, which the converter writes from the column type and
+ * the gutter width, selects the value, so the space follows the row's own
+ * width and gutter. A column at another width, a full-width column, a
+ * one-column row and an inner row keep the module gap above.
+ */
+@media (min-width: 981px) {
+
+	/* Gutter width 2. */
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:74.25%"], [style*="flex-basis: 74.25%"]) > :not(:last-child) {
+		margin-block-end: 2.02%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:65.6667%"], [style*="flex-basis: 65.6667%"]) > :not(:last-child) {
+		margin-block-end: 2.284%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:58.8%"], [style*="flex-basis: 58.8%"]) > :not(:last-child) {
+		margin-block-end: 2.551%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:48.5%"], [style*="flex-basis: 48.5%"]) > :not(:last-child) {
+		margin-block-end: 3.093%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:38.2%"], [style*="flex-basis: 38.2%"]) > :not(:last-child) {
+		margin-block-end: 3.927%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:31.3333%"], [style*="flex-basis: 31.3333%"]) > :not(:last-child) {
+		margin-block-end: 4.787%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:22.75%"], [style*="flex-basis: 22.75%"]) > :not(:last-child) {
+		margin-block-end: 6.593%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:17.6%"], [style*="flex-basis: 17.6%"]) > :not(:last-child) {
+		margin-block-end: 8.523%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:14.1667%"], [style*="flex-basis: 14.1667%"]) > :not(:last-child) {
+		margin-block-end: 10.588%;
+	}
+
+
+	/* Gutter width 3. */
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:73.625%"], [style*="flex-basis: 73.625%"]) > :not(:last-child) {
+		margin-block-end: 3.735%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:64.8333%"], [style*="flex-basis: 64.8333%"]) > :not(:last-child) {
+		margin-block-end: 4.242%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:57.8%"], [style*="flex-basis: 57.8%"]) > :not(:last-child) {
+		margin-block-end: 4.758%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:47.25%"], [style*="flex-basis: 47.25%"]) > :not(:last-child) {
+		margin-block-end: 5.82%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:36.7%"], [style*="flex-basis: 36.7%"]) > :not(:last-child) {
+		margin-block-end: 7.493%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:29.6667%"], [style*="flex-basis: 29.6667%"]) > :not(:last-child) {
+		margin-block-end: 9.27%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:20.875%"], [style*="flex-basis: 20.875%"]) > :not(:last-child) {
+		margin-block-end: 13.174%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:15.6%"], [style*="flex-basis: 15.6%"]) > :not(:last-child) {
+		margin-block-end: 17.628%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:12.0833%"], [style*="flex-basis: 12.0833%"]) > :not(:last-child) {
+		margin-block-end: 22.759%;
+	}
+
+
+	/* Gutter width 4. */
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:73%"], [style*="flex-basis: 73%"]) > :not(:last-child) {
+		margin-block-end: 5.479%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:64%"], [style*="flex-basis: 64%"]) > :not(:last-child) {
+		margin-block-end: 6.25%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:56.8%"], [style*="flex-basis: 56.8%"]) > :not(:last-child) {
+		margin-block-end: 7.042%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:46%"], [style*="flex-basis: 46%"]) > :not(:last-child) {
+		margin-block-end: 8.696%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:35.2%"], [style*="flex-basis: 35.2%"]) > :not(:last-child) {
+		margin-block-end: 11.364%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:28%"], [style*="flex-basis: 28%"]) > :not(:last-child) {
+		margin-block-end: 14.286%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:19%"], [style*="flex-basis: 19%"]) > :not(:last-child) {
+		margin-block-end: 21.053%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:13.6%"], [style*="flex-basis: 13.6%"]) > :not(:last-child) {
+		margin-block-end: 29.412%;
+	}
+
+	:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:10%"], [style*="flex-basis: 10%"]) > :not(:last-child) {
+		margin-block-end: 40%;
+	}
+}
+
+/* Gutter width 1 has no space between modules at any width. */
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:75%"], [style*="flex-basis: 75%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:66.6667%"], [style*="flex-basis: 66.6667%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:60%"], [style*="flex-basis: 60%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:50%"], [style*="flex-basis: 50%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:40%"], [style*="flex-basis: 40%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:33.3333%"], [style*="flex-basis: 33.3333%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:25%"], [style*="flex-basis: 25%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:20%"], [style*="flex-basis: 20%"]) > :not(:last-child),
+:is(.wp-block-columns.is-style-row, .wp-block-group.is-style-row > .wp-block-columns) > .wp-block-column:is([style*="flex-basis:16.6667%"], [style*="flex-basis: 16.6667%"]) > :not(:last-child) {
+	margin-block-end: 0;
 }
 
 /*

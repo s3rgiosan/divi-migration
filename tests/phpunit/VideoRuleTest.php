@@ -239,4 +239,117 @@ class VideoRuleTest extends WP_UnitTestCase {
 		$this->assertSame( 'wp-embed-aspect-16-9 wp-has-aspect-ratio lorem-video', $specs[0]['attributes']['className'] );
 		$this->assertSame( 'ipsum', $specs[0]['attributes']['anchor'] );
 	}
+
+	/**
+	 * Returns the block name, source and hidden viewports of each block that
+	 * a video module converts to.
+	 *
+	 * @param string $attributes Module attributes.
+	 * @return array<int, array{0: string, 1: string, 2: array<string, bool>}>
+	 */
+	private function variants( string $attributes ): array {
+		$specs = Converter::create()->convert_content( '[et_pb_video ' . $attributes . '][/et_pb_video]' );
+
+		return array_map(
+			fn( array $spec ) => [
+				$spec['name'],
+				$spec['attributes']['src'] ?? $spec['attributes']['url'],
+				$spec['attributes']['metadata']['blockVisibility']['viewport'] ?? [],
+			],
+			$specs
+		);
+	}
+
+	/**
+	 * An empty tablet source hides the video on tablets. An empty phone
+	 * source after an empty tablet source shows the desktop video, as Divi
+	 * does.
+	 *
+	 * @return void
+	 */
+	public function test_empty_tablet_source_hides_video_on_tablet(): void {
+		$expected = [ [ 'core/video', 'https://example.com/lorem.mp4', [ 'tablet' => false ] ] ];
+
+		$this->assertSame( $expected, $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="on|phone"' ) );
+		$this->assertSame( $expected, $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_last_edited="on|tablet"' ) );
+	}
+
+	/**
+	 * An empty phone source hides the video on phones when the tablet has a
+	 * source, and each source shows only on its viewports.
+	 *
+	 * @return void
+	 */
+	public function test_sources_per_viewport(): void {
+		$this->assertSame(
+			[
+				[
+					'core/video',
+					'https://example.com/lorem.mp4',
+					[
+						'mobile' => false,
+						'tablet' => false,
+					],
+				],
+				[
+					'core/video',
+					'https://example.com/ipsum.mp4',
+					[
+						'mobile'  => false,
+						'desktop' => false,
+					],
+				],
+			],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_tablet="https://example.com/ipsum.mp4" src_phone="" src_last_edited="on|phone"' )
+		);
+
+		$this->assertSame(
+			[
+				[ 'core/video', 'https://example.com/lorem.mp4', [ 'mobile' => false ] ],
+				[
+					'core/embed',
+					'https://youtu.be/abc123',
+					[
+						'tablet'  => false,
+						'desktop' => false,
+					],
+				],
+			],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_phone="https://youtu.be/abc123" src_last_edited="on|phone"' )
+		);
+
+		$this->assertSame(
+			[ [ 'core/video', 'https://example.com/lorem.mp4', [ 'mobile' => false ] ] ],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_phone="" src_last_edited="on|phone"' )
+		);
+	}
+
+	/**
+	 * Responsive sources apply only when `src_last_edited` starts with `on`,
+	 * and the viewports that `disabled_on` hides stay hidden.
+	 *
+	 * @return void
+	 */
+	public function test_responsive_sources_need_the_switch_and_keep_disabled_on(): void {
+		$this->assertSame(
+			[ [ 'core/video', 'https://example.com/lorem.mp4', [] ] ],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="off|desktop"' )
+		);
+
+		$this->assertSame(
+			[
+				[
+					'core/video',
+					'https://example.com/lorem.mp4',
+					[
+						'mobile' => false,
+						'tablet' => false,
+					],
+				],
+			],
+			$this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_last_edited="on|tablet" disabled_on="on|off|off"' )
+		);
+
+		$this->assertSame( [], $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="on|phone" disabled_on="on|off|on"' ) );
+	}
 }

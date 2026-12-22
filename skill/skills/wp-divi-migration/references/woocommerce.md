@@ -15,7 +15,7 @@ The shop and product pages (`single-product`, and `archive-product` for the shop
 - **Legacy templates.** Theme templates hold the `woocommerce/legacy-template` block, which renders WooCommerce's classic templates. Extensions that hook into those templates (booking and appointment forms, add-ons, checkout fields) keep working, the markup matches what Divi showed, and the child theme's WooCommerce CSS ports as it is. The theme keeps its own copy of these templates, so WooCommerce changes to its block templates do not reach these pages.
 - **WooCommerce's block templates.** The theme adds no shop or product templates. It changes the layout with CSS scoped to WooCommerce's body classes and with hooks: `render_block_{name}` filters and the Block Hooks API. WooCommerce updates keep reaching these pages. Every extension on these pages must support the block templates.
 
-Suggest the legacy templates when an extension on these pages hooks into the classic templates, and name the extension. Otherwise, suggest WooCommerce's block templates.
+The legacy templates are the default. `wp divi-migration theme-kit` writes them with `--woocommerce=classic` (the default when WooCommerce is active), and writes none with `--woocommerce=blocks` (theme-kit.md, "WooCommerce templates"). Name each extension on these pages that hooks into the classic templates: with such an extension, keep the legacy templates.
 
 Each classic override in `woocommerce/` (emails, cart and checkout parts, shop and product parts) stays, moves to a hook, or goes. In a block theme, overrides of `single-product.php` and `archive-product.php` never render, and with WooCommerce's block templates, overrides of `content-product.php` and `content-single-product.php` do not render on the shop and product pages. A kept copy of these files changes nothing, so do not suggest that they stay:
 
@@ -31,7 +31,16 @@ The shop page reports a template that it does not store. In a block theme, WooCo
 wp db query "SELECT meta_value FROM <prefix>postmeta WHERE post_id=<shop page id> AND meta_key='_wp_page_template'" --skip-column-names
 ```
 
-Cart, checkout and account pages hold shortcodes (`[woocommerce_cart]`, `[woocommerce_checkout]`, `[woocommerce_my_account]`), sometimes inside a Divi text module. Keep the shortcodes: checkout fields added through classic hooks work only there.
+### Cart, checkout and account pages
+
+Cart, checkout and account pages hold shortcodes (`[woocommerce_cart]`, `[woocommerce_checkout]`, `[woocommerce_my_account]`), sometimes inside a Divi text module. The map's `woocommerce` value chooses what `convert` does with them:
+
+- **`classic` (default):** the shortcodes stay. A shortcode alone in a text module or in classic content goes in a Shortcode block. Checkout fields added through classic hooks work only with the shortcodes.
+- **`blocks`:** a cart or checkout shortcode that stands alone becomes the Cart or Checkout block, with the markup that WooCommerce writes for a new store's pages (`WC_Install::get_cart_block_content()` and `get_checkout_block_content()`, so the blocks follow the site's WooCommerce version). The account shortcode goes in a Shortcode block, as WooCommerce writes the account page: no block shows the account pages. A shortcode inside other text stays. Shortcode attributes get the note `<tag> attributes not kept`; WooCommerce reads none for the cart and checkout. Without WooCommerce active, the cart and checkout shortcodes stay with the note `<tag> kept: WooCommerce is not active`.
+
+Choose `blocks` only after you check the checkout extensions: payment gateways and fields that hook into the classic checkout do not show in the Checkout block. Pass the same map to `theme-kit` (theme-kit.md, "WooCommerce templates"). `convert` changes only Divi content and classic content: a page that already holds blocks, such as WooCommerce's own `<!-- wp:shortcode -->` account page, stays as it is.
+
+PHP writes an empty object in a block's attributes as `[]`: the Cart block's `"taxQuery":{}` comes out as `"taxQuery":[]`. The block editor opens the page without a validation error or a change.
 
 ## What Divi changes
 

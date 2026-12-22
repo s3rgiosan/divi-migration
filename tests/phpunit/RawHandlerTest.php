@@ -214,6 +214,46 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A paragraph that holds only an image, alone or in a link, gives an
+	 * Image block and no empty Paragraph block. A paragraph with text next
+	 * to an aligned image keeps its text.
+	 *
+	 * @return void
+	 */
+	public function test_image_only_paragraph_leaves_no_empty_paragraph(): void {
+		$alone   = $this->raw_blocks( "<p><img src=\"https://example.com/lorem.svg\" width=\"undefined\" alt=\"Lorem\"></p>\n<p>Lorem ipsum.</p>" );
+		$linked  = $this->raw_blocks( '<p>&nbsp;<a href="https://example.com/"><img src="https://example.com/lorem.jpg" alt="Lorem"></a></p>' );
+		$aligned = $this->raw_blocks( '<blockquote><p><img class="alignright" src="https://example.com/lorem.jpg" alt="Lorem">Dolor sit amet.</p></blockquote>' );
+		$quote   = $this->raw_blocks( '<blockquote><p><img src="https://example.com/lorem.jpg" alt="Lorem"></p></blockquote>' );
+		$divi    = $this->divi_text_blocks( '<p><img src="https://example.com/lorem.svg" width="undefined" height="undefined" alt="Lorem"></p>' );
+
+		$this->assertSame( [ 'core/image', 'core/paragraph' ], array_column( $alone, 'blockName' ) );
+		$this->assertStringContainsString( 'Lorem ipsum.', $alone[1]['innerHTML'] );
+		$this->assertSame( [ 'core/image' ], array_column( $linked, 'blockName' ) );
+		$this->assertSame( [ 'core/image', 'core/paragraph' ], array_column( $aligned[0]['innerBlocks'], 'blockName' ) );
+		$this->assertStringContainsString( 'Dolor sit amet.', $aligned[0]['innerBlocks'][1]['innerHTML'] );
+		$this->assertSame( [ 'core/image' ], array_column( $quote[0]['innerBlocks'], 'blockName' ) );
+		$this->assertSame( [ 'core/image' ], array_column( array_filter( $divi, fn( array $block ) => null !== $block['blockName'] ), 'blockName' ) );
+	}
+
+	/**
+	 * An image in a heading stays inline in the heading, with no figure.
+	 *
+	 * @return void
+	 */
+	public function test_image_in_heading_gets_no_figure(): void {
+		$linked = $this->raw_blocks( '<h6><a href="https://example.com/lorem.pdf"><img src="https://example.com/lorem.jpg" width="1024" height="1024" alt="" class="alignnone"></a></h6>' );
+		$nested = $this->raw_blocks( '<div class="lorem"><h2><img src="https://example.com/lorem.jpg" alt="Lorem"></h2></div>' );
+
+		$this->assertSame( [ 'core/heading' ], array_column( $linked, 'blockName' ) );
+		$this->assertStringNotContainsString( '<figure', $linked[0]['innerHTML'] );
+		$this->assertStringContainsString( '<h6 class="wp-block-heading"><a href="https://example.com/lorem.pdf"><img', $linked[0]['innerHTML'] );
+		$this->assertSame( [ 'core/heading' ], array_column( $nested[0]['innerBlocks'], 'blockName' ) );
+		$this->assertStringNotContainsString( '<figure', $nested[0]['innerBlocks'][0]['innerHTML'] );
+		$this->assertStringContainsString( '<img src="https://example.com/lorem.jpg" alt="Lorem">', $nested[0]['innerBlocks'][0]['innerHTML'] );
+	}
+
+	/**
 	 * The ID of a paragraph or heading becomes its anchor.
 	 *
 	 * @return void

@@ -94,10 +94,42 @@ class Fixes {
 	}
 
 	/**
+	 * Saves post content with the content filters of the post author, then
+	 * puts back the filters of the current user.
+	 *
+	 * @param WP_Post $post    Post.
+	 * @param string  $content New content.
+	 * @return int|\WP_Error Post ID, or the error of the save.
+	 */
+	private static function save_as_author( WP_Post $post, string $content ): int|\WP_Error {
+		kses_remove_filters();
+		remove_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
+		remove_filter( 'content_filtered_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
+
+		$added = Content::add_author_save_filters( (int) $post->post_author );
+
+		try {
+			return Content::update_content( $post, $content );
+		} finally {
+			Content::remove_filters( $added );
+			kses_init();
+
+			if ( ! current_user_can( 'edit_css' ) ) {
+				add_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
+				add_filter( 'content_filtered_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
+			}
+		}
+	}
+
+	/**
 	 * Changes the content of a post and records the change. A dry run saves nothing.
 	 *
 	 * A real run saves through the converter's save, which keeps the status
-	 * and the dates of the post.
+	 * and the dates of the post. As `convert` does, the save applies the
+	 * content filters of the post author, not of the WP-CLI user: kses when
+	 * the author lacks `unfiltered_html`, and the custom CSS filter when the
+	 * author lacks `edit_css`. So a fix saves the same markup with or without
+	 * `--user`.
 	 *
 	 * @param int    $post_id Post ID.
 	 * @param string $content New content.
@@ -119,7 +151,7 @@ class Fixes {
 			$this->contents[ $post_id ] = $content;
 		} else {
 			$post   = get_post( $post_id );
-			$result = $post instanceof WP_Post ? Content::update_content( $post, $content ) : 0;
+			$result = $post instanceof WP_Post ? self::save_as_author( $post, $content ) : 0;
 			if ( is_wp_error( $result ) || 0 === $result ) {
 				$reason = is_wp_error( $result ) ? $result->get_error_message() : 'the post does not exist';
 				throw new \RuntimeException( esc_html( "Post {$post_id} was not saved: {$reason}." ) );

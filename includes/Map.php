@@ -25,6 +25,11 @@ use WP_Error;
  *   content uses as spacers.
  * - `globals`: `synced` (default) to make each Divi global module a synced pattern,
  *   or `inline` to give each page its own copy.
+ * - `woocommerce`: `classic` (default) keeps the WooCommerce cart, checkout and
+ *   account shortcodes, and `theme-kit` writes theme templates that render
+ *   WooCommerce's classic templates. `blocks` replaces the cart and checkout
+ *   shortcodes with the Cart and Checkout blocks, and `theme-kit` writes no
+ *   WooCommerce templates.
  * - `colors`: palette slug per Divi color (`"#336699": "accent"`), for colors the
  *   theme palette does not hold exactly.
  * - `fonts`: font family slug per Divi font name (`"Open Sans": "body"`).
@@ -45,12 +50,12 @@ final class Map {
 	/**
 	 * Keys the map accepts.
 	 */
-	const KEYS = [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'colors', 'fonts', 'modules', 'shortcodes', 'classes' ];
+	const KEYS = [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'woocommerce', 'colors', 'fonts', 'modules', 'shortcodes', 'classes' ];
 
 	/**
 	 * Constructor.
 	 *
-	 * @param array<string, mixed>        $settings Settings: `gutter`, `classNames`, `imageSizes`, `sidebarPart`, `targets`, `menus`, `emptyParagraphs`, `globals`.
+	 * @param array<string, mixed>        $settings Settings: `gutter`, `classNames`, `imageSizes`, `sidebarPart`, `targets`, `menus`, `emptyParagraphs`, `globals`, `woocommerce`.
 	 * @param array<string, string>       $colors   Palette slugs keyed by lowercase color.
 	 * @param array<string, string>       $fonts    Font family slugs keyed by lowercase font name.
 	 * @param array<string, string|array> $modules    Module actions keyed by shortcode tag.
@@ -144,6 +149,10 @@ final class Map {
 			return new WP_Error( 's3s_divi_migration_map', 'The map key globals must be synced or inline.' );
 		}
 
+		if ( isset( $data['woocommerce'] ) && ! in_array( $data['woocommerce'], [ 'classic', 'blocks' ], true ) ) {
+			return new WP_Error( 's3s_divi_migration_map', 'The map key woocommerce must be classic or blocks.' );
+		}
+
 		if ( isset( $data['menus'] ) && ! in_array( $data['menus'], [ 'classic', 'navigation' ], true ) ) {
 			return new WP_Error( 's3s_divi_migration_map', 'The map key menus must be classic or navigation.' );
 		}
@@ -201,7 +210,7 @@ final class Map {
 		}
 
 		return new self(
-			settings: array_intersect_key( $data, array_flip( [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals' ] ) ),
+			settings: array_intersect_key( $data, array_flip( [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'woocommerce' ] ) ),
 			colors: array_change_key_case( $data['colors'] ?? [] ),
 			fonts: array_change_key_case( $data['fonts'] ?? [] ),
 			modules: $data['modules'] ?? [],

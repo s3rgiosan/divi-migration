@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Rules\FullwidthHeader;
 use WP_UnitTestCase;
 
 /**
@@ -164,18 +165,21 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 			$header['attributes']['style']['spacing']['padding']
 		);
 
-		// Right-aligned text puts the image first.
-		$columns = $this->find( $specs, 'core/columns' )[0]['innerBlocks'];
+		// Right-aligned text shows the image first side by side: the row reverses, and the content comes first when the columns stack.
+		$row     = $this->find( $specs, 'core/columns' )[0];
+		$columns = $row['innerBlocks'];
 
-		$this->assertSame( 'core/image', $columns[0]['innerBlocks'][0]['name'] );
-		$this->assertSame( 'https://example.org/header.jpg', $columns[0]['innerBlocks'][0]['attributes']['url'] );
-		$this->assertSame( 'Header alt', $columns[0]['innerBlocks'][0]['attributes']['alt'] );
-		$this->assertSame( 'Header title', $columns[0]['innerBlocks'][0]['attributes']['title'] );
-		$this->assertSame( 'center', $columns[0]['attributes']['verticalAlignment'] );
-		$this->assertSame( 'bottom', $columns[1]['attributes']['verticalAlignment'] );
+		$this->assertSame( 'flex-direction: row-reverse;', $row['attributes']['style']['css'] );
+		$this->assertSame( FullwidthHeader::COLUMNS_CLASS, $row['attributes']['className'] );
+		$this->assertSame( 'core/image', $columns[1]['innerBlocks'][0]['name'] );
+		$this->assertSame( 'https://example.org/header.jpg', $columns[1]['innerBlocks'][0]['attributes']['url'] );
+		$this->assertSame( 'Header alt', $columns[1]['innerBlocks'][0]['attributes']['alt'] );
+		$this->assertSame( 'Header title', $columns[1]['innerBlocks'][0]['attributes']['title'] );
+		$this->assertSame( 'center', $columns[1]['attributes']['verticalAlignment'] );
+		$this->assertSame( 'bottom', $columns[0]['attributes']['verticalAlignment'] );
 
 		// The content width goes on a Group around the content, so the width includes the content padding.
-		$sized = $columns[1]['innerBlocks'][0];
+		$sized = $columns[0]['innerBlocks'][0];
 		$text  = $sized['innerBlocks'][0];
 
 		$this->assertSame(
@@ -218,7 +222,8 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 	 * A background image makes a Cover with the image, its focal point and
 	 * no dimming. The Cover gets a height of 1px, so the content sets it.
 	 * Without an image, the header is a Group with its background color or
-	 * gradient.
+	 * gradient. An overlay color over a gradient that overlays the image is
+	 * a layer of the Cover gradient.
 	 *
 	 * @return void
 	 */
@@ -251,6 +256,12 @@ class FullwidthHeaderRuleTest extends WP_UnitTestCase {
 
 		$this->assertSame( $expected, $over_image['attributes']['customGradient'] );
 		$this->assertSame( 100, $over_image['attributes']['dimRatio'] );
+
+		$layered = $this->specs( sprintf( $gradient, ' background_image="https://example.org/bg.jpg" background_color_gradient_overlays_image="on" background_overlay_color="rgba(0,0,0,0.4)"' ) )[0];
+
+		$this->assertSame( 'linear-gradient(rgba(0,0,0,0.4),rgba(0,0,0,0.4)),' . $expected, $layered['attributes']['customGradient'] );
+		$this->assertSame( 100, $layered['attributes']['dimRatio'] );
+		$this->assertArrayNotHasKey( 'customOverlayColor', $layered['attributes'] );
 
 		$under_image = $this->specs( sprintf( $gradient, ' background_image="https://example.org/bg.jpg"' ) )[0];
 

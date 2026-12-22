@@ -8,10 +8,13 @@
  * blocks in the HTML stay as they are, classed `<div>` elements become Group
  * blocks (with their ID and inline styles) or Custom HTML blocks when they
  * have other attributes, paragraphs with inline images stay paragraphs unless
- * they hold a shortcode with its own block, a paragraph that holds only a
+ * they hold a shortcode with its own block (their images lose a width or
+ * height of `undefined`, `null` or `NaN`), a paragraph that holds only a
  * video without a `src` becomes a Custom HTML block, paragraphs and headings
  * keep their ID as anchor, the rows of several table sections of one kind
- * join, Shortcode blocks lose their HTML comments, and top-level `more` and `nextpage` comments become
+ * join, a paragraph that holds only images gives no empty paragraph, an
+ * image in a heading stays inline with no figure,
+ * Shortcode blocks lose their HTML comments, and top-level `more` and `nextpage` comments become
  * More and Page Break blocks (a paragraph splits at the comment, other
  * comments in it are dropped, and a `noteaser` comment after `more` sets
  * `noTeaser`). Text written as one bare `<div>` per line becomes one
@@ -577,6 +580,78 @@
 		return images > 1 || ( images === 1 && text !== '' );
 	};
 
+	// Unwraps each paragraph that holds only images, alone or in a link, and
+	// no text, outside any other paragraph or `<div>`. The raw handler then
+	// puts each image in a figure, and no empty paragraph stays.
+	const unwrapImageParagraphs = ( html ) => {
+		const holder = document.createElement( 'div' );
+		holder.innerHTML = html;
+
+		const isImage = ( node ) =>
+			node.nodeType === 1 &&
+			( node.tagName === 'IMG' ||
+				( node.tagName === 'A' &&
+					node.childNodes.length === 1 &&
+					node.firstChild.nodeName === 'IMG' ) );
+
+		Array.from( holder.querySelectorAll( 'p' ) ).forEach( ( paragraph ) => {
+			const elements = Array.from( paragraph.children );
+			const outer = paragraph.parentElement.closest( 'p,div' );
+
+			if (
+				outer !== holder ||
+				! elements.length ||
+				! elements.every( isImage ) ||
+				paragraph.textContent.trim() !== ''
+			) {
+				return;
+			}
+
+			paragraph.replaceWith( ...elements );
+		} );
+
+		return holder.innerHTML;
+	};
+
+	// Moves the content of each figure in a heading into the heading, so an
+	// image in a heading stays inline.
+	const unwrapHeadingFigures = ( block ) => {
+		if ( block.name === 'core/heading' ) {
+			const holder = document.createElement( 'div' );
+			holder.innerHTML = String( block.attributes.content ?? '' );
+
+			const figures = holder.querySelectorAll( 'figure' );
+
+			if ( figures.length ) {
+				figures.forEach( ( figure ) =>
+					figure.replaceWith( ...figure.childNodes )
+				);
+				block.attributes.content = holder.innerHTML;
+			}
+		}
+
+		block.innerBlocks.forEach( unwrapHeadingFigures );
+
+		return block;
+	};
+
+	// Removes the width and height of each image whose value is the text
+	// `undefined`, `null` or `NaN`, which an editor writes for an image of
+	// unknown size.
+	const dropUnknownSizes = ( element ) => {
+		element.querySelectorAll( 'img' ).forEach( ( image ) => {
+			[ 'width', 'height' ].forEach( ( name ) => {
+				if (
+					/^\s*(undefined|null|nan)\s*$/i.test(
+						image.getAttribute( name ) ?? ''
+					)
+				) {
+					image.removeAttribute( name );
+				}
+			} );
+		} );
+	};
+
 	const isBlankText = ( node ) =>
 		node.nodeType === 3 && /^[ \f\n\r\t\v ]*$/.test( node.nodeValue );
 
@@ -823,11 +898,18 @@
 							// The editor parses HTML that holds a block delimiter
 							// as serialized blocks; the plugin removes the
 							// delimiters that do not pair up.
-							HTML: mergeTableSections(
-								item.html.replace( /<!--\s*\/?wp:[\s\S]*?-->/g, '' )
+							HTML: unwrapImageParagraphs(
+								mergeTableSections(
+									item.html.replace(
+										/<!--\s*\/?wp:[\s\S]*?-->/g,
+										''
+									)
+								)
 							),
 						} )
-				  ).map( cleanShortcodes )
+				  )
+						.map( cleanShortcodes )
+						.map( unwrapHeadingFigures )
 		);
 	};
 
@@ -880,6 +962,7 @@
 				! hasBlockShortcode( node )
 			) {
 				flush();
+				dropUnknownSizes( node );
 
 				const textAlign = node.style.textAlign;
 

@@ -249,14 +249,25 @@ class SiteTest extends TestCase {
 	}
 
 	/**
-	 * Without menu locations, the command warns.
+	 * Without menu locations, the command warns. With `--theme`, the warning
+	 * says that the theme assigns no menu, and does not ask for `--theme`.
+	 * Without a theme, the warning names the theme it read and the option.
 	 *
 	 * @return void
 	 */
 	public function test_site_command_warns_without_menu_locations(): void {
 		$this->command( 'site', [], [ 'theme' => self::DIVI_THEME ] );
 
-		$this->assertContains( 'No menu locations found. Pass the Divi theme with --theme.', $this->messages( 'warning' ) );
+		$this->assertContains( sprintf( 'No menu locations found: the theme %s assigns no menu to a location.', self::DIVI_THEME ), $this->messages( 'warning' ) );
+
+		update_option( 'theme_switched', 'ipsum-old-theme' );
+
+		$this->assertSame( 'ipsum-old-theme', SiteSettings::menu_theme() );
+		$this->assertSame( self::DIVI_THEME, SiteSettings::menu_theme( self::DIVI_THEME ) );
+
+		$this->command( 'site', [], [ 'theme' => '' ] );
+
+		$this->assertContains( 'No menu locations found in the theme ipsum-old-theme. When it is not the Divi theme, pass the Divi theme with --theme.', $this->messages( 'warning' ) );
 	}
 
 	/**
