@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
 ### Added
 
 - `npm run gallery` (`tests/gallery/run.js`) runs the whole module gallery check in one command: it seeds and captures the Divi site, converts and captures the gallery pages on the converted copy, and prints the differences per module case, width, element and property. On one site, `--theme` names the block theme; the command restores the gallery pages and the Divi theme at the end.
@@ -264,7 +266,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.6.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.7.0...HEAD
+[1.7.0]: https://github.com/s3rgiosan/divi-migration/compare/1.6.0...1.7.0
 [1.6.0]: https://github.com/s3rgiosan/divi-migration/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/s3rgiosan/divi-migration/compare/1.4.1...1.5.0
 [1.4.1]: https://github.com/s3rgiosan/divi-migration/compare/1.4.0...1.4.1
