@@ -86,6 +86,25 @@ class VideoRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A videoseries embed identifies a playlist instead of a single video.
+	 *
+	 * @return void
+	 */
+	public function test_youtube_playlist_embeds_keep_the_list_id(): void {
+		$expected = 'https://www.youtube.com/playlist?list=PLabc_1-2';
+
+		foreach ( [ 'www.youtube.com', 'www.youtube-nocookie.com' ] as $host ) {
+			$specs = $this->specs( 'https://' . $host . '/embed/videoseries?list=PLabc_1-2' );
+
+			$this->assertSame( $expected, $specs[0]['attributes']['url'] );
+		}
+
+		$url = 'https://www.youtube.com/embed/videoseries';
+
+		$this->assertSame( $url, $this->specs( $url )[0]['attributes']['url'] );
+	}
+
+	/**
 	 * The embed markup holds the provider classes and the URL.
 	 *
 	 * @return void

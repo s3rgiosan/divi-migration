@@ -292,8 +292,8 @@ class Video extends Module implements Covered {
 
 	/**
 	 * Returns the watch URL of a YouTube `/embed/<id>` URL, with its start
-	 * time, which the oEmbed providers of core accept. Other URLs stay as
-	 * they are.
+	 * time, or the playlist URL for a videoseries embed. Other URLs stay
+	 * as they are.
 	 *
 	 * @param string $url Video URL.
 	 * @return string
@@ -308,6 +308,16 @@ class Video extends Module implements Covered {
 		}
 
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+		if ( 'videoseries' === $matches[1] ) {
+			$playlist = $query['list'] ?? '';
+
+			if ( ! is_string( $playlist ) || 1 !== preg_match( '/^[A-Za-z0-9_-]+$/D', $playlist ) ) {
+				return $url;
+			}
+
+			return 'https://www.youtube.com/playlist?list=' . $playlist;
+		}
 
 		$watch = 'https://www.youtube.com/watch?v=' . $matches[1];
 		$start = isset( $query['start'] ) && is_string( $query['start'] ) ? $query['start'] : '';
