@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `npm run lint:css` lints `kit/css/**/*.css` with the `@wordpress/stylelint-config/scss-stylistic` rules that `@wordpress/scripts` uses, and the Lint workflow runs it.
 
+### Changed
+
+- `package.json` requires Node `^22.22.2 || ^24.15.0 || >=26.0.0`, the range that stylelint 18 and `@wordpress/stylelint-config` 28 support.
+
 ### Fixed
 
 - The kit CSS passes the `@wordpress/scripts` stylelint rules: the rules after an `@media` line in `gallery.css` and `post-template.css` follow an empty line, and the form fields in `post-comments-form.css` use `line-height: 1`.
