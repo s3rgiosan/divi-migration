@@ -15,6 +15,10 @@ defined( 'ABSPATH' ) || exit;
  * Converts a video module into an Embed block for the URL of an oEmbed
  * provider, or a Video block for a file. The overlay image and the WebM
  * source have no block attribute, so the report notes them.
+ *
+ * A module with a different source on a tablet or a phone gives one block
+ * per source in a Group. The Group holds the module ID, the module class and
+ * the admin label, because the page must have one element with the ID.
  */
 class Video extends Module implements Covered {
 
@@ -37,17 +41,81 @@ class Video extends Module implements Covered {
 			$this->note_unconverted( $node, $converter, 'webm video source', [ 'src_webm' ] );
 		}
 
-		$specs = [];
+		$hidden = [];
 
 		foreach ( $sources as $src => $viewports ) {
-			$spec = $this->video_block( $node, (string) $src, $style, $viewports );
+			$hidden_on = $this->hidden_viewports_for( $node, $viewports );
+
+			if ( count( $hidden_on ) < count( self::VISIBILITY_VIEWPORTS ) ) {
+				$hidden[ $src ] = $hidden_on;
+			}
+		}
+
+		$is_wrapped = count( $hidden ) > 1;
+		$specs      = [];
+
+		foreach ( $sources as $src => $viewports ) {
+			$spec = $this->video_block( $node, (string) $src, $style, $viewports, $is_wrapped );
 
 			if ( null !== $spec ) {
 				$specs[] = $spec;
 			}
 		}
 
-		return $specs;
+		if ( ! $is_wrapped ) {
+			return $specs;
+		}
+
+		return [ $this->wrapper( $node, $specs, array_intersect( ...array_values( $hidden ) ) ) ];
+	}
+
+	/**
+	 * Returns the Group that holds the blocks of a module with more than one
+	 * source. The Group gets the module ID, the module class and the admin
+	 * label. It is hidden on the viewports that hide all of its blocks.
+	 *
+	 * @param Node     $node   Video module node.
+	 * @param array[]  $specs  Block specs, one for each source.
+	 * @param string[] $hidden Viewports that hide every block.
+	 * @return array
+	 */
+	private function wrapper( Node $node, array $specs, array $hidden ): array {
+		$attributes = $this->common_attributes( $node );
+
+		unset( $attributes['metadata']['blockVisibility'] );
+
+		if ( [] !== $hidden ) {
+			$attributes['metadata']['blockVisibility']['viewport'] = array_fill_keys( array_values( $hidden ), false );
+		}
+
+		if ( [] === ( $attributes['metadata'] ?? null ) ) {
+			unset( $attributes['metadata'] );
+		}
+
+		$attributes['layout'] = [ 'type' => 'default' ];
+
+		return Spec::block( 'core/group', $attributes, $specs );
+	}
+
+	/**
+	 * Returns the viewports that hide the block of a source: the viewports
+	 * that do not show the source and the viewports that `disabled_on`
+	 * hides.
+	 *
+	 * @param Node     $node      Video module node.
+	 * @param string[] $viewports Viewports that show the source.
+	 * @return string[]
+	 */
+	private function hidden_viewports_for( Node $node, array $viewports ): array {
+		$attributes = $this->common_attributes( $node );
+		$disabled   = array_keys( $attributes['metadata']['blockVisibility']['viewport'] ?? [] );
+
+		return array_values(
+			array_filter(
+				self::VISIBILITY_VIEWPORTS,
+				fn( string $viewport ) => in_array( $viewport, $disabled, true ) || ! in_array( $viewport, $viewports, true )
+			)
+		);
 	}
 
 	/**
@@ -110,25 +178,37 @@ class Video extends Module implements Covered {
 	 * block for a file. The block is hidden on the viewports that do not
 	 * show this source and on the viewports that `disabled_on` hides.
 	 *
-	 * @param Node     $node      Video module node.
-	 * @param string   $src       Video source.
-	 * @param StyleSet $style     Module styles.
-	 * @param string[] $viewports Viewports that show this source.
+	 * A block in the Group of a module with more than one source does not
+	 * get the module ID, the module class or the admin label. The Group
+	 * holds them.
+	 *
+	 * @param Node     $node       Video module node.
+	 * @param string   $src        Video source.
+	 * @param StyleSet $style      Module styles.
+	 * @param string[] $viewports  Viewports that show this source.
+	 * @param bool     $is_wrapped Whether the block goes in the Group of a module with more than one source.
 	 * @return array|null Block spec, or null when every viewport hides the block.
 	 */
-	private function video_block( Node $node, string $src, StyleSet $style, array $viewports ): ?array {
+	private function video_block( Node $node, string $src, StyleSet $style, array $viewports, bool $is_wrapped = false ): ?array {
 		$provider   = $this->provider( $src );
-		$attributes = $this->common_attributes( $node, null === $provider ? '' : 'wp-embed-aspect-16-9 wp-has-aspect-ratio' );
-		$hidden     = array_keys( $attributes['metadata']['blockVisibility']['viewport'] ?? [] );
-		$hidden     = array_values(
-			array_filter(
-				self::VISIBILITY_VIEWPORTS,
-				fn( string $viewport ) => in_array( $viewport, $hidden, true ) || ! in_array( $viewport, $viewports, true )
-			)
-		);
+		$class_name = null === $provider ? '' : 'wp-embed-aspect-16-9 wp-has-aspect-ratio';
+		$attributes = $this->common_attributes( $node, $class_name );
+		$hidden     = $this->hidden_viewports_for( $node, $viewports );
 
 		if ( count( $hidden ) === count( self::VISIBILITY_VIEWPORTS ) ) {
 			return null;
+		}
+
+		if ( $is_wrapped ) {
+			unset( $attributes['anchor'], $attributes['className'], $attributes['metadata']['name'] );
+
+			if ( '' !== $class_name ) {
+				$attributes['className'] = $class_name;
+			}
+
+			if ( [] === ( $attributes['metadata'] ?? null ) ) {
+				unset( $attributes['metadata'] );
+			}
 		}
 
 		if ( [] !== $hidden ) {

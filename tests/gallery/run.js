@@ -160,7 +160,17 @@ function main() {
 
 	const started = Date.now();
 	const probe = passOn( args, PROBE_OPTIONS );
-	const original = oneSite ? wp( source.wp, [ 'option', 'get', 'stylesheet' ] ) : '';
+	let original = '';
+
+	if ( oneSite ) {
+		try {
+			original = wp( source.wp, [ 'option', 'get', 'stylesheet' ] );
+		} catch ( error ) {
+			process.stderr.write( `The active theme could not be read: ${ error.message.split( '\n' )[ 0 ] }\n` );
+			process.exit( 2 );
+		}
+	}
+
 	let pages = [];
 	let code = 2;
 
@@ -205,11 +215,13 @@ function main() {
 		if ( oneSite ) {
 			try {
 				step( 'Restore the source', () => {
+					if ( original ) {
+						wp( source.wp, [ 'theme', 'activate', original ] );
+					}
+
 					if ( pages.length ) {
 						wp( source.wp, [ 'divi-migration', 'reset', ...pages, '--force' ] );
 					}
-
-					wp( source.wp, [ 'theme', 'activate', original ] );
 				} );
 			} catch ( error ) {
 				process.stderr.write( `The source was not restored: ${ error.message }\n` );

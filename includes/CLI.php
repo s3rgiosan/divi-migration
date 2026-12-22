@@ -68,9 +68,11 @@ class CLI extends BaseModule {
 	 * target keeps. Responsive, hover and sticky values have a row per
 	 * variant. Divi's page settings (`_et_pb_*` post meta) have rows with the
 	 * module `(page)`, and the other shortcodes in the modules' text have a
-	 * row each, with the modules whose text convert keeps or drops. Divi's
-	 * `[button]` and the shortcodes that the map replaces are `partial`,
-	 * because convert replaces them only when they stand alone.
+	 * row each, with the modules whose text convert keeps or drops. A
+	 * bracketed name that no code registers as a shortcode is `text`, because
+	 * the page shows it as text. Divi's `[button]` and the shortcodes that
+	 * the map replaces are `partial`, because convert replaces them only when
+	 * they stand alone.
 	 * `uses` counts the values that change how the page looks, and
 	 * `uses_all` counts every value: a value equal to Divi's default, or one
 	 * that its switch turns off, makes no change. The settings to decide come
