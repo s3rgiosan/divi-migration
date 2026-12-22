@@ -9,6 +9,7 @@
  * desktops. On tablets they keep the heading size and padding.
  */
 @media (min-width: 981px) {
+
 	.wp-block-post-template.is-layout-grid > .type-project .wp-block-post-title,
 	.wp-block-post-template.is-layout-grid.is-divi-portfolio > * .wp-block-post-title {
 		padding-bottom: 0;
@@ -18,6 +19,7 @@
 
 /* These titles are 18px on phones, in a grid and in a list. */
 @media (max-width: 767px) {
+
 	.wp-block-post-template > .type-project .wp-block-post-title,
 	.wp-block-post-template.is-divi-portfolio > * .wp-block-post-title {
 		font-size: 18px;

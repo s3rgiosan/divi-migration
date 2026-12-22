@@ -12,18 +12,21 @@
  * the core widths for each column count.
  */
 @media (max-width: 980px) {
+
 	:root .wp-block-gallery.has-nested-images[class*="columns-"] figure.wp-block-image:not(#individual-image) {
 		width: calc(33.3333333333% - var(--wp--style--unstable-gallery-gap, 16px) * 0.6666666667);
 	}
 }
 
 @media (max-width: 767px) {
+
 	:root .wp-block-gallery.has-nested-images[class*="columns-"] figure.wp-block-image:not(#individual-image) {
 		width: calc(50% - var(--wp--style--unstable-gallery-gap, 16px) / 2);
 	}
 }
 
 @media (max-width: 479px) {
+
 	:root .wp-block-gallery.has-nested-images[class*="columns-"] figure.wp-block-image:not(#individual-image) {
 		width: 100%;
 	}
