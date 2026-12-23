@@ -12,3 +12,12 @@
 		display: none;
 	}
 }
+
+/*
+ * Links of the current menu item, also in its submenu, take the color of a
+ * Navigation block with the `has-divi-current-link-color` class. The kit's
+ * Menus module sets the custom property from the block's classes.
+ */
+.wp-block-navigation.has-divi-current-link-color .current-menu-item a {
+	color: var(--divi-current-link-color);
+}

@@ -294,10 +294,19 @@ class Converter {
 			$item = null;
 
 			if ( $this->sync_globals && ! $this->dry_run ) {
-				// The Library item as Divi shows it with no page settings, for the synced pattern.
+				// The Library item as Divi shows it with no page settings, with its content, for the synced pattern.
 				// The page copy already counted the item's notes.
 				$report       = $this->report;
-				$item         = $this->resolve_global( new Node( $node->tag, [ 'global_module' => (string) $layout_id ] ), $layout_id );
+				$item         = $this->resolve_global(
+					new Node(
+						$node->tag,
+						[
+							'global_module' => (string) $layout_id,
+							'saved_tabs'    => 'all',
+						]
+					),
+					$layout_id
+				);
 				$this->report = $report;
 			}
 
@@ -774,12 +783,8 @@ class Converter {
 	}
 
 	/**
-	 * Returns a global module as Divi renders it.
-	 *
-	 * Divi starts from the copy saved in the page and replaces each setting
-	 * the Library item also sets, except the settings the item leaves out of
-	 * the sync (`_et_pb_excluded_global_options`). The content comes from the
-	 * item when it is synced, otherwise from the page.
+	 * Returns a global module as Divi renders it (see `GlobalModule::resolve()`),
+	 * with the Global Presets and Divi's migrations applied.
 	 *
 	 * @param Node $node      Module node.
 	 * @param int  $layout_id Library item ID from `global_module`.
@@ -791,43 +796,16 @@ class Converter {
 			return null;
 		}
 
-		$layout = get_post( $layout_id );
-
-		if ( ! $layout instanceof \WP_Post || 'et_pb_layout' !== $layout->post_type ) {
-			return null;
-		}
-
-		// A converted Library item keeps its Divi content in the backup.
 		$parser = new Parser();
-		$global = $this->find( $parser->parse( Content::source( $layout ) ), $node->tag );
+		$merged = GlobalModule::resolve( $node, $parser );
 
 		foreach ( $parser->unresolved() as $item ) {
 			$this->note( $item['tag'], 'unresolved dynamic content: ' . $item['type'] );
 		}
 
-		if ( null === $global ) {
+		if ( null === $merged ) {
 			return null;
 		}
-
-		$excluded = json_decode( (string) get_post_meta( $layout_id, '_et_pb_excluded_global_options', true ), true );
-		$excluded = is_array( $excluded ) ? $excluded : [];
-
-		if ( 'et_pb_section' === $node->tag ) {
-			array_push( $excluded, 'next_background_color', 'prev_background_color' );
-		}
-
-		$saved_tabs = $node->attr( 'saved_tabs' );
-		$content    = [] !== $excluded || metadata_exists( 'post', $layout_id, '_et_pb_excluded_global_options' )
-			? ! in_array( 'et_pb_content_field', $excluded, true )
-			: '' === $saved_tabs || str_contains( $saved_tabs, 'general' ) || 'all' === $saved_tabs;
-
-		$merged = new Node( $node->tag, array_merge( $node->attrs, array_diff_key( $global->attrs, array_flip( $excluded ) ) ) );
-
-		$merged->children = $content ? $global->children : $node->children;
-		$merged->content  = $content ? $global->content : $node->content;
-		$merged->segments = $content ? $global->segments : $node->segments;
-
-		unset( $merged->attrs['global_module'] );
 
 		// The Library item's modules get their presets as the page's modules do.
 		$this->module_presets->apply( $merged );
@@ -850,29 +828,6 @@ class Converter {
 		}
 
 		return false;
-	}
-
-	/**
-	 * Returns the first node with a tag, searching depth first.
-	 *
-	 * @param Node   $node Node to search.
-	 * @param string $tag  Tag to find.
-	 * @return Node|null
-	 */
-	private function find( Node $node, string $tag ): ?Node {
-		foreach ( $node->children as $child ) {
-			if ( $child->tag === $tag ) {
-				return $child;
-			}
-
-			$match = $this->find( $child, $tag );
-
-			if ( null !== $match ) {
-				return $match;
-			}
-		}
-
-		return null;
 	}
 
 	/**

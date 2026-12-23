@@ -78,6 +78,103 @@ class Slider extends Module implements Covered, Targeted {
 	];
 
 	/**
+	 * Background settings that a slider passes to its slides, with Divi's
+	 * default of each on a slide. A slide has empty defaults for its
+	 * background settings, except the ones that keep their default on child
+	 * modules. Null stands for the theme's accent color, as Divi reads it
+	 * (see `slide_color_default()`).
+	 */
+	const SLIDE_BACKGROUND_DEFAULTS = [
+		'background_color'                           => null,
+		'use_background_color_gradient'              => 'off',
+		'background_color_gradient_type'             => 'linear',
+		'background_color_gradient_direction'        => '180deg',
+		'background_color_gradient_direction_radial' => 'center',
+		'background_color_gradient_start'            => '#2b87da',
+		'background_color_gradient_end'              => '#29c4a9',
+		'background_color_gradient_start_position'   => '0%',
+		'background_color_gradient_end_position'     => '100%',
+		'background_color_gradient_overlays_image'   => 'off',
+		'background_enable_image'                    => '',
+		'background_image'                           => '',
+		'background_size'                            => 'cover',
+		'background_position'                        => 'center',
+		'background_repeat'                          => 'no-repeat',
+		'background_blend'                           => 'normal',
+		'parallax'                                   => 'off',
+		'parallax_method'                            => 'on',
+		'background_enable_video_mp4'                => '',
+		'background_enable_video_webm'               => '',
+		'background_video_mp4'                       => '',
+		'background_video_webm'                      => '',
+		'background_video_width'                     => '',
+		'background_video_height'                    => '',
+	];
+
+	/**
+	 * Variants of each background setting that a slider passes to its
+	 * slides. The default above applies to the desktop value; the other
+	 * variants have an empty default.
+	 */
+	const SLIDE_BACKGROUND_VARIANTS = [ '', '_tablet', '_phone', '__hover' ];
+
+	/**
+	 * Background switches that a slider passes to its slides, with an empty
+	 * default on a slide.
+	 */
+	const SLIDE_BACKGROUND_SWITCHES = [ 'background_last_edited', 'background__hover_enabled' ];
+
+	/**
+	 * Column types where Divi stacks a slide image above the text on
+	 * desktops and centers the text of a slide with an image.
+	 */
+	const NARROW_COLUMNS = [ '1_2', '3_5', '3_8', '1_3', '2_5', '1_4', '1_5', '1_6' ];
+
+	/**
+	 * Column types where an h2 slide title is 26px and weight 400. A 3_8
+	 * column inside a 3_4 column also counts.
+	 */
+	const MEDIUM_TITLE_COLUMNS = [ '1_2', '3_5' ];
+
+	/**
+	 * Column types where an h2 slide title is 22px and weight 400.
+	 */
+	const SMALL_TITLE_COLUMNS = [ '1_3', '2_5', '1_4', '1_5', '1_6' ];
+
+	/**
+	 * Column types where an h2 slide title is 18px from 981px to 1100px.
+	 */
+	const COMPACT_TITLE_COLUMNS = [ '1_2', '3_5', '1_3', '2_5', '1_4', '1_5', '1_6', '2_3' ];
+
+	/**
+	 * Column types where the slide text stays 14px on tablets. A 3_8
+	 * column inside a 3_4 column also counts.
+	 */
+	const TABLET_TEXT_COLUMNS = [ '1_2', '3_5', '1_3', '2_5', '1_4', '1_5', '1_6' ];
+
+	/**
+	 * Class of the group that holds the text of a slide with an image.
+	 */
+	const TEXT_BOX_CLASS = 'is-divi-slide-text';
+
+	/**
+	 * Space above a slide button.
+	 */
+	const BUTTON_MARGIN = '20px';
+
+	/**
+	 * Divi's slide text size on tablets, with Divi's default body size.
+	 */
+	const TABLET_TEXT_SIZE = '13px';
+
+	/**
+	 * Divi's default accent color, in the case Divi writes it. Divi compares
+	 * a slide's background color with this value when the theme has no
+	 * accent color setting.
+	 */
+	const DIVI_ACCENT = '#7EBEC5';
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Rule $fallback Rule for a slider without a carousel target.
@@ -133,30 +230,47 @@ class Slider extends Module implements Covered, Targeted {
 	 */
 	public function coverage( string $tag ): array {
 		$slide = $this->slide_content_coverage()
-			->merge( $this->common_coverage(), $this->design_coverage( [ 'margin', 'background', 'padding' ] ), $this->new_tab_coverage(), $this->body_coverage() )
+			->merge( $this->common_coverage(), $this->design_coverage( [ 'margin', 'padding' ] ), $this->new_tab_coverage(), $this->body_coverage() )
 			->handled( [ 'heading', 'show_button', 'button_text', 'button_link', 'image', 'image_alt' ] )
 			->meta( [ 'admin_title' ], 'the slide name in the builder' )
-			->handled( [ 'background_enable_color', 'background_color', 'background_enable_image', 'background_image', 'background_size', 'background_position', 'background_repeat' ] )
 			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE )
 			->noted( [ 'video_url' ], 'slide video' )
 			->partial( [ 'arrows_custom_color', 'dot_nav_custom_color' ], Declaration::DESKTOP, 'the first slide\'s color applies to every slide' )
-			->noted( [ 'alignment' ], 'slide image alignment' )
+			->handled( [ 'alignment' ] )
 			->noted( [ 'use_background_color_gradient', ...self::GRADIENT_SETTINGS ], 'background gradient' )
-			->noted( [ 'parallax', 'parallax_method' ], 'parallax' )
 			->noted( [ 'background_blend' ], 'background blend' )
+			->noted( [ 'background_video_mp4', 'background_video_webm' ], 'background video' )
 			->noted( [ 'button_bg_use_color_gradient', 'button_bg_color_gradient_*' ], 'button background gradient' );
+
+		$inherited = 'applies to each slide without its own value';
 
 		$slider = $this->slide_content_coverage()
 			->merge( $this->common_coverage(), $this->design_coverage( [ 'background', 'height', 'padding' ] ) )
-			->handled( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'min_height', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color' ] )
+			->handled( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'min_height', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color', 'show_image_video_mobile' ] )
 			->handled( [ 'custom_padding' ], Declaration::RESPONSIVE, 'applies to each slide' )
-			->handled( [ 'background_position', 'background_size', 'background_repeat' ], Declaration::DESKTOP, 'applies to each slide without its own value' );
+			->handled( [ 'background_color', 'background_image', 'background_position', 'background_size', 'background_repeat', 'background_enable_image' ], Declaration::RESPONSIVE, $inherited )
+			->handled( [ 'background_color' ], [ 'hover' ], $inherited )
+			->handled( [ 'parallax' ], Declaration::DESKTOP, $inherited )
+			->partial( [ 'parallax_method' ], Declaration::DESKTOP, 'both methods give a fixed background image, on each slide without its own value' )
+			->noted( [ 'use_background_color_gradient', ...self::GRADIENT_SETTINGS ], 'background gradient, on each slide without its own value' )
+			->noted( [ 'background_blend' ], 'background blend, on each slide without its own value' )
+			->noted( [ 'background_video_mp4', 'background_video_webm' ], 'background video, on each slide without its own value' );
 
-		// Stacked Cover blocks have no autoplay or navigation, and a cover shows its color only without an image.
+		// Cover blocks have no autoplay or navigation, and a cover shows its color only without an image.
+		// A cover reads the desktop background only, without parallax.
 		if ( $this->target instanceof CoreCover ) {
-			$slider->ignored( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color', 'background_size', 'background_repeat' ], $this->target_drops() );
+			$backgrounds = [ 'background_color', 'background_image', 'background_enable_image', 'background_size', 'background_position', 'background_repeat' ];
+			$color_note  = sprintf( 'the %s target uses it only on a slide without a background image', $this->target_name );
+
+			$slider->ignored( [ 'auto', 'auto_speed', 'auto_ignore_hover', 'show_arrows', 'show_pagination', 'arrows_custom_color', 'dot_nav_custom_color', 'background_size', 'background_repeat' ], $this->target_drops() )
+				->ignored( $backgrounds, $this->target_drops(), [ 'tablet', 'phone', 'hover' ] )
+				->handled( [ 'background_image', 'background_position', 'background_enable_image' ], Declaration::DESKTOP, $inherited )
+				->partial( [ 'background_color' ], Declaration::DESKTOP, $color_note )
+				->noted( [ 'parallax', 'parallax_method' ], 'parallax, on each slide without its own value' );
 			$slide->ignored( [ 'background_size', 'background_repeat', 'arrows_custom_color', 'dot_nav_custom_color' ], $this->target_drops() )
-				->partial( [ 'background_color' ], Declaration::DESKTOP, sprintf( 'the %s target uses it only on a slide without a background image', $this->target_name ) );
+				->ignored( $backgrounds, $this->target_drops(), [ 'tablet', 'phone', 'hover' ] )
+				->partial( [ 'background_color' ], Declaration::DESKTOP, $color_note )
+				->noted( [ 'parallax', 'parallax_method' ], 'parallax' );
 		}
 
 		return [
@@ -189,12 +303,17 @@ class Slider extends Module implements Covered, Targeted {
 
 		$style = new StyleSet();
 		$this->design( $merged, $style, $converter->presets, [ 'margin', 'background', 'padding' ], $converter );
-		$this->padding( $slide, $slider, $style, $converter->settings );
+		$text_style = $this->padding( $slide, $slider, $style, $converter->settings );
 
 		$this->note_unconverted( $slide, $converter, 'slide video', [ 'video_url' ] );
 
 		$this->note_unconverted( $merged, $converter, 'background gradient', [ 'use_background_color_gradient' ] );
-		$this->note_unconverted( $merged, $converter, 'parallax', [ 'parallax' ] );
+		$this->note_unconverted( $merged, $converter, 'background video', [ 'background_video_mp4', 'background_video_webm' ] );
+
+		// The core-cover target reads the desktop background only, without parallax.
+		if ( $target instanceof CoreCover ) {
+			$this->note_unconverted( $merged, $converter, 'parallax', [ 'parallax' ] );
+		}
 		$this->note_unconverted( $merged, $converter, 'button background gradient', [ 'button_bg_use_color_gradient' ] );
 
 		$blend = $merged->attr( 'background_blend', 'normal' );
@@ -203,14 +322,30 @@ class Slider extends Module implements Covered, Targeted {
 			$converter->note( $slide->tag, 'not converted: background blend' );
 		}
 
-		if ( '' !== $merged->attr( 'image' ) && 'bottom' === $merged->attr( 'alignment' ) ) {
-			$converter->note( $slide->tag, 'not converted: slide image alignment' );
-		}
-
 		$blocks = $this->content( $merged, $converter );
 
+		// The text of a slide with an image sits in a group with the text box padding, before the image.
+		if ( ! $text_style->is_empty() && 'core/image' === ( end( $blocks )['name'] ?? '' ) ) {
+			$image  = array_pop( $blocks );
+			$blocks = [
+				Spec::block(
+					'core/group',
+					[
+						'className' => self::TEXT_BOX_CLASS,
+						'layout'    => [ 'type' => 'default' ],
+						'style'     => $text_style->to_style(),
+					],
+					$blocks
+				),
+				$image,
+			];
+		}
+
 		$style_attribute = $style->to_style();
-		$background      = $this->background( $merged, $converter );
+		$background      = $this->desktop_background( $merged, $converter );
+
+		$background_style = new StyleSet();
+		$this->background( $merged, $background_style, $converter->presets );
 
 		if ( $merged->is_on( 'use_bg_overlay' ) ) {
 			$overlay = $this->overlay_color( $merged, 'bg_overlay_color', $converter );
@@ -233,7 +368,8 @@ class Slider extends Module implements Covered, Targeted {
 			blocks: $blocks,
 			background: $background,
 			style: $style_attribute,
-			attributes: $this->common_attributes( $slide ),
+			attributes: $this->common_attributes( $slide, self::image_classes( $merged, $slider, $converter->column_types(), $converter->settings ) ),
+			background_style: $background_style->to_style(),
 		);
 	}
 
@@ -245,20 +381,33 @@ class Slider extends Module implements Covered, Targeted {
 	 * @return array[]
 	 */
 	private function content( Node $slide, Converter $converter ): array {
-		$blocks = [];
-		$align  = $this->alignment( $slide, 'text_orientation', $converter )['desktop'];
-		$align  = '' !== $align ? $align : 'center';
+		$blocks  = [];
+		$columns = $converter->column_types();
+		$aligns  = self::text_alignments( $this->alignment( $slide, 'text_orientation', $converter )['desktop'], '' !== $slide->attr( 'image' ), $columns );
+		$align   = $aligns['desktop'];
+
+		$align_style = new StyleSet();
+		$align_style->set( [ 'typography', 'textAlign' ], $aligns );
 
 		$heading = $slide->attr( 'heading' );
 
 		if ( '' !== $heading ) {
 			$heading_style = new StyleSet();
 			$this->typography( $slide, 'header', $heading_style, $converter->presets );
-			$heading_style->set_value( [ 'typography', 'textAlign' ], $align );
+			$heading_style->set( [ 'typography', 'textAlign' ], $aligns );
 
-			$heading_block = $this->heading_block( esc_html( $heading ), $this->heading_level( $slide, 'header_level', 2 ), $heading_style );
+			$title = esc_html( $heading );
+			$link  = $slide->attr( 'button_link' );
 
-			$heading_block['attributes'] = $this->with_text_shadow( $slide, 'header', $heading_block['attributes'], $converter->presets );
+			// Divi links the title to the button URL, also without a button.
+			if ( '' !== $link && '#' !== $link ) {
+				$title = sprintf( '<a href="%s">%s</a>', esc_url( $link ), $title );
+			}
+
+			$heading_block = $this->heading_block( $title, $this->heading_level( $slide, 'header_level', 2 ), $heading_style );
+
+			$heading_block['attributes']['className'] = self::title_classes( $columns );
+			$heading_block['attributes']              = $this->with_text_shadow( $slide, 'header', $heading_block['attributes'], $converter->presets );
 
 			$blocks[] = $heading_block;
 		}
@@ -266,7 +415,7 @@ class Slider extends Module implements Covered, Targeted {
 		$text = trim( $slide->content );
 
 		if ( '' !== $text ) {
-			$apply      = [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] ];
+			$apply      = [ 'core/paragraph' => [ 'style' => $align_style->to_style() ] ];
 			$text_group = [
 				'className' => $converter->settings->class_name( 'text' ),
 				'layout'    => [ 'type' => 'default' ],
@@ -298,7 +447,18 @@ class Slider extends Module implements Covered, Targeted {
 		$show_button = $slide->attr( 'show_button', 'on' );
 
 		if ( 'off' !== $show_button ) {
-			array_push( $blocks, ...$this->button_block( $slide, 'button', $slide->attr( 'button_text' ), $slide->attr( 'button_link' ), $converter, $align ) );
+			$buttons = $this->button_block( $slide, 'button', $slide->attr( 'button_text' ), $slide->attr( 'button_link' ), $converter, $align );
+
+			// The button follows the text alignment of each viewport, unless the button sets its own.
+			if ( [] !== $buttons && $aligns['phone'] !== $align && '' === $slide->attr( 'button_alignment' ) ) {
+				$buttons[0]['attributes']['style']['@mobile']['layout']['justifyContent'] ??= $aligns['phone'];
+			}
+
+			if ( [] !== $buttons ) {
+				$buttons[0]['attributes']['style']['spacing']['margin']['top'] = self::BUTTON_MARGIN;
+			}
+
+			array_push( $blocks, ...$buttons );
 		}
 
 		$image = $slide->attr( 'image' );
@@ -320,9 +480,18 @@ class Slider extends Module implements Covered, Targeted {
 
 	/**
 	 * Returns a slide with the slider's settings that Divi gives a slide
-	 * without its own value: the text, button, overlay and background image
-	 * settings. Divi turns an overlay on when the slide or the slider turns
-	 * it on.
+	 * without its own value: the text, button and overlay settings, and the
+	 * background settings. Divi turns an overlay on when the slide or the
+	 * slider turns it on.
+	 *
+	 * A background setting passes when the slide's value is empty or the
+	 * slide's default, and the slider's value is neither. So a slide's own
+	 * value that equals the default, such as `background_size="cover"`,
+	 * gives way to the slider's. The background color switch does not pass.
+	 * Values compare with case, as in Divi.
+	 *
+	 * A slide without a background color setting, on a slider without one,
+	 * gets the theme's accent color, Divi's default for a slide.
 	 *
 	 * @param Node $slide  Slide node.
 	 * @param Node $slider Slider node.
@@ -332,7 +501,7 @@ class Slider extends Module implements Covered, Targeted {
 		$inherited = array_filter(
 			$slider->attrs,
 			function ( $value, $name ) {
-				$matches = preg_match( '/^(header_|body_|button_|custom_button|text_orientation|background_layout|background_(position|size|repeat)$|use_bg_overlay|bg_overlay_color|use_text_overlay|text_overlay_color|text_border_radius|arrows_custom_color|dot_nav_custom_color)/', (string) $name );
+				$matches = preg_match( '/^(header_|body_|button_|custom_button|text_orientation|background_layout|use_bg_overlay|bg_overlay_color|use_text_overlay|text_overlay_color|text_border_radius|arrows_custom_color|dot_nav_custom_color)/', (string) $name );
 
 				return '' !== $value && 1 === $matches;
 			},
@@ -350,7 +519,81 @@ class Slider extends Module implements Covered, Targeted {
 		$merged          = new Node( $slide->tag, array_merge( $inherited, $own ) );
 		$merged->content = $slide->content;
 
+		$merged->attrs = array_merge( $merged->attrs, self::inherited_background( $slide, $slider ) );
+
+		if ( ! array_key_exists( 'background_color', $slide->attrs ) && '' === ( $merged->attrs['background_color'] ?? '' ) ) {
+			$merged->attrs['background_color'] = self::accent_color();
+		}
+
 		return $merged;
+	}
+
+	/**
+	 * Returns the slider's background settings that a slide takes: each
+	 * setting whose slide value is empty or the slide's default, while the
+	 * slider's value is neither. The switches `background_last_edited` and
+	 * `background__hover_enabled` are included.
+	 *
+	 * @param Node $slide  Slide node.
+	 * @param Node $slider Slider node.
+	 * @return array<string, string> Slider values, keyed by setting name.
+	 */
+	public static function inherited_background( Node $slide, Node $slider ): array {
+		$inherited = [];
+
+		foreach ( self::slide_background_defaults() as $name => $default ) {
+			$slider_value = $slider->attr( $name );
+
+			if ( self::is_slide_default( $slide->attr( $name ), $default ) && ! self::is_slide_default( $slider_value, $default ) ) {
+				$inherited[ $name ] = $slider_value;
+			}
+		}
+
+		return $inherited;
+	}
+
+	/**
+	 * Returns every background setting that a slider passes to its slides,
+	 * with its default on a slide (see `SLIDE_BACKGROUND_DEFAULTS`).
+	 *
+	 * @return array<string, string>
+	 */
+	private static function slide_background_defaults(): array {
+		$defaults = array_fill_keys( self::SLIDE_BACKGROUND_SWITCHES, '' );
+
+		foreach ( self::SLIDE_BACKGROUND_DEFAULTS as $name => $default ) {
+			foreach ( self::SLIDE_BACKGROUND_VARIANTS as $suffix ) {
+				$defaults[ $name . $suffix ] = '' === $suffix ? ( $default ?? self::slide_color_default() ) : '';
+			}
+		}
+
+		return $defaults;
+	}
+
+	/**
+	 * Returns Divi's default background color of a slide: the theme's
+	 * `accent_color` setting as it is stored, or Divi's default accent color
+	 * when the setting does not exist.
+	 *
+	 * @return string
+	 */
+	private static function slide_color_default(): string {
+		$options = get_option( 'et_divi' );
+		$color   = is_array( $options ) ? ( $options['accent_color'] ?? null ) : null;
+
+		return is_string( $color ) ? $color : self::DIVI_ACCENT;
+	}
+
+	/**
+	 * Whether a slide or slider value counts as unset for a slide: empty, or
+	 * the slide's default.
+	 *
+	 * @param string $value         Setting value.
+	 * @param string $slide_default Default on a slide.
+	 * @return bool
+	 */
+	private static function is_slide_default( string $value, string $slide_default ): bool {
+		return '' === $value || $value === $slide_default;
 	}
 
 	/**
@@ -399,13 +642,14 @@ class Slider extends Module implements Covered, Targeted {
 	}
 
 	/**
-	 * Returns a slide's background: image, position, size, repeat and color.
+	 * Returns a slide's desktop background: image, position, size, repeat
+	 * and color.
 	 *
 	 * @param Node      $slide     Slide node.
 	 * @param Converter $converter Converter.
 	 * @return array
 	 */
-	private function background( Node $slide, Converter $converter ): array {
+	private function desktop_background( Node $slide, Converter $converter ): array {
 		$background = [];
 
 		$enable_color = $slide->attr( 'background_enable_color', 'on' );
@@ -440,19 +684,29 @@ class Slider extends Module implements Covered, Targeted {
 	 * text box. An empty tablet or phone side takes the side of the next
 	 * larger viewport.
 	 *
+	 * Divi puts a slide image above the text box when it stacks them, so
+	 * the top and bottom padding of the text box sit between the image and
+	 * the text. For a slide with an image, the top and bottom padding go in
+	 * the returned styles, for a group around the text. The group is as
+	 * wide as the text box, so the padding keeps Divi's values. When Divi's
+	 * content width is not its default, the left and right padding also go on
+	 * that group, because the image takes its place from the slide's content
+	 * box.
+	 *
 	 * @param Node     $slide    Slide node.
 	 * @param Node     $slider   Slider node.
 	 * @param StyleSet $style    Slide styles.
 	 * @param Settings $settings Converter settings.
-	 * @return void
+	 * @return StyleSet The text group styles of a slide with an image, else empty styles.
 	 */
-	private function padding( Node $slide, Node $slider, StyleSet $style, Settings $settings ): void {
-		$defaults = self::DESCRIPTION_PADDING;
-		$cap      = Settings::DEFAULT_CONTENT_WIDTH !== $settings->content_width ? $settings->content_width : 0;
+	private function padding( Node $slide, Node $slider, StyleSet $style, Settings $settings ): StyleSet {
+		$defaults   = self::DESCRIPTION_PADDING;
+		$cap        = self::content_cap( $settings );
+		$text_style = new StyleSet();
 
-		$image = $slide->attr( 'image' );
+		$has_image = '' !== $slide->attr( 'image' );
 
-		if ( '' !== $image ) {
+		if ( $has_image ) {
 			$defaults['right'] = '0px';
 			$defaults['left']  = '0px';
 		}
@@ -465,14 +719,36 @@ class Slider extends Module implements Covered, Targeted {
 		foreach ( $defaults as $side => $default ) {
 			$per_viewport = [];
 
+			$is_vertical = in_array( $side, [ 'top', 'bottom' ], true );
+			$on_text     = $has_image && ( $is_vertical || $cap > 0 );
+
 			foreach ( [ 'desktop', 'tablet', 'phone' ] as $viewport ) {
 				$value = self::cascade( $sources, $viewport, $side, $default );
 
-				$per_viewport[ $viewport ] = self::slide_padding( $side, $value, $cap );
+				$per_viewport[ $viewport ] = $on_text ? $value : self::slide_padding( $side, $value, $cap );
+			}
+
+			if ( $on_text ) {
+				$text_style->set( [ 'spacing', 'padding', $side ], $per_viewport );
+				$style->set( [ 'spacing', 'padding', $side ], [ 'desktop' => $is_vertical ? '0px' : self::slide_padding( $side, '0px', $cap ) ] );
+				continue;
 			}
 
 			$style->set( [ 'spacing', 'padding', $side ], $per_viewport );
 		}
+
+		return $text_style;
+	}
+
+	/**
+	 * Returns the maximum width of a slide's content box. Divi sets one only
+	 * when its content width is not the default.
+	 *
+	 * @param Settings $settings Converter settings.
+	 * @return int Width in pixels, or 0 for none.
+	 */
+	private static function content_cap( Settings $settings ): int {
+		return Settings::DEFAULT_CONTENT_WIDTH !== $settings->content_width ? $settings->content_width : 0;
 	}
 
 	/**
@@ -498,7 +774,14 @@ class Slider extends Module implements Covered, Targeted {
 		$layout      = $slide->attr( 'background_layout', 'dark' );
 
 		if ( '' === $font_size ) {
-			$style->set( [ 'typography', 'fontSize' ], array_map( [ $converter->presets, 'font_size' ], self::text_sizes( $settings ) ) );
+			$sizes = self::text_sizes( $settings );
+
+			// With Divi's default body size, slide text is 13px on tablets, except in narrow columns.
+			if ( self::has_default_body_size( $settings ) && ! self::in_columns( $converter->column_types(), self::TABLET_TEXT_COLUMNS, true ) ) {
+				$sizes['tablet'] = self::TABLET_TEXT_SIZE;
+			}
+
+			$style->set( [ 'typography', 'fontSize' ], array_map( [ $converter->presets, 'font_size' ], $sizes ) );
 		}
 
 		if ( '' === $line_height ) {
@@ -514,6 +797,129 @@ class Slider extends Module implements Covered, Targeted {
 		$this->typography( $slide, 'body', $style, $converter->presets );
 
 		return $style;
+	}
+
+	/**
+	 * Whether the body font size is Divi's default at every viewport.
+	 *
+	 * @param Settings $settings Converter settings.
+	 * @return bool
+	 */
+	private static function has_default_body_size( Settings $settings ): bool {
+		foreach ( [ 'desktop', 'tablet', 'phone' ] as $viewport ) {
+			if ( Settings::DEFAULT_BODY_FONT_SIZE !== (int) $settings->body_font[ $viewport ] ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether a module sits in a column of one of the types, at any depth.
+	 *
+	 * @param string[] $columns         Column types, the outer column first.
+	 * @param string[] $types           Column types to find.
+	 * @param bool     $with_nested_3_8 Whether a 3_8 column inside a 3_4 column also counts.
+	 * @return bool
+	 */
+	private static function in_columns( array $columns, array $types, bool $with_nested_3_8 = false ): bool {
+		if ( [] !== array_intersect( $columns, $types ) ) {
+			return true;
+		}
+
+		$outer = array_search( '3_4', $columns, true );
+
+		return $with_nested_3_8 && false !== $outer && in_array( '3_8', array_slice( $columns, $outer + 1 ), true );
+	}
+
+	/**
+	 * Returns the classes of a slide title. The theme kit gives them Divi's
+	 * size and weight per viewport and per column width.
+	 *
+	 * @param string[] $columns Column types around the slider, the outer column first.
+	 * @return string
+	 */
+	private static function title_classes( array $columns ): string {
+		$classes = [ 'is-divi-slide-title' ];
+
+		if ( self::in_columns( $columns, self::SMALL_TITLE_COLUMNS ) ) {
+			$classes[] = 'is-divi-slide-title-small';
+		} elseif ( self::in_columns( $columns, self::MEDIUM_TITLE_COLUMNS, true ) ) {
+			$classes[] = 'is-divi-slide-title-medium';
+		}
+
+		if ( self::in_columns( $columns, self::COMPACT_TITLE_COLUMNS ) ) {
+			$classes[] = 'is-divi-slide-title-compact';
+		}
+
+		return implode( ' ', $classes );
+	}
+
+	/**
+	 * Returns the text alignment of a slide per viewport.
+	 *
+	 * A slide's own alignment applies at every viewport. Without one, Divi
+	 * centers the text, except beside an image: there it is left-aligned on
+	 * desktops and tablets, and centered on phones and in narrow columns.
+	 *
+	 * @param string   $align     The slide's own alignment, or an empty string.
+	 * @param bool     $has_image Whether the slide has an image.
+	 * @param string[] $columns   Column types around the slider, the outer column first.
+	 * @return array{desktop: string, tablet: string, phone: string}
+	 */
+	private static function text_alignments( string $align, bool $has_image, array $columns ): array {
+		if ( '' !== $align ) {
+			return array_fill_keys( [ 'desktop', 'tablet', 'phone' ], $align );
+		}
+
+		$side = $has_image && ! self::in_columns( $columns, self::NARROW_COLUMNS ) ? 'left' : 'center';
+
+		return [
+			'desktop' => $side,
+			'tablet'  => $side,
+			'phone'   => 'center',
+		];
+	}
+
+	/**
+	 * Returns the classes of a slide with an image. The theme kit puts the
+	 * image beside the text, as Divi does: at the left, vertically centered
+	 * or at the bottom, at most 80% of the slide high. In a narrow column on
+	 * desktops, the image sits above the text. Phones hide the image, unless
+	 * the slider shows it there. When Divi's content width is not its default,
+	 * a class marks that the slide's content box has a maximum width.
+	 *
+	 * @param Node     $slide    Slide node, with the slider's settings merged in.
+	 * @param Node     $slider   Slider node.
+	 * @param string[] $columns  Column types around the slider, the outer column first.
+	 * @param Settings $settings Converter settings.
+	 * @return string
+	 */
+	private static function image_classes( Node $slide, Node $slider, array $columns, Settings $settings ): string {
+		if ( '' === $slide->attr( 'image' ) ) {
+			return '';
+		}
+
+		$classes = [ 'is-divi-slide-with-image' ];
+
+		if ( 'bottom' === $slide->attr( 'alignment' ) ) {
+			$classes[] = 'is-divi-slide-image-bottom';
+		}
+
+		if ( self::in_columns( $columns, self::NARROW_COLUMNS ) ) {
+			$classes[] = 'is-divi-slide-image-stacked';
+		}
+
+		if ( $slider->is_on( 'show_image_video_mobile' ) ) {
+			$classes[] = 'is-divi-slide-image-on-phone';
+		}
+
+		if ( self::content_cap( $settings ) > 0 ) {
+			$classes[] = 'is-divi-slide-image-capped';
+		}
+
+		return implode( ' ', $classes );
 	}
 
 	/**

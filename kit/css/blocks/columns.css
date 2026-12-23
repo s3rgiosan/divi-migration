@@ -51,18 +51,22 @@
 /*
  * Stacked row columns have 30px below them, except the last column of the
  * row. When the last column is hidden, the last visible column keeps the
- * space: the row gap does not count hidden columns, so a margin adds it.
+ * space: the row gap does not count hidden columns, so a margin adds it. A
+ * row with its own width is a row Group around a Columns block without the
+ * row class.
  */
 @media (min-width: 768px) and (max-width: 980px) {
 
-	:is(.is-style-row, .is-style-row-inner) > .wp-block-column:not(.wp-block-hidden-tablet, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-tablet))) {
+	:is(.is-style-row, .is-style-row-inner) > .wp-block-column:not(.wp-block-hidden-tablet, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-tablet))),
+	.wp-block-group:is(.is-style-row, .is-style-row-inner) > .wp-block-columns > .wp-block-column:not(.wp-block-hidden-tablet, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-tablet))) {
 		margin-bottom: 30px;
 	}
 }
 
 @media (max-width: 767px) {
 
-	:is(.is-style-row, .is-style-row-inner) > .wp-block-column:not(.wp-block-hidden-mobile, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-mobile))) {
+	:is(.is-style-row, .is-style-row-inner) > .wp-block-column:not(.wp-block-hidden-mobile, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-mobile))),
+	.wp-block-group:is(.is-style-row, .is-style-row-inner) > .wp-block-columns > .wp-block-column:not(.wp-block-hidden-mobile, :last-child):not(:has(~ .wp-block-column:not(.wp-block-hidden-mobile))) {
 		margin-bottom: 30px;
 	}
 }

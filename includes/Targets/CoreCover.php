@@ -7,12 +7,20 @@ use S3S\WP\DiviMigration\Spec;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Core blocks without a carousel: each slide becomes a Cover block, stacked.
+ * Core blocks without a carousel: each slide becomes a Cover block in a
+ * group.
  *
- * Every slide keeps its background and content, so nothing is lost on a site
- * without a carousel block; the slides show one below the other.
+ * Every slide keeps its background and content, and the slides show one
+ * below the other. Core blocks have no arrows, dots or autoplay. The group
+ * has the class `is-divi-slider`: the theme kit removes core's minimum cover
+ * height and makes every cover as tall as the tallest slide, as Divi does.
  */
 class CoreCover implements CarouselTarget {
+
+	/**
+	 * Classes of the group that holds the covers. The theme kit styles them.
+	 */
+	const CLASS_NAMES = 'is-divi-slider';
 
 	/**
 	 * Background position keywords, mapped to Cover focal point coordinates.
@@ -45,8 +53,9 @@ class CoreCover implements CarouselTarget {
 		$attributes = array_merge(
 			$carousel->attributes,
 			[
-				'align'  => $carousel->fullwidth ? 'full' : '',
-				'layout' => [ 'type' => 'default' ],
+				'align'     => $carousel->fullwidth ? 'full' : '',
+				'layout'    => [ 'type' => 'default' ],
+				'className' => trim( self::CLASS_NAMES . ' ' . ( $carousel->attributes['className'] ?? '' ) ),
 			]
 		);
 

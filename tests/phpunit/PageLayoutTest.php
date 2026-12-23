@@ -198,6 +198,130 @@ class PageLayoutTest extends TestCase {
 	}
 
 	/**
+	 * The map's `pageTemplates` replace the stock decision, by kind and
+	 * layout, and the note names the map.
+	 *
+	 * @return void
+	 */
+	public function test_map_overrides(): void {
+		$map = [
+			'single' => [
+				'et_no_sidebar' => 'default',
+				'none'          => 'single-sidebar-left',
+			],
+			'page'   => [ 'et_full_width_page' => 'page-sidebar-left' ],
+		];
+
+		$post = PageLayout::decide( 'post', false, 'et_no_sidebar', '', PageLayout::RIGHT, $map );
+
+		$this->assertSame( '', $post['template'] );
+		$this->assertSame( 'page template: theme default (map pageTemplates.single.et_no_sidebar)', $post['note'] );
+
+		$none = PageLayout::decide( 'post', false, '', '', PageLayout::RIGHT, $map );
+
+		$this->assertSame( 'single-sidebar-left', $none['template'] );
+		$this->assertSame( 'page template: single-sidebar-left (map pageTemplates.single.none)', $none['note'] );
+
+		$page = PageLayout::decide( 'page', false, 'et_full_width_page', '', PageLayout::RIGHT, $map );
+
+		$this->assertSame( 'page-sidebar-left', $page['template'] );
+
+		// A layout without an entry keeps the stock decision.
+		$this->assertSame( 'single-sidebar-left', PageLayout::decide( 'post', false, 'et_left_sidebar', '', PageLayout::RIGHT, $map )['template'] );
+
+		// A product, and a post with a template of its own, keep their decision.
+		$this->assertSame( '', PageLayout::decide( 'product', false, '', '', PageLayout::RIGHT, [ 'single' => [ 'none' => 'single-no-sidebar' ] ] )['template'] );
+		$this->assertSame( 'page template kept: page-template-blank.php', PageLayout::decide( 'post', false, 'et_no_sidebar', 'page-template-blank.php', PageLayout::RIGHT, $map )['note'] );
+	}
+
+	/**
+	 * `convert` applies the map's template, and `default` puts the original
+	 * template back.
+	 *
+	 * @return void
+	 */
+	public function test_convert_reads_the_map(): void {
+		$id = $this->insert_post( self::DIVI );
+
+		update_post_meta( $id, PageLayout::LAYOUT_META, 'et_no_sidebar' );
+
+		$this->convert( [ $id ] );
+		$this->assertSame( 'single-no-sidebar', get_post_meta( $id, PageLayout::TEMPLATE_META, true ) );
+
+		$map = wp_tempnam( 'divi-migration-map' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A test fixture.
+		file_put_contents( $map, (string) wp_json_encode( [ 'pageTemplates' => [ 'single' => [ 'et_no_sidebar' => 'default' ] ] ] ) );
+
+		$this->convert( [ $id ], [ 'map' => $map ] );
+		wp_delete_file( $map );
+
+		$this->assertFalse( metadata_exists( 'post', $id, PageLayout::TEMPLATE_META ) );
+		$this->assertSame( 'page template: theme default (map pageTemplates.single.et_no_sidebar)', $this->row( $id )['notes'] );
+	}
+
+	/**
+	 * A post type without pages of its own gets no template and no note.
+	 *
+	 * @return void
+	 */
+	public function test_post_types_without_pages(): void {
+		foreach ( PageLayout::NOT_VIEWABLE as $type ) {
+			$this->assertSame(
+				[
+					'template' => '',
+					'note'     => '',
+				],
+				PageLayout::decide( $type, false, 'et_no_sidebar', '', PageLayout::RIGHT, [ 'single' => [ 'et_no_sidebar' => 'single-no-sidebar' ] ] ),
+				$type
+			);
+		}
+
+		register_post_type( 'example_private', [ 'public' => false ] );
+		register_post_type( 'example_public', [ 'public' => true ] );
+
+		$this->assertSame( '', PageLayout::decide( 'example_private', false, 'et_no_sidebar', '', PageLayout::RIGHT )['template'] );
+		$this->assertSame( 'single-no-sidebar', PageLayout::decide( 'example_public', false, 'et_no_sidebar', '', PageLayout::RIGHT )['template'] );
+		$this->assertTrue( PageLayout::viewable( 'example_unregistered' ) );
+
+		// A registered Divi type is not viewable, in any case.
+		register_post_type( 'et_pb_layout', [ 'public' => true ] );
+		$this->assertFalse( PageLayout::viewable( 'et_pb_layout' ) );
+
+		unregister_post_type( 'example_private' );
+		unregister_post_type( 'example_public' );
+		unregister_post_type( 'et_pb_layout' );
+	}
+
+	/**
+	 * The theme warning names the files of a child theme that replace
+	 * Divi's templates.
+	 *
+	 * @return void
+	 */
+	public function test_theme_warning(): void {
+		$dir = trailingslashit( get_temp_dir() ) . 'divi-migration-theme-' . wp_generate_password( 8, false );
+
+		wp_mkdir_p( $dir );
+
+		$this->assertSame( '', PageLayout::theme_warning( 'example-child', 'Divi', $dir ) );
+
+		foreach ( [ 'single-post.php', 'single-example_type.php', 'functions.php', 'archive.php' ] as $file ) {
+			touch( $dir . '/' . $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_touch -- A test fixture.
+		}
+
+		$warning = PageLayout::theme_warning( 'example-child', 'Divi', $dir );
+
+		$this->assertStringContainsString( 'single-example_type.php, single-post.php', $warning );
+		$this->assertStringContainsString( 'pageTemplates', $warning );
+		$this->assertStringNotContainsString( 'functions.php', $warning );
+		$this->assertSame( '', PageLayout::theme_warning( 'Divi', 'Divi', $dir ) );
+
+		array_map( 'wp_delete_file', (array) glob( $dir . '/*.php' ) );
+		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- A test fixture.
+	}
+
+	/**
 	 * The page settings that `convert` reads or notes have their status.
 	 *
 	 * @return void

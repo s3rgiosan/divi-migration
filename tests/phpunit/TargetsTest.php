@@ -198,6 +198,23 @@ class TargetsTest extends TestCase {
 	}
 
 	/**
+	 * The group of covers gets the classes that the theme kit styles, in
+	 * front of the slider's own classes.
+	 *
+	 * @return void
+	 */
+	public function test_core_cover_group_has_the_slider_classes(): void {
+		$slide = new Slide( [], [ 'color' => '#123456' ], [], [] );
+		$build = fn( array $attributes ) => ( new CoreCover() )->build(
+			new CarouselData( [ $slide, $slide ], false, 0, false, '', false, false, '', '', false, $attributes )
+		)[0];
+
+		$this->assertSame( 'is-divi-slider', $build( [] )['attributes']['className'] );
+		$this->assertSame( 'is-divi-slider lorem-slider', $build( [ 'className' => 'lorem-slider' ] )['attributes']['className'] );
+		$this->assertSame( [ 'core/cover', 'core/cover' ], array_column( $build( [] )['innerBlocks'], 'name' ) );
+	}
+
+	/**
 	 * Replaces the targets with a list.
 	 *
 	 * @param array<string, array<string, Target>> $replacement Targets per kind.

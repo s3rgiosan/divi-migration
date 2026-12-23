@@ -104,6 +104,42 @@ class StructureRulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A narrower column alone in its row keeps Divi's width for its type and
+	 * the row's gutter, in a Columns block. A full-width column alone in its
+	 * row still becomes a Group.
+	 *
+	 * @return void
+	 */
+	public function test_narrow_column_alone_in_its_row_keeps_its_width(): void {
+		$width  = function ( string $row, string $type ): string {
+			$content = '[et_pb_section]' . $row . '[et_pb_column type="' . $type . '"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]';
+			$columns = $this->find( $this->specs( Converter::create(), $content ), 'core/columns' );
+
+			$this->assertCount( 1, $columns );
+			$this->assertSame( [ 'core/column' ], array_column( $columns[0]['innerBlocks'], 'name' ) );
+
+			return $columns[0]['innerBlocks'][0]['attributes']['width'];
+		};
+		$gutter = fn( int $gutter_width ): string => '[et_pb_row use_custom_gutter="on" gutter_width="' . $gutter_width . '"]';
+
+		$this->assertSame( '47.25%', $width( '[et_pb_row]', '1_2' ) );
+		$this->assertSame( '50%', $width( $gutter( 1 ), '1_2' ) );
+		$this->assertSame( '48.5%', $width( $gutter( 2 ), '1_2' ) );
+		$this->assertSame( '46%', $width( $gutter( 4 ), '1_2' ) );
+		$this->assertSame( '29.6667%', $width( '[et_pb_row]', '1_3' ) );
+		$this->assertSame( '64.8333%', $width( '[et_pb_row]', '2_3' ) );
+		$this->assertSame( '20.875%', $width( '[et_pb_row]', '1_4' ) );
+		$this->assertSame( '56.8%', $width( $gutter( 4 ), '3_5' ) );
+		$this->assertSame( '12.0833%', $width( '[et_pb_row]', '1_6' ) );
+
+		$inner = $this->page( '[et_pb_row_inner][et_pb_column_inner type="1_2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column_inner][/et_pb_row_inner]' );
+		$full  = $this->page( '[et_pb_text]<p>Lorem</p>[/et_pb_text]' );
+
+		$this->assertSame( '47.25%', $this->find( $this->specs( Converter::create(), $inner ), 'core/column' )[0]['attributes']['width'] );
+		$this->assertSame( [], $this->find( $this->specs( Converter::create(), $full ), 'core/columns' ) );
+	}
+
+	/**
 	 * An empty inner column is hidden on tablets and phones, and a column with
 	 * modules is not.
 	 *
@@ -174,6 +210,7 @@ class StructureRulesTest extends WP_UnitTestCase {
 		$this->assertSame( 'full', $full[0]['attributes']['align'] );
 		$this->assertArrayNotHasKey( 'align', $regular[0]['attributes'] );
 		$this->assertSame( [ 'core/cover', 'core/cover' ], array_column( $full[0]['innerBlocks'], 'name' ) );
+		$this->assertSame( CoreCover::CLASS_NAMES, $full[0]['attributes']['className'] );
 	}
 
 	/**

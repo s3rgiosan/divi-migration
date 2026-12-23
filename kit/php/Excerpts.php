@@ -9,8 +9,14 @@ use WP_Post;
 /**
  * Builds the automatic excerpts of the Post Excerpt block from characters, as
  * Divi's post lists do: the first 270 characters of the post text, without
- * the last partial word, followed by "...". A manual excerpt is not used,
- * which is Divi's default ("Use excerpts when defined" off).
+ * the last partial word, followed by "...".
+ *
+ * A post with a stored excerpt shows it as it is stored, without a cut. The
+ * conversion can store Divi's own excerpt there (the map's `excerpts`), with
+ * a copy in the `_divi_list_excerpt` post meta. While the two are equal, the
+ * Yoast SEO social descriptions and the feed use the excerpt that WordPress
+ * builds from the post content, as on the Divi site. An excerpt that an
+ * editor changed is used everywhere.
  */
 class Excerpts {
 
@@ -20,6 +26,11 @@ class Excerpts {
 	const LENGTH = 270;
 
 	/**
+	 * Post meta that holds a copy of the excerpt that the conversion stored.
+	 */
+	const SAVED_META = '_divi_list_excerpt';
+
+	/**
 	 * Registers the hooks.
 	 *
 	 * @return void
@@ -27,6 +38,92 @@ class Excerpts {
 	public function register(): void {
 		add_filter( 'render_block_data', [ $this, 'start_excerpt' ] );
 		add_filter( 'render_block_core/post-excerpt', [ $this, 'stop_excerpt' ] );
+		add_filter( 'wpseo_opengraph_desc', [ $this, 'social_description' ], 10, 2 );
+		add_filter( 'wpseo_twitter_description', [ $this, 'social_description' ], 10, 2 );
+		add_filter( 'the_excerpt_rss', [ $this, 'feed_excerpt' ], 1 );
+	}
+
+	/**
+	 * Whether the stored excerpt of a post is the one that the conversion
+	 * stored and no editor changed.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	public function has_saved_excerpt( WP_Post $post ): bool {
+		return has_excerpt( $post ) && get_post_meta( $post->ID, self::SAVED_META, true ) === $post->post_excerpt;
+	}
+
+	/**
+	 * Returns the excerpt that WordPress builds from the post content: 55
+	 * words, then the "more" text. The character excerpt of a Post Excerpt
+	 * block does not apply to it.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return string
+	 */
+	public function content_excerpt( WP_Post $post ): string {
+		$keep_words = remove_filter( 'wp_trim_words', [ $this, 'keep_words' ] );
+		$excerpt    = (string) wp_trim_excerpt( '', $post );
+
+		if ( $keep_words ) {
+			add_filter( 'wp_trim_words', [ $this, 'keep_words' ], 10, 4 );
+		}
+
+		return $excerpt;
+	}
+
+	/**
+	 * Replaces a Yoast SEO social description that comes from the saved
+	 * excerpt with the excerpt built from the post content. Yoast SEO uses
+	 * the excerpt when the post has no description of its own.
+	 *
+	 * @param mixed $description  Description.
+	 * @param mixed $presentation Yoast SEO presentation of the page.
+	 * @return mixed
+	 */
+	public function social_description( $description, $presentation ) {
+		if ( ! is_string( $description ) || '' === $description || ! is_object( $presentation ) || ! isset( $presentation->model ) || ! is_object( $presentation->model ) ) {
+			return $description;
+		}
+
+		$model = $presentation->model;
+
+		if ( 'post' !== ( $model->object_type ?? '' ) ) {
+			return $description;
+		}
+
+		$post = get_post( (int) ( $model->object_id ?? 0 ) );
+
+		if ( ! $post instanceof WP_Post || post_password_required( $post ) || ! $this->has_saved_excerpt( $post ) ) {
+			return $description;
+		}
+
+		// Yoast SEO strips the tags and joins the white space of the excerpt.
+		$plain = fn( string $text ): string => trim( (string) preg_replace( '/[\t\n\r\f ]+/', ' ', strip_shortcodes( wp_strip_all_tags( $text ) ) ) );
+
+		if ( $plain( $description ) !== $plain( $post->post_excerpt ) ) {
+			return $description;
+		}
+
+		return strip_shortcodes( wp_strip_all_tags( $this->content_excerpt( $post ) ) );
+	}
+
+	/**
+	 * Gives the feed the excerpt built from the post content when the post
+	 * has the saved excerpt.
+	 *
+	 * @param mixed $excerpt Excerpt.
+	 * @return mixed
+	 */
+	public function feed_excerpt( $excerpt ) {
+		$post = get_post();
+
+		if ( ! $post instanceof WP_Post || post_password_required( $post ) || ! $this->has_saved_excerpt( $post ) ) {
+			return $excerpt;
+		}
+
+		return $this->content_excerpt( $post );
 	}
 
 	/**
@@ -74,7 +171,8 @@ class Excerpts {
 	}
 
 	/**
-	 * Builds the excerpt of a post from the characters of its text.
+	 * Returns the stored excerpt of a post, or builds the excerpt from the
+	 * characters of its text.
 	 *
 	 * @param mixed $excerpt Excerpt.
 	 * @param mixed $post    Post.
@@ -83,6 +181,11 @@ class Excerpts {
 	public function get_excerpt( $excerpt, $post ) {
 		if ( ! $post instanceof WP_Post || post_password_required( $post ) ) {
 			return $excerpt;
+		}
+
+		if ( has_excerpt( $post ) ) {
+			// Entities keep `wptexturize()` from turning the final three dots into an ellipsis.
+			return (string) preg_replace( '/\.\.\.(\s*)$/', '&#46;&#46;&#46;$1', $post->post_excerpt );
 		}
 
 		$text = excerpt_remove_blocks( strip_shortcodes( $post->post_content ) );

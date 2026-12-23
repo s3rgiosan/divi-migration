@@ -5,12 +5,14 @@ namespace DiviCompat;
 defined( 'ABSPATH' ) || exit;
 
 use WP_Classic_To_Block_Menu_Converter;
+use WP_HTML_Tag_Processor;
 use WP_Post;
 use WP_Term;
 
 /**
  * Keeps the classic menus. Editors change the menus in Appearance → Menus,
  * and each Navigation block with a location shows the menu of that location.
+ * A Navigation block can also color the links of its current menu item.
  */
 class Menus {
 
@@ -23,6 +25,7 @@ class Menus {
 		add_action( 'init', [ $this, 'register_locations' ] );
 
 		add_filter( 'render_block_data', [ $this, 'fill_location_navigation' ] );
+		add_filter( 'render_block_core/navigation', [ $this, 'set_current_link_color' ], 10, 2 );
 		add_filter( 'wp_navigation_should_create_fallback', '__return_false' );
 	}
 
@@ -98,6 +101,54 @@ class Menus {
 		$parsed_block['innerContent'] = array_fill( 0, count( $inner_blocks ), null );
 
 		return $parsed_block;
+	}
+
+	/**
+	 * Gives a Navigation block with the `has-divi-current-link-color` class
+	 * the `--divi-current-link-color` custom property, which colors the links
+	 * of the current menu item. The color comes from the block's
+	 * `divi-current-link-color-<value>` class: `preset-<slug>` for a palette
+	 * color, or the hex digits of a color.
+	 *
+	 * @param mixed $block_content Rendered block.
+	 * @param mixed $block         Parsed block.
+	 * @return mixed
+	 */
+	public function set_current_link_color( $block_content, $block ) {
+		$class_name = is_array( $block ) ? ( $block['attrs']['className'] ?? '' ) : '';
+
+		if ( ! is_string( $block_content ) || '' === $block_content || ! is_string( $class_name ) ) {
+			return $block_content;
+		}
+
+		$classes = preg_split( '/\s+/', $class_name, -1, PREG_SPLIT_NO_EMPTY );
+
+		if ( ! is_array( $classes ) || ! in_array( 'has-divi-current-link-color', $classes, true ) ) {
+			return $block_content;
+		}
+
+		$color = '';
+
+		foreach ( $classes as $class ) {
+			if ( 1 === preg_match( '/^divi-current-link-color-preset-([a-z0-9-]+)$/D', $class, $slug ) ) {
+				$color = 'var(--wp--preset--color--' . $slug[1] . ')';
+			} elseif ( 1 === preg_match( '/^divi-current-link-color-([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/D', $class, $hex ) ) {
+				$color = '#' . $hex[1];
+			}
+		}
+
+		$tags = new WP_HTML_Tag_Processor( $block_content );
+
+		if ( '' === $color || ! $tags->next_tag() ) {
+			return $block_content;
+		}
+
+		$style = $tags->get_attribute( 'style' );
+		$style = is_string( $style ) && '' !== trim( $style ) ? rtrim( trim( $style ), ';' ) . ';' : '';
+
+		$tags->set_attribute( 'style', $style . '--divi-current-link-color:' . $color . ';' );
+
+		return $tags->get_updated_html();
 	}
 
 	/**

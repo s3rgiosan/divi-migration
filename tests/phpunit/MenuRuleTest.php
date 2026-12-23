@@ -276,4 +276,79 @@ class MenuRuleTest extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( 'not converted: menu logo', $converter->report()['et_pb_fullwidth_menu'] );
 	}
+
+	/**
+	 * The active link color becomes the class of the current link color and
+	 * a class that holds the color: hex digits, or the slug of a palette
+	 * color. An `rgba()` color gets eight hex digits.
+	 *
+	 * @return void
+	 */
+	public function test_active_link_color_sets_classes(): void {
+		$spec = $this->convert( '[et_pb_fullwidth_menu active_link_color="#112233" module_class="lorem"][/et_pb_fullwidth_menu]' );
+
+		$this->assertSame( 'has-divi-current-link-color divi-current-link-color-112233 lorem', $spec['attributes']['className'] );
+
+		$spec = $this->convert( '[et_pb_menu active_link_color="rgba(17,34,51,0.5)"][/et_pb_menu]' );
+
+		$this->assertSame( 'has-divi-current-link-color divi-current-link-color-11223380', $spec['attributes']['className'] );
+
+		$converter = Converter::create();
+		$converter->presets->with( [ '#aabbcc' => 'accent' ], [] );
+
+		$specs = $converter->convert_content( '[et_pb_menu active_link_color="#aabbcc"][/et_pb_menu]' );
+
+		$this->assertSame( 'has-divi-current-link-color divi-current-link-color-preset-accent', $specs[0]['attributes']['className'] );
+
+		$spec = $this->convert( '[et_pb_menu][/et_pb_menu]' );
+
+		$this->assertArrayNotHasKey( 'className', $spec['attributes'] );
+	}
+
+	/**
+	 * A color that is not hex, `rgb()` or `rgba()` adds a note.
+	 *
+	 * @return void
+	 */
+	public function test_unknown_active_link_color_adds_note(): void {
+		$converter = null;
+		$spec      = $this->convert( '[et_pb_menu active_link_color="hsl(10,20%,30%)"][/et_pb_menu]', 'classic', $converter );
+
+		$this->assertArrayNotHasKey( 'className', $spec['attributes'] );
+		$this->assertSame( 1, $converter->report()['et_pb_menu']['not converted: active link color hsl(10,20%,30%)'] );
+	}
+
+	/**
+	 * The classes stay in the saved markup when an author without
+	 * `unfiltered_html` and `edit_css` saves the post.
+	 *
+	 * @return void
+	 */
+	public function test_active_link_classes_survive_author_save_filters(): void {
+		$converter = Converter::create();
+		$markup    = $converter->serializer()->serialize( $converter->convert_content( '[et_pb_menu active_link_color="#112233"][/et_pb_menu]' ) );
+		$author    = self::factory()->user->create( [ 'role' => 'author' ] );
+
+		wp_set_current_user( $author );
+		kses_init();
+		wp_custom_css_kses_init();
+
+		$post_id = wp_insert_post(
+			[
+				'post_content' => wp_slash( $markup ),
+				'post_status'  => 'publish',
+				'post_author'  => $author,
+			]
+		);
+
+		$saved  = (string) get_post_field( 'post_content', $post_id );
+		$blocks = parse_blocks( $saved );
+
+		kses_remove_filters();
+		wp_custom_css_remove_filters();
+		wp_set_current_user( 0 );
+
+		$this->assertSame( 'core/navigation', $blocks[0]['blockName'] );
+		$this->assertSame( 'has-divi-current-link-color divi-current-link-color-112233', $blocks[0]['attrs']['className'] );
+	}
 }

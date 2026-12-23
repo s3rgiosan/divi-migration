@@ -16,6 +16,8 @@
   "scripts": {
     "test:e2e": "playwright test",
     "gallery": "node tests/gallery/run.js",
+    "test:gallery": "node --test \"tests/gallery/*.test.js\"",
+    "test:kit": "node --test \"tests/kit/*.test.js\"",
     "lint:css": "stylelint \"kit/css/**/*.css\""
   },
   "engines": {

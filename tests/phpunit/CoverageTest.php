@@ -628,6 +628,134 @@ class CoverageTest extends TestCase {
 	}
 
 	/**
+	 * Rows that the map's `accepted` list covers get the status `accepted`
+	 * with the reason, sort after the rows to decide, and count in the totals.
+	 *
+	 * @return void
+	 */
+	public function test_accepted_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text box_shadow_style="preset1" box_shadow_style_last_edited="on|tablet" box_shadow_style_tablet="preset2" text_font_size="20px"]<p>Lorem</p>[/et_pb_text][et_pb_circle_counter title="Example"][/et_pb_circle_counter]' ) );
+
+		$this->analyze();
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_text', 'box_shadow_style', 'desktop' )['status'] );
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_text', 'box_shadow_style', 'tablet' )['status'] );
+		$this->assertSame( Report::NO_RULE, $this->find_row( 'et_pb_circle_counter', Report::WHOLE_MODULE, '' )['status'] );
+
+		$this->analyze(
+			[
+				'map' => $this->map_file(
+					[
+						'accepted' => [
+							[
+								'module'  => 'et_pb_text',
+								'family'  => 'box_shadow_style',
+								'variant' => 'desktop',
+								'reason'  => 'Lorem ipsum',
+							],
+							[
+								'module' => 'et_pb_circle_counter',
+								'family' => '*',
+								'reason' => 'Dolor sit',
+							],
+						],
+					]
+				),
+			]
+		);
+
+		$desktop = $this->find_row( 'et_pb_text', 'box_shadow_style', 'desktop' );
+		$this->assertSame( Report::ACCEPTED, $desktop['status'] );
+		$this->assertSame( 'accepted: Lorem ipsum', $desktop['note'] );
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_text', 'box_shadow_style', 'tablet' )['status'] );
+
+		$counter = $this->find_row( 'et_pb_circle_counter', Report::WHOLE_MODULE, '' );
+		$this->assertSame( Report::ACCEPTED, $counter['status'] );
+		$this->assertStringStartsWith( 'accepted: Dolor sit', $counter['note'] );
+
+		$statuses = array_column( WP_CLI::$rows, 'status' );
+		$this->assertSame( Declaration::IGNORED, $statuses[0] );
+		$this->assertLessThan( array_search( Report::ACCEPTED, $statuses, true ), array_search( Declaration::IGNORED, $statuses, true ) );
+
+		$this->assertTrue( 1 === count( array_filter( $this->messages( 'log' ), fn( $line ) => str_contains( (string) $line, 'accepted 2 (' ) ) ) );
+		$this->assertContains( 'Posts with modules or shortcodes without a rule: 0', $this->messages( 'log' ) );
+	}
+
+	/**
+	 * A family of `*` and no variant accept the whole module in every variant.
+	 *
+	 * @return void
+	 */
+	public function test_accepted_whole_module_covers_every_variant(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text box_shadow_style="preset1" box_shadow_style_last_edited="on|tablet" box_shadow_style_tablet="preset2"]<p>Lorem</p>[/et_pb_text]' ) );
+
+		$this->analyze(
+			[
+				'map' => $this->map_file(
+					[
+						'accepted' => [
+							[
+								'module'  => 'et_pb_text',
+								'family'  => '*',
+								'variant' => '',
+								'reason'  => 'Lorem',
+							],
+						],
+					]
+				),
+			]
+		);
+
+		$this->assertSame( Report::ACCEPTED, $this->find_row( 'et_pb_text', 'box_shadow_style', 'desktop' )['status'] );
+		$this->assertSame( Report::ACCEPTED, $this->find_row( 'et_pb_text', 'box_shadow_style', 'tablet' )['status'] );
+	}
+
+	/**
+	 * A bad `accepted` list is a map error.
+	 *
+	 * @dataProvider bad_accepted
+	 *
+	 * @param mixed  $accepted The `accepted` value.
+	 * @param string $message  Part of the error message.
+	 * @return void
+	 */
+	public function test_bad_accepted_is_a_map_error( mixed $accepted, string $message ): void {
+		$map = \S3S\WP\DiviMigration\Map::from_array( [ 'accepted' => $accepted ] );
+
+		$this->assertWPError( $map );
+		$this->assertStringContainsString( $message, $map->get_error_message() );
+	}
+
+	/**
+	 * Bad `accepted` values.
+	 *
+	 * @return array<string, array{0: mixed, 1: string}>
+	 */
+	public static function bad_accepted(): array {
+		$ok = [
+			'module' => 'et_pb_text',
+			'family' => 'x',
+			'reason' => 'Lorem',
+		];
+
+		return [
+			'not a list'      => [ [ 'a' => $ok ], 'must be a list' ],
+			'entry not array' => [ [ 'et_pb_text' ], 'needs an object at position 0' ],
+			'missing reason'  => [
+				[
+					[
+						'module' => 'm',
+						'family' => 'f',
+					],
+				],
+				'non-empty string reason at position 0',
+			],
+			'empty module'    => [ [ array_merge( $ok, [ 'module' => '' ] ) ], 'non-empty string module' ],
+			'bad variant'     => [ [ array_merge( $ok, [ 'variant' => 'mobile' ] ) ], 'needs a variant from' ],
+			'unknown key'     => [ [ array_merge( $ok, [ 'why' => 'x' ] ) ], 'unknown keys at position 0: why' ],
+		];
+	}
+
+	/**
 	 * `--map` works only with `--coverage`.
 	 *
 	 * @return void
@@ -841,6 +969,32 @@ class CoverageTest extends TestCase {
 		$this->assertSame( Declaration::IGNORED_META, $statuses['hover_enabled'] );
 		$this->assertSame( Declaration::HANDLED, $statuses['admin_label'] );
 		$this->assertSame( Declaration::HANDLED, $statuses['_module_preset'] );
+	}
+
+	/**
+	 * The image rules convert the box shadow, outer shadows only, and the
+	 * menu rules convert the active link color.
+	 *
+	 * @return void
+	 */
+	public function test_image_box_shadow_and_menu_active_link_color(): void {
+		$report = new Report( Converter::create()->rules() );
+
+		$report->add_content( 1, ( new Parser() )->parse( '[et_pb_image src="https://example.com/lorem.jpg" box_shadow_style="preset2" box_shadow_blur="20px" box_shadow_position="inner"][/et_pb_image][et_pb_fullwidth_image src="https://example.com/lorem.jpg" box_shadow_style="preset1" box_shadow_color="#112233"][/et_pb_fullwidth_image][et_pb_menu active_link_color="#112233"][/et_pb_menu][et_pb_fullwidth_menu active_link_color="#112233"][/et_pb_fullwidth_menu]' ) );
+
+		$statuses = [];
+
+		foreach ( $report->rows() as $row ) {
+			$statuses[ $row['module'] . ' ' . $row['family'] . ' ' . $row['variant'] ] = $row['status'];
+		}
+
+		$this->assertSame( Declaration::PARTIAL, $statuses['et_pb_image box_shadow_style desktop'] );
+		$this->assertSame( Declaration::PARTIAL, $statuses['et_pb_image box_shadow_position desktop'] );
+		$this->assertSame( Declaration::HANDLED, $statuses['et_pb_image box_shadow_blur desktop'] );
+		$this->assertSame( Declaration::PARTIAL, $statuses['et_pb_fullwidth_image box_shadow_style desktop'] );
+		$this->assertSame( Declaration::HANDLED, $statuses['et_pb_fullwidth_image box_shadow_color desktop'] );
+		$this->assertSame( Declaration::HANDLED, $statuses['et_pb_menu active_link_color desktop'] );
+		$this->assertSame( Declaration::HANDLED, $statuses['et_pb_fullwidth_menu active_link_color desktop'] );
 	}
 
 	/**
@@ -1191,6 +1345,176 @@ class CoverageTest extends TestCase {
 		$this->assertFalse( Effect::module( 'show_bottom_space', 'on', [] ) );
 		$this->assertTrue( Effect::page( '_et_pb_show_title', 'off' ) );
 		$this->assertFalse( Effect::page( '_et_pb_show_title', 'on' ) );
+	}
+
+	/**
+	 * A global module counts as Divi renders it. The Library item's
+	 * settings replace the page copy's, the page keeps the settings that the
+	 * item leaves out of the sync and the settings that the item does not
+	 * set, and the item's modules replace the page copy's when the item
+	 * syncs its content. The Library item itself counts too.
+	 *
+	 * @return void
+	 */
+	public function test_global_module_counts_as_divi_renders_it(): void {
+		$layout = $this->insert_post( '', 0, 'et_pb_layout' );
+
+		$this->set_post_fields( $layout, [ 'post_content' => sprintf( '[et_pb_section global_module="%d" inner_shadow="on" custom_padding="10px||10px||true|false"][et_pb_row][et_pb_column type="4_4"][et_pb_text text_orientation="center"]Lorem[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $layout ) ] );
+
+		update_post_meta( $layout, '_et_pb_excluded_global_options', wp_slash( wp_json_encode( [ 'custom_padding' ] ) ) );
+
+		$this->insert_post( sprintf( '[et_pb_section global_module="%d" inner_shadow="off" custom_padding="20px||20px||true|false" min_height="300px"][et_pb_row][et_pb_column type="4_4"][et_pb_text text_orientation="right" header_level="h3"]Ipsum[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $layout ), 0, 'page' );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'et_pb_section', 'inner_shadow', 2, 2 ],
+			[ 'et_pb_section', 'custom_padding', 1, 2 ],
+			[ 'et_pb_section', 'min_height', 1, 1 ],
+			[ 'et_pb_text', 'text_orientation', 2, 2 ],
+			[ 'et_pb_section', 'global_module', 2, 2 ],
+		];
+
+		foreach ( $expected as [ $module, $family, $uses, $uses_all ] ) {
+			$row = $this->find_row( $module, $family, 'desktop' );
+
+			$this->assertSame( [ $uses, $uses_all ], [ $row['uses'], $row['uses_all'] ], $module . ' ' . $family );
+		}
+
+		$this->assertNull( $this->find_row( 'et_pb_text', 'header_level', 'desktop' ) );
+	}
+
+	/**
+	 * A global module whose Library item is missing counts with the page
+	 * copy, as Divi renders it.
+	 *
+	 * @return void
+	 */
+	public function test_global_module_without_library_item_counts_the_page_copy(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_text global_module="999999" text_orientation="right"]Lorem[/et_pb_text]' ), 0, 'page' );
+
+		$this->analyze();
+
+		$this->assertSame( 1, $this->find_row( 'et_pb_text', 'text_orientation', 'desktop' )['uses'] );
+	}
+
+	/**
+	 * A global module whose Library item has no excluded settings meta, and
+	 * whose page copy has no `saved_tabs`, counts the page's modules and the
+	 * item's settings, as Divi renders it.
+	 *
+	 * @return void
+	 */
+	public function test_legacy_global_module_counts_the_page_content(): void {
+		$layout = $this->insert_post( '', 0, 'et_pb_layout' );
+
+		$this->set_post_fields( $layout, [ 'post_content' => '[et_pb_section inner_shadow="on"][et_pb_row][et_pb_column type="4_4"][et_pb_text text_orientation="center"]Lorem[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' ] );
+
+		$this->insert_post( sprintf( '[et_pb_section global_module="%d"][et_pb_row][et_pb_column type="4_4"][et_pb_text text_orientation="right" header_level="h3"]Ipsum[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $layout ), 0, 'page' );
+
+		$this->analyze();
+
+		$this->assertSame( 2, $this->find_row( 'et_pb_section', 'inner_shadow', 'desktop' )['uses'] );
+		$this->assertSame( 2, $this->find_row( 'et_pb_text', 'text_orientation', 'desktop' )['uses'] );
+		$this->assertSame( 1, $this->find_row( 'et_pb_text', 'header_level', 'desktop' )['uses_all'] );
+	}
+
+	/**
+	 * A slider's background settings apply to each slide without its own
+	 * value.
+	 *
+	 * @return void
+	 */
+	public function test_slider_background_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_slider background_image="https://example.com/lorem.png" use_background_color_gradient="on" parallax="on" background_video_mp4="https://example.com/lorem.mp4"][et_pb_slide heading="Lorem" background_video_webm="https://example.com/lorem.webm"]Lorem[/et_pb_slide][/et_pb_slider]' ), 0, 'page' );
+
+		$this->analyze();
+
+		$expected = [
+			[ 'et_pb_slider', 'background_image', Declaration::HANDLED ],
+			[ 'et_pb_slider', 'use_background_color_gradient', Declaration::NOTED ],
+			[ 'et_pb_slider', 'parallax', Declaration::NOTED ],
+			[ 'et_pb_slider', 'background_video_mp4', Declaration::NOTED ],
+			[ 'et_pb_slide', 'background_video_webm', Declaration::NOTED ],
+		];
+
+		foreach ( $expected as [ $module, $family, $status ] ) {
+			$this->assertSame( $status, $this->find_row( $module, $family, 'desktop' )['status'], $module . ' ' . $family );
+		}
+	}
+
+	/**
+	 * The `outstand-carousel` target handles a slide's tablet, phone and
+	 * hover backgrounds, and the slider's for each slide without its own.
+	 * The `core-cover` target drops them.
+	 *
+	 * @return void
+	 */
+	public function test_slide_background_variant_rows(): void {
+		$this->insert_post( $this->divi_page( '[et_pb_slider background_color_tablet="#223344" background_last_edited="on|tablet" parallax="on" background_image="https://example.com/lorem.png"][et_pb_slide heading="Lorem" background_color_phone="#445566" background__hover_enabled="on|hover" background_color__hover="#556677"]Lorem[/et_pb_slide][/et_pb_slider]' ), 0, 'page' );
+
+		$this->analyze();
+
+		foreach ( [ [ 'et_pb_slider', 'tablet' ], [ 'et_pb_slide', 'phone' ], [ 'et_pb_slide', 'hover' ] ] as [ $module, $variant ] ) {
+			$row = $this->find_row( $module, 'background_color', $variant );
+
+			$this->assertSame( Declaration::IGNORED, $row['status'], $module . ' ' . $variant );
+			$this->assertSame( 'the core-cover target drops it', $row['note'], $module . ' ' . $variant );
+		}
+
+		$this->assertSame( Declaration::NOTED, $this->find_row( 'et_pb_slider', 'parallax', 'desktop' )['status'] );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'carousel' => 'outstand-carousel' ] ] ) ] );
+
+		foreach ( [ [ 'et_pb_slider', 'tablet' ], [ 'et_pb_slide', 'phone' ], [ 'et_pb_slide', 'hover' ] ] as [ $module, $variant ] ) {
+			$this->assertSame( Declaration::HANDLED, $this->find_row( $module, 'background_color', $variant )['status'], $module . ' ' . $variant );
+		}
+
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_slider', 'parallax', 'desktop' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_slider', 'background_image', 'desktop' )['status'] );
+	}
+
+	/**
+	 * A slide's tablet and hover values count when the slide, or the slider
+	 * for a slide without its own switch, turns them on.
+	 *
+	 * @return void
+	 */
+	public function test_slide_counts_the_slider_background_switches(): void {
+		$slide = '[et_pb_slide heading="Lorem" background_color_tablet="#223344" background_color__hover="#445566"%s]Lorem[/et_pb_slide]';
+		$cases = [
+			'slider switches'  => [ ' background_last_edited="on|tablet" background__hover_enabled="on|hover"', '', 1 ],
+			'own switches off' => [ ' background_last_edited="on|tablet" background__hover_enabled="on|hover"', ' background_last_edited="off|desktop" background__hover_enabled="off|desktop"', 0 ],
+			'no switches'      => [ '', '', 0 ],
+		];
+
+		foreach ( $cases as $label => [ $slider, $own, $uses ] ) {
+			$post_id = $this->insert_post( $this->divi_page( sprintf( '[et_pb_slider%s]%s[/et_pb_slider]', $slider, sprintf( $slide, $own ) ) ), 0, 'page' );
+
+			$this->analyze();
+
+			$this->assertSame( $uses, $this->find_row( 'et_pb_slide', 'background_color', 'tablet' )['uses'], $label . ' tablet' );
+			$this->assertSame( $uses, $this->find_row( 'et_pb_slide', 'background_color', 'hover' )['uses'], $label . ' hover' );
+
+			wp_delete_post( $post_id, true );
+		}
+	}
+
+	/**
+	 * A row's `title_text` is not a row setting, so it is builder meta
+	 * without a use.
+	 *
+	 * @return void
+	 */
+	public function test_row_title_text_is_meta(): void {
+		$this->insert_post( '[et_pb_section][et_pb_row title_text="Lorem"][et_pb_column type="4_4"][et_pb_text]Lorem[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', 0, 'page' );
+
+		$this->analyze();
+
+		$row = $this->find_row( 'et_pb_row', 'title_text', 'desktop' );
+
+		$this->assertSame( Declaration::IGNORED_META, $row['status'] );
+		$this->assertSame( [ 0, 1 ], [ $row['uses'], $row['uses_all'] ] );
 	}
 
 	/**

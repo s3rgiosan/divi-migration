@@ -152,6 +152,22 @@ class TeamMemberRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A full-width column alone in an inner row keeps the image above the
+	 * text when a narrow column holds the row, as Divi does. A column alone
+	 * in its row puts the image beside the text.
+	 *
+	 * @return void
+	 */
+	public function test_image_above_the_text_in_a_column_alone_in_a_narrow_column(): void {
+		$inner  = '[et_pb_row_inner][et_pb_column_inner type="4_4"]' . self::MEMBER . '[/et_pb_column_inner][/et_pb_row_inner]';
+		$nested = $this->column_blocks( $inner, '1_2', '1_2' );
+		$alone  = $this->specs( '[et_pb_section][et_pb_row][et_pb_column type="4_4"]' . self::MEMBER . '[/et_pb_column][/et_pb_row][/et_pb_section]' );
+
+		$this->assertSame( [], $this->find( $nested, 'core/columns' ) );
+		$this->assertNotSame( [], $this->find( $alone, 'core/columns' ) );
+	}
+
+	/**
 	 * A module with an image and no text holds the image only, 320px wide,
 	 * without columns or space below the image.
 	 *

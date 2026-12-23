@@ -6,6 +6,7 @@ use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
+use S3S\WP\DiviMigration\Styles\BoxShadow;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
 
@@ -70,6 +71,15 @@ class Image extends Module implements Covered {
 		$style = new StyleSet();
 		$this->design( $node, $style, $converter->presets, [ 'background', 'padding', 'height' ], $converter );
 		$attributes['style'] = $style->to_style();
+
+		$shadow = BoxShadow::value( $node, $converter->presets );
+
+		// Core puts the shadow on the img element, where an inner shadow does not show above the image.
+		if ( str_starts_with( $shadow, 'inset ' ) ) {
+			$converter->note( $node->tag, 'not converted: inner box shadow' );
+		} elseif ( '' !== $shadow ) {
+			$attributes['style']['shadow'] = $shadow;
+		}
 
 		$image = Spec::block( 'core/image', $attributes );
 
@@ -239,6 +249,8 @@ class Image extends Module implements Covered {
 				->handled( [ 'src', 'alt', 'title_text', 'url', 'show_in_lightbox', 'force_fullwidth' ] )
 				->handled( [ 'align', 'show_bottom_space' ], Declaration::RESPONSIVE )
 				->handled( [ 'sticky', 'always_center_on_mobile' ] )
+				->handled( [ 'box_shadow_horizontal', 'box_shadow_vertical', 'box_shadow_blur', 'box_shadow_spread', 'box_shadow_color' ] )
+				->partial( [ 'box_shadow_style', 'box_shadow_position' ], Declaration::DESKTOP, 'outer shadows; an inner shadow is noted' )
 				->noted( [ 'use_overlay', 'overlay_icon_color', 'hover_overlay_color', 'hover_icon' ], 'image hover overlay' ),
 		];
 	}

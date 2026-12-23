@@ -187,6 +187,20 @@ class Cutover {
 	private bool $options_taken = false;
 
 	/**
+	 * Tables when a dry run starts, see Tables::snapshot().
+	 *
+	 * @var string[]
+	 */
+	private array $tables_before = [];
+
+	/**
+	 * Whether the last checks found a changed option or table.
+	 *
+	 * @var bool
+	 */
+	private bool $checks_changed = false;
+
+	/**
 	 * STDOUT of the last WP-CLI call.
 	 *
 	 * @var string
@@ -237,6 +251,7 @@ class Cutover {
 		if ( $this->dry_run ) {
 			$this->options_before = Options::snapshot();
 			$this->options_taken  = true;
+			$this->tables_before  = Tables::snapshot();
 		}
 
 		if ( $this->from > 1 && ! $this->dry_run ) {
@@ -264,7 +279,11 @@ class Cutover {
 		if ( $this->dry_run ) {
 			$this->option_check();
 			$this->log->line( '' );
-			$this->log->line( 'Dry run finished. The command changed no content, theme or plugin. The option check above lists the options that changed while it ran.' );
+			if ( $this->checks_changed ) {
+				$this->log->line( 'Dry run finished. The option check or the table check above found changes: the database changed while the command ran. Find the cause before the real run.' );
+			} else {
+				$this->log->line( 'Dry run finished. The command changed no content, theme or plugin, and the option and table checks found no change.' );
+			}
 			return;
 		}
 
@@ -1211,7 +1230,7 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	}
 
 	/**
-	 * Logs the options that changed since the dry run started.
+	 * Logs the options and tables that changed since the dry run started.
 	 *
 	 * @return void
 	 */
@@ -1221,6 +1240,14 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 		foreach ( Options::report( $diff ) as $line ) {
 			$this->log->line( $line );
 		}
+
+		$this->log->line( '== Table check ==' );
+		$tables = Tables::diff( $this->tables_before, Tables::snapshot() );
+		foreach ( Tables::report( $tables, $this->preview_plugins ) as $line ) {
+			$this->log->line( $line );
+		}
+
+		$this->checks_changed = Tables::changed( $tables ) || [] !== $diff['added'] || [] !== $diff['removed'] || [] !== $diff['changed'];
 	}
 
 	/**

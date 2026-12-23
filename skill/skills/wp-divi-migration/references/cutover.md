@@ -43,7 +43,7 @@ wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--ye
 | `--yes` | Skip the typed confirmation. |
 | `--skip-export` | Skip step 1. |
 | `--skip-media` | Skip step 12. |
-| `--preview-plugins` | With `--dry-run`, also load the plugins of step 3 in the preview processes. Use it on a copy, or on production only when those plugins do not install themselves on load. The option check at the end names any database change. |
+| `--preview-plugins` | With `--dry-run`, also load the plugins of step 3 in the preview processes. Use it on a copy, or on production only when those plugins do not install themselves on load. The option check and the table check at the end name any database change. |
 | `--log-dir=<dir>` | Log directory. Default `$HOME/divi-cutover-<home host>`. |
 
 A real run asks for the site URL and changes nothing until it is typed. The log directory must be outside the web root, the WordPress directory and `wp-content`. A new one gets mode 700 and every file in it mode 600; an existing one must belong to the user and give no access to other users. It holds the log, the database export, the converter reports (`convert-*.json`), the `site` output, the markup output and the state file. Each step runs its WP-CLI calls in new processes, so the new theme is loaded for the conversion in step 8. The log and the screen hide the `content="…"` values and the administrator login.

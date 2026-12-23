@@ -8,4 +8,6 @@
 [et_pb_image module_class="dmg-image-center-mobile" src="{{media:square}}" alt="Example image" always_center_on_mobile="on" max_width="300px"][/et_pb_image]
 [et_pb_image module_class="dmg-image-no-space" src="{{media:landscape}}" alt="Example image" show_bottom_space="off" _builder_version="4.9.11"][/et_pb_image]
 [et_pb_image module_class="dmg-image-space-tablet" src="{{media:landscape}}" alt="Example image" show_bottom_space="off" show_bottom_space_tablet="on" show_bottom_space_last_edited="on|tablet" _builder_version="4.9.11"][/et_pb_image]
+[et_pb_image module_class="dmg-image-shadow-preset" src="{{media:square}}" alt="Example image" max_width="300px" box_shadow_style="preset2"][/et_pb_image]
+[et_pb_image module_class="dmg-image-shadow-custom" src="{{media:square}}" alt="Example image" max_width="300px" box_shadow_style="preset1" box_shadow_horizontal="-8px" box_shadow_vertical="12px" box_shadow_blur="24px" box_shadow_spread="4px" box_shadow_color="#112233"][/et_pb_image]
 [/et_pb_column][/et_pb_row][/et_pb_section]

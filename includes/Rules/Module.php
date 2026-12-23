@@ -1545,7 +1545,7 @@ abstract class Module implements Rule {
 	 * @param Converter|null $converter Converter, for the report.
 	 * @return void
 	 */
-	private function background( Node $node, StyleSet $style, Presets $presets, ?Converter $converter = null ): void {
+	protected function background( Node $node, StyleSet $style, Presets $presets, ?Converter $converter = null ): void {
 		if ( $converter instanceof Converter ) {
 			$this->note_unconverted( $node, $converter, 'background gradient', [ 'use_background_color_gradient' ] );
 		}

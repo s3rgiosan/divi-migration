@@ -101,12 +101,71 @@ class ParserTest extends TestCase {
 		$outer = $this->insert_post( '', 0, 'et_pb_layout' );
 
 		$this->set_content( $inner, sprintf( '[et_pb_text global_module="%d"]<p>Synced inner lorem.</p>[/et_pb_text]', $inner ) );
-		$this->set_content( $outer, sprintf( '[et_pb_section global_module="%1$d"][et_pb_row][et_pb_column type="4_4"][et_pb_text global_module="%2$d"]<p>Stale library copy.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $outer, $inner ) );
+		$this->set_content( $outer, sprintf( '[et_pb_section global_module="%1$d"][et_pb_row][et_pb_column type="4_4"][et_pb_text global_module="%2$d" saved_tabs="all"]<p>Stale library copy.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $outer, $inner ) );
 
-		$markup = $this->markup( sprintf( '[et_pb_section global_module="%d"][et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>Stale page copy.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $outer ) );
+		$markup = $this->markup( sprintf( '[et_pb_section global_module="%d" saved_tabs="all"][et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>Stale page copy.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $outer ) );
 
 		$this->assertStringContainsString( 'Synced inner lorem.', $markup );
 		$this->assertStringNotContainsString( 'Stale library copy.', $markup );
+		$this->assertStringNotContainsString( 'Stale page copy.', $markup );
+	}
+
+	/**
+	 * A Library item without the excluded settings meta syncs its content
+	 * only when the page module's `saved_tabs` holds `general` or is `all`.
+	 * Its settings sync in every case. With the meta, the content syncs
+	 * unless the list holds `et_pb_content_field`.
+	 *
+	 * @return void
+	 */
+	public function test_global_module_content_sync(): void {
+		$layout = $this->insert_post( '', 0, 'et_pb_layout' );
+
+		$this->set_content( $layout, '[et_pb_text background_color="#112233"]<p>Synced lorem.</p>[/et_pb_text]' );
+
+		$cases = [
+			''                 => false,
+			'general'          => true,
+			'general,advanced' => true,
+			'all'              => true,
+			'advanced'         => false,
+			'advanced,css'     => false,
+		];
+
+		foreach ( $cases as $saved_tabs => $synced ) {
+			$attribute = '' === $saved_tabs ? '' : sprintf( ' saved_tabs="%s"', $saved_tabs );
+			$markup    = $this->markup( sprintf( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text global_module="%d"%s]<p>Page lorem.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $layout, $attribute ) );
+
+			$this->assertStringContainsString( $synced ? 'Synced lorem.' : 'Page lorem.', $markup, $saved_tabs );
+			$this->assertStringNotContainsString( $synced ? 'Page lorem.' : 'Synced lorem.', $markup, $saved_tabs );
+			$this->assertStringContainsString( '112233', $markup, $saved_tabs );
+		}
+
+		$page = sprintf( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text global_module="%d" saved_tabs="advanced"]<p>Page lorem.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', $layout );
+
+		update_post_meta( $layout, '_et_pb_excluded_global_options', wp_slash( wp_json_encode( [] ) ) );
+
+		$this->assertStringContainsString( 'Synced lorem.', $this->markup( $page ) );
+
+		update_post_meta( $layout, '_et_pb_excluded_global_options', wp_slash( wp_json_encode( [ 'et_pb_content_field' ] ) ) );
+
+		$this->assertStringContainsString( 'Page lorem.', $this->markup( $page ) );
+	}
+
+	/**
+	 * A global row inside a specialty section reads the Library row as an
+	 * inner row with inner columns.
+	 *
+	 * @return void
+	 */
+	public function test_global_inner_row_reads_library_row(): void {
+		$layout = $this->insert_post( '', 0, 'et_pb_layout' );
+
+		$this->set_content( $layout, '[et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>Synced row lorem.</p>[/et_pb_text][/et_pb_column][/et_pb_row]' );
+
+		$markup = $this->markup( sprintf( '[et_pb_section specialty="on"][et_pb_column type="1_2"][et_pb_text]<p>Side lorem.</p>[/et_pb_text][/et_pb_column][et_pb_column type="1_2" specialty_columns="2"][et_pb_row_inner global_module="%d" saved_tabs="all"][et_pb_column_inner type="4_4" saved_specialty_column_type="1_2"][et_pb_text]<p>Stale page copy.</p>[/et_pb_text][/et_pb_column_inner][/et_pb_row_inner][/et_pb_column][/et_pb_section]', $layout ) );
+
+		$this->assertStringContainsString( 'Synced row lorem.', $markup );
 		$this->assertStringNotContainsString( 'Stale page copy.', $markup );
 	}
 
@@ -121,7 +180,7 @@ class ParserTest extends TestCase {
 
 		$this->set_content( $layout, sprintf( '[et_pb_section global_module="%1$d"][et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>Loop lorem.</p>[/et_pb_text][et_pb_section global_module="%1$d"][/et_pb_section][/et_pb_column][/et_pb_row][/et_pb_section]', $layout ) );
 
-		$markup = $this->markup( sprintf( '[et_pb_section global_module="%d"][/et_pb_section]', $layout ) );
+		$markup = $this->markup( sprintf( '[et_pb_section global_module="%d" saved_tabs="all"][/et_pb_section]', $layout ) );
 
 		$this->assertSame( 1, substr_count( $markup, 'Loop lorem.' ) );
 	}

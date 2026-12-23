@@ -66,6 +66,25 @@ class ConvertTest extends TestCase {
 	}
 
 	/**
+	 * With `--classic`, a `[caption]` shortcode on its own line is not in a
+	 * paragraph, as `shortcode_unautop()` takes the paragraph away on
+	 * display. The caption box gets no empty paragraphs.
+	 *
+	 * @return void
+	 */
+	public function test_convert_classic_caption_gets_no_empty_paragraphs(): void {
+		$id = $this->insert_post( "Lorem ipsum.\n\n[caption id=\"attachment_100\" align=\"aligncenter\" width=\"300\"]<img src=\"https://example.com/lorem.jpg\" alt=\"\" width=\"300\" height=\"200\" /> Lorem caption.[/caption]\n\nDolor sit." );
+
+		$statuses = $this->convert( [ $id ], [ 'classic' => true ] );
+		$blocks   = array_values( array_filter( parse_blocks( $this->stored_content( $id ) ), fn( array $block ) => null !== $block['blockName'] ) );
+
+		$this->assertSame( 'converted', $statuses[ $id ] );
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringContainsString( 'wp-caption', $blocks[1]['attrs']['className'] );
+		$this->assertStringNotContainsString( '<p></p>', $this->stored_content( $id ) );
+	}
+
+	/**
 	 * With `--classic`, a classic post converts and keeps a backup, and
 	 * `reset` restores the original content byte for byte.
 	 *

@@ -226,16 +226,60 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A single shortcode converts to a Shortcode block.
+	 * A single shortcode converts to a Shortcode block in a Group.
 	 *
 	 * @return void
 	 */
 	public function test_code_single_shortcode_becomes_shortcode_block(): void {
 		$specs = $this->specs( '[et_pb_code][lorem id="1"]ipsum[/lorem][/et_pb_code]' );
 
-		$this->assertSame( 'core/shortcode', $specs[0]['name'] );
-		$this->assertSame( '[lorem id="1"]ipsum[/lorem]', $specs[0]['attributes']['text'] );
+		$this->assertSame( [ 'core/group' ], $this->names( $specs ) );
+		$this->assertSame( [ 'type' => 'default' ], $specs[0]['attributes']['layout'] );
+		$this->assertSame( [ 'core/shortcode' ], $this->names( $specs[0]['innerBlocks'] ) );
+		$this->assertSame( '[lorem id="1"]ipsum[/lorem]', $specs[0]['innerBlocks'][0]['attributes']['text'] );
 		$this->assertStringContainsString( '<!-- wp:shortcode -->' . "\n" . '[lorem id="1"]ipsum[/lorem]' . "\n" . '<!-- /wp:shortcode -->', $this->markup( '[et_pb_code][lorem id="1"]ipsum[/lorem][/et_pb_code]' ) );
+	}
+
+	/**
+	 * A shortcode that prints nothing still leaves the code module's Group
+	 * after the module before it, so that module is not the last child of
+	 * its column and keeps the space below it.
+	 *
+	 * @return void
+	 */
+	public function test_code_shortcode_that_prints_nothing_keeps_an_element(): void {
+		add_shortcode( 'lorem_empty', '__return_empty_string' );
+
+		$markup = $this->markup( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_post_title meta="off" featured_image="off" custom_margin="20px||||false|false"][/et_pb_post_title][et_pb_code][lorem_empty id="1"][/et_pb_code][/et_pb_column][/et_pb_row][/et_pb_section]' );
+		$html   = (string) apply_filters( 'the_content', $markup );
+
+		remove_shortcode( 'lorem_empty' );
+
+		$document = new \DOMDocument();
+		$document->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>', LIBXML_NOERROR );
+
+		$kids = [];
+
+		foreach ( ( new \DOMXPath( $document ) )->query( '//div[contains(@style, "margin-top:20px")]/../*' ) as $child ) {
+			$kids[] = $child instanceof \DOMElement ? $child->getAttribute( 'class' ) : '';
+		}
+
+		$this->assertCount( 2, $kids );
+		$this->assertStringContainsString( 'wp-block-group', $kids[1] );
+	}
+
+	/**
+	 * A code module that has its own Group, such as for a module class,
+	 * holds the Shortcode block in that Group only.
+	 *
+	 * @return void
+	 */
+	public function test_code_shortcode_with_module_class_has_one_group(): void {
+		$specs = $this->specs( '[et_pb_code module_class="lorem-code"][ipsum][/et_pb_code]' );
+
+		$this->assertSame( [ 'core/group' ], $this->names( $specs ) );
+		$this->assertSame( 'lorem-code', $specs[0]['attributes']['className'] );
+		$this->assertSame( [ 'core/shortcode' ], $this->names( $specs[0]['innerBlocks'] ) );
 	}
 
 	/**
@@ -250,12 +294,55 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An empty code module converts to nothing.
+	 * An empty code module converts to an empty Group, as Divi prints its
+	 * element too.
 	 *
 	 * @return void
 	 */
-	public function test_empty_code_converts_to_nothing(): void {
-		$this->assertSame( [], $this->specs( '[et_pb_code]   [/et_pb_code]' ) );
+	public function test_empty_code_becomes_empty_group(): void {
+		$specs = $this->specs( '[et_pb_code]   [/et_pb_code]' );
+
+		$this->assertSame( [ 'core/group' ], $this->names( $specs ) );
+		$this->assertSame( [ 'type' => 'default' ], $specs[0]['attributes']['layout'] );
+		$this->assertSame( [], $specs[0]['innerBlocks'] );
+	}
+
+	/**
+	 * An empty code module with a module class keeps the class on its
+	 * empty Group.
+	 *
+	 * @return void
+	 */
+	public function test_empty_code_with_module_class_keeps_class(): void {
+		$specs = $this->specs( '[et_pb_code module_class="lorem-code"][/et_pb_code]' );
+
+		$this->assertSame( [ 'core/group' ], $this->names( $specs ) );
+		$this->assertSame( 'lorem-code', $specs[0]['attributes']['className'] );
+		$this->assertSame( [], $specs[0]['innerBlocks'] );
+	}
+
+	/**
+	 * An empty code module leaves an element after the module before it, so
+	 * that module is not the last child of its column and keeps the space
+	 * below it.
+	 *
+	 * @return void
+	 */
+	public function test_empty_code_keeps_an_element(): void {
+		$markup = $this->markup( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_post_title meta="off" featured_image="off" custom_margin="20px||||false|false"][/et_pb_post_title][et_pb_code] [/et_pb_code][/et_pb_column][/et_pb_row][/et_pb_section]' );
+		$html   = (string) apply_filters( 'the_content', $markup );
+
+		$document = new \DOMDocument();
+		$document->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>', LIBXML_NOERROR );
+
+		$kids = [];
+
+		foreach ( ( new \DOMXPath( $document ) )->query( '//div[contains(@style, "margin-top:20px")]/../*' ) as $child ) {
+			$kids[] = $child instanceof \DOMElement ? $child->getAttribute( 'class' ) : '';
+		}
+
+		$this->assertCount( 2, $kids );
+		$this->assertStringContainsString( 'wp-block-group', $kids[1] );
 	}
 
 	/**
