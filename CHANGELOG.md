@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-23
+
 ### Changed
 
 - `analyze --coverage --map` lists a contact form's settings when the map's `targets.form` names the form target, also when the form plugin is not active yet. `routes --map` reads the same report, so its picks and gaps include these settings. A run on the imported production site lists the same contact form rows as the migrated copy. `convert` still keeps the contact form as a fallback when the form plugin is not active.
@@ -364,7 +366,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.2...HEAD
+[1.9.2]: https://github.com/s3rgiosan/divi-migration/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/s3rgiosan/divi-migration/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/s3rgiosan/divi-migration/compare/1.8.1...1.9.0
 [1.8.1]: https://github.com/s3rgiosan/divi-migration/compare/1.8.0...1.8.1
