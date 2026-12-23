@@ -62,7 +62,9 @@ class CLI extends BaseModule {
 	 * the conversion report says so), `ignored-meta` (a builder setting
 	 * without a visual effect) or `ignored` (no rule reads it). A module
 	 * without a rule, or whose rule has no target and falls back, is
-	 * `no-rule`. A module that the map skips or replaces is `handled`, and
+	 * `no-rule`. A contact form lists its settings when the map names its
+	 * form target, also when the form plugin is not active.
+	 * A module that the map skips or replaces is `handled`, and
 	 * the modules and text inside it have no rows. A rule that converts into
 	 * a target, such as a carousel, declares only the settings that the
 	 * target keeps. Responsive, hover and sticky values have a row per
