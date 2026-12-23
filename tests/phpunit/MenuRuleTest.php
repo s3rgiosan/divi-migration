@@ -65,7 +65,8 @@ class MenuRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A menu that no location holds adds no binding.
+	 * A menu that no location holds adds no binding. Without items, the
+	 * block has no inner blocks.
 	 *
 	 * @return void
 	 */
@@ -76,6 +77,51 @@ class MenuRuleTest extends WP_UnitTestCase {
 		$spec = $this->convert( '[et_pb_menu menu_id="' . $other . '"][/et_pb_menu]' );
 
 		$this->assertArrayNotHasKey( '__unstableLocation', $spec['attributes'] );
+		$this->assertSame( [], $spec['innerBlocks'] );
+	}
+
+	/**
+	 * With classic menus, a menu module names its classic menu in a class,
+	 * also when the menu has no location, and gets no menu items. A menu
+	 * with a location keeps the location too. A module without a menu ID, a
+	 * menu ID that is not a menu, and Navigation menus get no class.
+	 *
+	 * @return void
+	 */
+	public function test_classic_menu_class_names_the_menu(): void {
+		$located = $this->assign_menu( 'lorem-primary', 'Lorem menu' );
+		$other   = wp_create_nav_menu( 'Ipsum menu' );
+
+		wp_update_nav_menu_item(
+			$other,
+			0,
+			[
+				'menu-item-title'  => 'Lorem',
+				'menu-item-url'    => 'https://example.com/lorem/',
+				'menu-item-status' => 'publish',
+			]
+		);
+
+		$unlocated = $this->convert( '[et_pb_menu menu_id="' . $other . '" module_class="lorem-nav"][/et_pb_menu]' );
+
+		$this->assertSame( 'divi-classic-menu-' . $other . ' lorem-nav', $unlocated['attributes']['className'] );
+		$this->assertArrayNotHasKey( '__unstableLocation', $unlocated['attributes'] );
+		$this->assertSame( [], $unlocated['innerBlocks'] );
+
+		$with_location = $this->convert( '[et_pb_fullwidth_menu menu_id="' . $located . '" active_link_color="#112233"][/et_pb_fullwidth_menu]' );
+
+		$this->assertSame( 'divi-classic-menu-' . $located . ' has-divi-current-link-color divi-current-link-color-112233', $with_location['attributes']['className'] );
+		$this->assertSame( 'lorem-primary', $with_location['attributes']['__unstableLocation'] );
+
+		$this->assertArrayNotHasKey( 'className', $this->convert( '[et_pb_menu][/et_pb_menu]' )['attributes'] );
+		$this->assertArrayNotHasKey( 'className', $this->convert( '[et_pb_menu menu_id="999999"][/et_pb_menu]' )['attributes'] );
+		$this->assertArrayNotHasKey( 'className', $this->convert( '[et_pb_menu menu_id="' . $other . '"][/et_pb_menu]', 'navigation' )['attributes'] );
+
+		$converter = Converter::create();
+		$markup    = $converter->serializer()->serialize( $converter->convert_content( '[et_pb_menu menu_id="' . $other . '"][/et_pb_menu]' ) );
+
+		$this->assertStringContainsString( '"className":"divi-classic-menu-' . $other . '"', $markup );
+		$this->assertStringEndsWith( '/-->', trim( $markup ) );
 	}
 
 	/**

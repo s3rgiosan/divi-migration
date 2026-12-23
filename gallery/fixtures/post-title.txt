@@ -1,4 +1,8 @@
 [et_pb_section][et_pb_row][et_pb_column type="4_4"]
 [et_pb_post_title module_class="dmg-post-title-default" featured_image="off"][/et_pb_post_title]
 [et_pb_post_title module_class="dmg-post-title-styled" meta="off" featured_image="off" text_orientation="center" title_font_size="44px" title_text_color="#8a2be2" background_color="#f2f4f7" custom_padding="40px||40px||false|false"][/et_pb_post_title]
+[/et_pb_column][/et_pb_row][et_pb_row][et_pb_column type="1_3"]
+[et_pb_post_title module_class="dmg-post-title-third" meta="off" featured_image="off"][/et_pb_post_title]
+[/et_pb_column][et_pb_column type="2_3"]
+[et_pb_text]<p>Lorem ipsum dolor sit amet.</p>[/et_pb_text]
 [/et_pb_column][/et_pb_row][/et_pb_section]

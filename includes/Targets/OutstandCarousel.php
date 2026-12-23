@@ -52,6 +52,11 @@ class OutstandCarousel implements CarouselTarget {
 			]
 		);
 
+		// With an aspect ratio, the block fits each slide's image to the slide width and height.
+		if ( '' !== $carousel->aspect_ratio ) {
+			$attributes['aspectRatio'] = $carousel->aspect_ratio;
+		}
+
 		return [ Spec::block( 'outstand/carousel', $attributes, $inner ) ];
 	}
 

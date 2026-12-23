@@ -199,10 +199,15 @@ function collect( { properties, roles, perRole, containers } ) {
 	// Replaced and form elements end a run of loose text, as an image does in a caption box.
 	const breaks = new Set( [ 'IMG', 'PICTURE', 'VIDEO', 'AUDIO', 'IFRAME', 'SVG', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON' ] );
 
-	// Returns the runs of text and inline elements in the containers of a case. A run needs text of its own.
+	/*
+	 * Returns the runs of text and inline elements in the containers of a
+	 * case. A run needs text of its own. A container shown inline is part
+	 * of the run of the box around it, so it has no runs of its own.
+	 */
 	const textRuns = ( root ) => {
 		const runs = [];
-		const blocks = [ ...( root.matches( containers ) ? [ root ] : [] ), ...root.querySelectorAll( containers ) ];
+		const blocks = [ ...( root.matches( containers ) ? [ root ] : [] ), ...root.querySelectorAll( containers ) ]
+			.filter( ( block ) => 'inline' !== getComputedStyle( block ).display );
 
 		for ( const block of blocks ) {
 			let run = [];
@@ -232,7 +237,41 @@ function collect( { properties, roles, perRole, containers } ) {
 		return runs;
 	};
 
-	// Describes a run of loose text as its anonymous block box: the container's content width, no box model of its own.
+	/*
+	 * Counts the lines of a range: its client rects, grouped by vertical
+	 * overlap. A rect that starts below the bottom of the current line
+	 * starts a new line.
+	 */
+	const countLines = ( range ) => {
+		const rects = Array.from( range.getClientRects() )
+			.filter( ( item ) => item.height > 0 )
+			.sort( ( a, b ) => a.top - b.top );
+		let lines = 0;
+		let bottom = -Infinity;
+
+		for ( const item of rects ) {
+			if ( item.top >= bottom - 1 ) {
+				lines++;
+				bottom = item.bottom;
+			} else {
+				bottom = Math.max( bottom, item.bottom );
+			}
+		}
+
+		return lines;
+	};
+
+	/*
+	 * Describes a run of loose text as its anonymous block box: the
+	 * container's content width, no box model of its own. The height is the
+	 * height of the line boxes, as for a paragraph with the same text: the
+	 * number of lines times the container's line height. A range box holds
+	 * only the glyph boxes, without the half-leading above the first line
+	 * and below the last line. With `line-height: normal`, the line box is
+	 * the glyph box, so the height is the range box height. When the run is
+	 * all of the container's content, the container is the box of the text,
+	 * as a paragraph is, so the run has the container's margins.
+	 */
 	const describeRun = ( { block, nodes } ) => {
 		const range = document.createRange();
 
@@ -242,13 +281,18 @@ function collect( { properties, roles, perRole, containers } ) {
 		const rect = range.getBoundingClientRect();
 		const blockRect = block.getBoundingClientRect();
 		const computed = getComputedStyle( block );
+		const lineHeight = parseFloat( computed.getPropertyValue( 'line-height' ) );
+		const height = Number.isFinite( lineHeight ) ? countLines( range ) * lineHeight : rect.height;
 		const side = ( name ) => parseFloat( computed.getPropertyValue( name ) ) || 0;
+		const whole = nodes.length === block.childNodes.length;
 		const styles = {};
 
 		for ( const property of properties ) {
 			let value = computed.getPropertyValue( property );
 
-			if ( /^(padding|margin)-/.test( property ) || /^border-.+-(width|radius)$/.test( property ) ) {
+			const ownMargin = whole && /^margin-/.test( property );
+
+			if ( ! ownMargin && ( /^(padding|margin)-/.test( property ) || /^border-.+-(width|radius)$/.test( property ) ) ) {
 				value = '0px';
 			} else if ( /^border-.+-style$/.test( property ) || 'background-image' === property || 'box-shadow' === property ) {
 				value = 'none';
@@ -269,7 +313,7 @@ function collect( { properties, roles, perRole, containers } ) {
 			box: {
 				x: round( blockRect.left + side( 'border-left-width' ) + side( 'padding-left' ) + window.scrollX ),
 				width: round( block.clientWidth - side( 'padding-left' ) - side( 'padding-right' ) ),
-				height: round( rect.height ),
+				height: round( height ),
 			},
 			styles,
 		};

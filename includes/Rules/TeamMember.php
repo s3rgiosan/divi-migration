@@ -141,9 +141,9 @@ class TeamMember extends Module implements Covered {
 
 		$style = new StyleSet();
 		$this->design( $node, $style, $converter->presets, [], $converter );
-		$this->background_layout( $node, $style, $converter->presets );
+		$layout = $this->background_layout( $node, $style, $converter->presets );
 
-		return $this->wrap( $node, [ Spec::block( 'core/group', $this->group_attributes( $node, $style ), $inner ) ], new StyleSet() );
+		return $this->wrap( $node, [ Spec::block( 'core/group', $this->group_attributes( $node, $style, $layout ), $inner ) ], new StyleSet() );
 	}
 
 	/**

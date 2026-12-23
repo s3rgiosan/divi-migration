@@ -45,6 +45,29 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Returns the first block of a name in a tree of specs.
+	 *
+	 * @param array[] $specs Block specs.
+	 * @param string  $name  Block name.
+	 * @return array|null
+	 */
+	private function find_block( array $specs, string $name ): ?array {
+		foreach ( $specs as $spec ) {
+			if ( $name === $spec['name'] ) {
+				return $spec;
+			}
+
+			$found = $this->find_block( $spec['innerBlocks'] ?? [], $name );
+
+			if ( null !== $found ) {
+				return $found;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * A button converts to a Buttons block with one Button that has the
 	 * escaped text and the URL.
 	 *
@@ -359,8 +382,11 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A post title module shows the title, the meta group and the featured
-	 * image below by default.
+	 * A post title module shows the title, the meta line and the featured
+	 * image below by default. The meta line holds Divi's texts: "by" before
+	 * the author, a "|" between the items, the date in Divi's date format and
+	 * the comments texts for the theme kit. The categories and the comments
+	 * count hold their own separator.
 	 *
 	 * @return void
 	 */
@@ -371,10 +397,87 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'core/post-title', 'core/group', 'core/post-featured-image' ], $this->names( $specs[0]['innerBlocks'] ) );
 		$this->assertSame( 1, $specs[0]['innerBlocks'][0]['attributes']['level'] );
 
-		$meta = array_map( fn( $spec ) => $spec['name'], $specs[0]['innerBlocks'][1]['innerBlocks'] );
+		$meta = array_map( fn( $spec ) => 'core/html' === $spec['name'] ? $spec['attributes']['content'] : $spec['name'], $specs[0]['innerBlocks'][1]['innerBlocks'] );
 
-		$this->assertSame( [ 'core/post-author-name', 'core/post-date', 'core/post-terms', 'core/post-comments-link' ], $meta );
-		$this->assertSame( 'category', $specs[0]['innerBlocks'][1]['innerBlocks'][2]['attributes']['term'] );
+		$this->assertSame( [ 'by', 'core/post-author-name', '|', 'core/post-date', 'core/post-terms', 'core/post-comments-count' ], $meta );
+		$this->assertSame( 'is-divi-post-meta', $specs[0]['innerBlocks'][1]['attributes']['className'] );
+		$this->assertSame( 'M j, Y', $specs[0]['innerBlocks'][1]['innerBlocks'][3]['attributes']['format'] );
+		$this->assertSame( 'category', $specs[0]['innerBlocks'][1]['innerBlocks'][4]['attributes']['term'] );
+		$this->assertSame( '| ', $specs[0]['innerBlocks'][1]['innerBlocks'][4]['attributes']['prefix'] );
+		$this->assertSame(
+			[
+				'zero'   => '0 comments',
+				'one'    => '1 comment',
+				'more'   => '%s comments',
+				'link'   => true,
+				'prefix' => '|',
+			],
+			$specs[0]['innerBlocks'][1]['innerBlocks'][5]['attributes']['metadata']['diviComments']
+		);
+		$this->assertSame( 'd/m/Y', $this->specs( '[et_pb_post_title date_format="d/m/Y"][/et_pb_post_title]' )[0]['innerBlocks'][1]['innerBlocks'][3]['attributes']['format'] );
+	}
+
+	/**
+	 * The meta group and its links get Divi's meta color #666 on the default
+	 * light background. A light text color (dark background) or a meta text
+	 * color of the module gets no color.
+	 *
+	 * @return void
+	 */
+	public function test_post_title_meta_color(): void {
+		$color = Converter::create()->presets->color( '#666666' );
+		$meta  = fn( string $attrs ) => $this->specs( '[et_pb_post_title ' . $attrs . '][/et_pb_post_title]' )[0]['innerBlocks'][1]['attributes']['style'] ?? [];
+
+		$default = $meta( '' );
+
+		$this->assertSame( $color, $default['color']['text'] );
+		$this->assertSame( $color, $default['elements']['link']['color']['text'] );
+		$this->assertSame( $color, $meta( 'text_color="dark"' )['color']['text'] );
+		$this->assertArrayNotHasKey( 'color', $meta( 'text_color="light"' ) );
+		$this->assertArrayNotHasKey( 'elements', $meta( 'text_color="light"' ) );
+		$this->assertArrayNotHasKey( 'color', $meta( 'meta_text_color="#123456"' ) );
+	}
+
+	/**
+	 * The title has the kit class for Divi's 26px and 18px. When the Divi
+	 * site changes the heading size, the title gets that size at every
+	 * width, unless the module sets a title size or the title is in a
+	 * narrow column. The tablet and phone heading sizes do not reach the
+	 * title.
+	 *
+	 * @return void
+	 */
+	public function test_post_title_size(): void {
+		$title   = fn( string $attrs = '' ) => $this->specs( '[et_pb_post_title ' . $attrs . '][/et_pb_post_title]' )[0]['innerBlocks'][0]['attributes'];
+		$presets = Converter::create()->presets;
+
+		$this->assertSame( 'is-divi-post-title', $title()['className'] );
+		$this->assertArrayNotHasKey( 'fontSize', $title()['style']['typography'] );
+
+		update_option( 'et_divi', [ 'tablet_header_font_size' => '20' ] );
+
+		$this->assertArrayNotHasKey( 'fontSize', $title()['style']['typography'] );
+
+		update_option(
+			'et_divi',
+			[
+				'body_header_size'        => '24',
+				'tablet_header_font_size' => '20',
+				'phone_header_font_size'  => '18',
+			]
+		);
+
+		$this->assertSame( $presets->font_size( '24px' ), $title()['style']['typography']['fontSize'] );
+		$this->assertArrayNotHasKey( '@tablet', $title()['style'] );
+		$this->assertArrayNotHasKey( '@mobile', $title()['style'] );
+		$this->assertSame( $presets->font_size( '40px' ), $title( 'title_font_size="40px"' )['style']['typography']['fontSize'] );
+
+		$in_column = fn( string $type, string $other ) => $this->specs( '[et_pb_section][et_pb_row][et_pb_column type="' . $type . '"][et_pb_post_title][/et_pb_post_title][/et_pb_column][et_pb_column type="' . $other . '"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' );
+		$found     = fn( array $specs ) => $this->find_block( $specs, 'core/post-title' )['attributes']['style']['typography'];
+
+		$this->assertArrayNotHasKey( 'fontSize', $found( $in_column( '1_3', '2_3' ) ) );
+		$this->assertArrayNotHasKey( 'fontSize', $found( $in_column( '1_4', '3_4' ) ) );
+		$this->assertSame( $presets->font_size( '24px' ), $found( $in_column( '1_2', '1_2' ) )['fontSize'] );
 	}
 
 	/**
@@ -398,9 +501,9 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 		$some = $this->specs( '[et_pb_post_title author="off" categories="off"][/et_pb_post_title]' );
 		$none = $this->specs( '[et_pb_post_title author="off" date="off" categories="off" comments="off"][/et_pb_post_title]' );
 
-		$meta = array_map( fn( $spec ) => $spec['name'], $some[0]['innerBlocks'][1]['innerBlocks'] );
+		$meta = array_map( fn( $spec ) => 'core/html' === $spec['name'] ? $spec['attributes']['content'] : $spec['name'], $some[0]['innerBlocks'][1]['innerBlocks'] );
 
-		$this->assertSame( [ 'core/post-date', 'core/post-comments-link' ], $meta );
+		$this->assertSame( [ 'core/post-date', 'core/post-comments-count' ], $meta );
 		$this->assertSame( [ 'core/post-title', 'core/post-featured-image' ], $this->names( $none[0]['innerBlocks'] ) );
 	}
 
@@ -430,7 +533,8 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'center', $title['textAlign'] );
 		$this->assertSame( 'uppercase', $title['textTransform'] );
-		$this->assertSame( 'center', $specs[0]['innerBlocks'][1]['attributes']['layout']['justifyContent'] );
+		$this->assertSame( 'is-divi-post-meta has-text-align-center', $specs[0]['innerBlocks'][1]['attributes']['className'] );
+		$this->assertSame( 'is-divi-post-meta', $this->specs( '[et_pb_post_title][/et_pb_post_title]' )[0]['innerBlocks'][1]['attributes']['className'] );
 	}
 
 	/**
@@ -441,8 +545,8 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	public function test_post_title_markup_holds_post_blocks(): void {
 		$markup = $this->markup( '[et_pb_post_title][/et_pb_post_title]' );
 
-		$this->assertStringContainsString( '<!-- wp:post-title {"level":1,"style":{"typography":{"textAlign":"left"}}} /-->', $markup );
-		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category"} /-->', $markup );
+		$this->assertStringContainsString( '<!-- wp:post-title {"level":1,"style":{"typography":{"textAlign":"left"}},"className":"is-divi-post-title"} /-->', $markup );
+		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category","prefix":"| "} /-->', $markup );
 		$this->assertLessThan( strpos( $markup, '<!-- wp:post-featured-image /-->' ), strpos( $markup, '<!-- wp:post-title ' ) );
 	}
 }

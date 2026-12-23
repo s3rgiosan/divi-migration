@@ -1,0 +1,10 @@
+/*
+ * The meta line of a post (`.is-divi-post-meta`) in a Blog or Post Title
+ * module is one line of text: its blocks are inline, and the spaces between
+ * the blocks separate them.
+ */
+.wp-block-group.is-divi-post-meta > * {
+	display: inline;
+	margin: 0;
+	padding: 0;
+}

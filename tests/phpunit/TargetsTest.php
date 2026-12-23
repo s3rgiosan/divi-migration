@@ -201,6 +201,22 @@ class TargetsTest extends TestCase {
 	}
 
 	/**
+	 * The carousel block gets a slide aspect ratio only when the data has
+	 * one.
+	 *
+	 * @return void
+	 */
+	public function test_outstand_carousel_aspect_ratio(): void {
+		$slide = new Slide( [], [], [], [] );
+		$build = fn( string $ratio ) => ( new OutstandCarousel() )->build(
+			new CarouselData( [ $slide ], false, 0, false, '', false, false, '', '', false, [], $ratio )
+		)[0]['attributes'];
+
+		$this->assertArrayNotHasKey( 'aspectRatio', $build( '' ) );
+		$this->assertSame( '16/9', $build( '16/9' )['aspectRatio'] );
+	}
+
+	/**
 	 * The group of covers gets the classes that the theme kit styles, in
 	 * front of the slider's own classes.
 	 *

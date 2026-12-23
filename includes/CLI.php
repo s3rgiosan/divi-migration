@@ -1549,7 +1549,7 @@ class CLI extends BaseModule {
 			WP_CLI::success( sprintf( 'Wrote %d files to %s.', $written, $options['theme_dir'] ) );
 		}
 
-		foreach ( $kit->instructions( $options ) as $line ) {
+		foreach ( [ ...$kit->instructions( $options ), ...$kit->slide_title_instructions( Settings::from_options() ) ] as $line ) {
 			WP_CLI::log( $line );
 		}
 	}

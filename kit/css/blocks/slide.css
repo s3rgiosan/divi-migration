@@ -5,42 +5,64 @@
  * less, except 3/8, is 18px. On tablets, the other titles are weight 500, and
  * the other h2 titles 26px. On phones, every h2 title is 20px. A size or
  * weight that the slide sets on the block wins.
+ *
+ * The Divi customizer's header size changes the sizes through the
+ * `slideTitleSize`, `slideTitleSizeTablet` and `slideTitleSizePhone` values
+ * of `settings.custom.diviCompat`. Leave a value out where Divi keeps its
+ * default. The desktop size applies to the titles that are 46px here, also
+ * on tablets and phones when the title is not an h2. A tablet size applies
+ * to every title on tablets, and to the titles that are not h2 on phones,
+ * unless a phone size is set. The selectors have two classes, so the titles
+ * keep these sizes in a narrow column.
  */
-.is-divi-slide-title {
-	font-size: 46px;
+.wp-block-heading.is-divi-slide-title {
+	font-size: var(--wp--custom--divi-compat--slide-title-size, 46px);
 	font-weight: 300;
 }
 
-h2.is-divi-slide-title-medium {
+h2.is-divi-slide-title.is-divi-slide-title-medium {
 	font-size: 26px;
 	font-weight: 400;
 }
 
-h2.is-divi-slide-title-small {
+h2.is-divi-slide-title.is-divi-slide-title-small {
 	font-size: 22px;
 	font-weight: 400;
 }
 
 @media (min-width: 981px) and (max-width: 1100px) {
 
-	h2.is-divi-slide-title-compact {
+	h2.is-divi-slide-title.is-divi-slide-title-compact {
 		font-size: 18px;
 	}
 }
 
 @media (max-width: 980px) {
 
-	.is-divi-slide-title:not(h2),
-	.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small) {
+	.wp-block-heading.is-divi-slide-title:not(h2),
+	.wp-block-heading.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small) {
 		font-weight: 500;
 	}
 
-	h2.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small) {
-		font-size: 26px;
+	.wp-block-heading.is-divi-slide-title:not(h2) {
+		font-size: var(--wp--custom--divi-compat--slide-title-size-tablet, var(--wp--custom--divi-compat--slide-title-size, 46px));
+	}
+
+	h2.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small),
+	h2.is-divi-slide-title.is-divi-slide-title-medium {
+		font-size: var(--wp--custom--divi-compat--slide-title-size-tablet, 26px);
+	}
+
+	h2.is-divi-slide-title.is-divi-slide-title-small {
+		font-size: var(--wp--custom--divi-compat--slide-title-size-tablet, 22px);
 	}
 }
 
 @media (max-width: 767px) {
+
+	.wp-block-heading.is-divi-slide-title:not(h2) {
+		font-size: var(--wp--custom--divi-compat--slide-title-size-phone, var(--wp--custom--divi-compat--slide-title-size-tablet, var(--wp--custom--divi-compat--slide-title-size, 46px)));
+	}
 
 	h2.is-divi-slide-title.is-divi-slide-title {
 		font-size: 20px;

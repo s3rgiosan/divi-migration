@@ -311,7 +311,7 @@ class SharedModuleSettingsTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $title['level'] );
 		$this->assertSame( '0 1px 5px rgba(0,0,0,.1)', $card['style']['shadow'] );
 
-		$meta = array_values( array_filter( $this->find( $grid, 'core/group' ), fn( array $group ) => 'flex' === ( $group['attributes']['layout']['type'] ?? '' ) ) )[0]['attributes'];
+		$meta = array_values( array_filter( $this->find( $grid, 'core/group' ), fn( array $group ) => 'is-divi-post-meta' === ( $group['attributes']['className'] ?? '' ) ) )[0]['attributes'];
 
 		$this->assertStringContainsString( '112233', wp_json_encode( $meta['style']['color']['text'] ) );
 

@@ -77,7 +77,7 @@ class Blurb extends Module implements Covered {
 
 		$style = new StyleSet();
 		$this->design( $node, $style, $presets, [], $converter );
-		$this->background_layout( $node, $style, $presets );
+		$layout = $this->background_layout( $node, $style, $presets );
 
 		if ( $node->is_on( 'use_icon' ) ) {
 			$this->note_unconverted( $node, $converter, 'icon font', [ 'font_icon' ] );
@@ -122,7 +122,7 @@ class Blurb extends Module implements Covered {
 				),
 			];
 
-		$attributes = array_replace_recursive( $this->group_attributes( $node, $style ), $this->content_layout( $node ) );
+		$attributes = array_replace_recursive( $this->group_attributes( $node, $style, $layout ), $this->content_layout( $node ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
 	}

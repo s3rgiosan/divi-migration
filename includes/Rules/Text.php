@@ -37,7 +37,7 @@ class Text extends Module implements Covered {
 		$this->design( $node, $wrapper, $presets, [], $converter );
 		$this->typography( $node, 'text', $wrapper, $presets );
 		$this->inherited_line_height( $node, $wrapper, $converter );
-		$this->background_layout( $node, $wrapper, $presets );
+		$layout = $this->background_layout( $node, $wrapper, $presets );
 		$this->links( $node, $wrapper, $converter );
 
 		$apply = $this->heading_styles( $node, $converter );
@@ -89,7 +89,7 @@ class Text extends Module implements Covered {
 			}
 		);
 
-		$attributes = $this->with_text_shadow( $node, 'text', $this->common_attributes( $node, $converter->settings->class_name( 'text' ) ), $presets );
+		$attributes = $this->with_text_shadow( $node, 'text', $this->common_attributes( $node, trim( $converter->settings->class_name( 'text' ) . ' ' . $layout ) ), $presets );
 
 		return $this->wrap( $node, $specs, $wrapper, $attributes );
 	}

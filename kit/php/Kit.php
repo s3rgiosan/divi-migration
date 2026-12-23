@@ -7,6 +7,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/BlockStyles.php';
 require_once __DIR__ . '/Buttons.php';
 require_once __DIR__ . '/ColumnBackground.php';
+require_once __DIR__ . '/CommentCounts.php';
 require_once __DIR__ . '/Comments.php';
 require_once __DIR__ . '/Excerpts.php';
 require_once __DIR__ . '/ImageSizes.php';
@@ -25,6 +26,7 @@ class Kit {
 		BlockStyles::class,
 		Buttons::class,
 		ColumnBackground::class,
+		CommentCounts::class,
 		Comments::class,
 		Excerpts::class,
 		ImageSizes::class,

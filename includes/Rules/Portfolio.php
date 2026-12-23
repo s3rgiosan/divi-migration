@@ -74,6 +74,12 @@ class Portfolio extends Module implements Covered {
 	const META_FONT_SIZE = '14px';
 
 	/**
+	 * Size of a grid project title as a multiple of the heading size
+	 * option, in Divi's customizer rules.
+	 */
+	const GRID_TITLE_FACTOR = 0.53;
+
+	/**
 	 * Divi's space above the categories.
 	 */
 	const META_GAP = '0.4em';
@@ -110,6 +116,10 @@ class Portfolio extends Module implements Covered {
 			$title_style->set_value( [ 'spacing', 'margin', 'top' ], self::TITLE_GAP );
 
 			$this->typography( $node, 'title', $title_style, $presets );
+
+			if ( $is_grid ) {
+				$this->header_rule_size( $node, 'title', $title_style, $converter, self::GRID_TITLE_FACTOR );
+			}
 
 			$card[] = Spec::block(
 				'core/post-title',

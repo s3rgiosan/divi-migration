@@ -118,11 +118,11 @@ class FullwidthHeader extends Module implements Covered {
 		$style = new StyleSet();
 		$this->padding( $node, $style, $fullscreen );
 		$this->design( $node, $style, $presets, $is_cover ? [ 'background', 'padding', 'height' ] : [ 'background', 'padding' ], $converter );
-		$this->background_layout( $node, $style, $presets, 'dark' );
+		$layout = $this->background_layout( $node, $style, $presets, 'dark' );
 
 		$inner = $this->container( $node, $converter, $align, $fullscreen );
 
-		$attributes = array_merge( $this->common_attributes( $node ), [ 'align' => 'full' ] );
+		$attributes = array_merge( $this->common_attributes( $node, $layout ), [ 'align' => 'full' ] );
 
 		if ( $is_cover ) {
 			$block = Spec::block( 'core/cover', array_merge( $attributes, $this->cover_attributes( $node, $background, $style, $fullscreen ) ), $inner );

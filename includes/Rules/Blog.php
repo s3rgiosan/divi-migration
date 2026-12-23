@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\DiviText;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
@@ -72,10 +73,31 @@ class Blog extends Module implements Covered {
 
 	/**
 	 * Class of a full-width post list. The theme kit gives it the 42px
-	 * space from 981px to 1100px, which the viewport style keys cannot
-	 * express.
+	 * space from 981px to 1100px, and gives its post titles 18px at 767px
+	 * and below and 16px at 479px and below, which the viewport style keys
+	 * cannot express.
 	 */
 	const FULLWIDTH_CLASS = 'is-divi-post-list';
+
+	/**
+	 * Class of a post grid. The theme kit gives its post titles Divi's
+	 * 18px, and 16px at 479px and below, which the viewport style keys
+	 * cannot express.
+	 */
+	const GRID_CLASS = 'is-divi-blog-grid';
+
+	/**
+	 * Size of a grid post title, and of a post title in a 1/3 or 1/4
+	 * column, as a multiple of the heading size option, in Divi's
+	 * customizer rules.
+	 */
+	const GRID_TITLE_FACTOR = 0.6;
+
+	/**
+	 * Divi's column types whose post titles get the customizer size of a
+	 * grid post title.
+	 */
+	const NARROW_TITLE_COLUMNS = [ '1_3', '1_4' ];
 
 	/**
 	 * Divi's space between grid columns.
@@ -155,6 +177,17 @@ class Blog extends Module implements Covered {
 	const META_GAP = '6px';
 
 	/**
+	 * Divi's default date format of the meta line.
+	 */
+	const META_DATE_FORMAT = 'M j, Y';
+
+	/**
+	 * Class of the page links when WP-PageNavi numbers the pages. The theme
+	 * kit gives them Divi's look of the WP-PageNavi links.
+	 */
+	const PAGENAVI_CLASS = 'is-divi-pagenavi';
+
+	/**
 	 * Margins that take a grid card's image to the card's edges, over its
 	 * padding and border, with 30px below: the 29px bottom margin of Divi's
 	 * image container and the 30px bottom margin of the image link collapse
@@ -174,15 +207,16 @@ class Blog extends Module implements Covered {
 		$presets        = $converter->presets;
 		$fullwidth      = $node->attr( 'fullwidth', 'on' );
 		$show_thumbnail = $node->attr( 'show_thumbnail', 'on' );
-		$show_author    = $node->attr( 'show_author', 'on' );
-		$show_date      = $node->attr( 'show_date', 'on' );
-		$show_category  = $node->attr( 'show_categories', 'on' );
 		$show_excerpt   = $node->attr( 'show_excerpt', 'on' );
 		$show_paging    = $node->attr( 'show_pagination', 'on' );
 		$is_grid        = 'off' === $fullwidth;
 
 		$title_style = new StyleSet();
 		$this->typography( $node, 'header', $title_style, $presets );
+
+		if ( $is_grid || [] !== array_intersect( Column::class_types( $converter->column_types() ), self::NARROW_TITLE_COLUMNS ) ) {
+			$this->header_rule_size( $node, 'header', $title_style, $converter, self::GRID_TITLE_FACTOR );
+		}
 
 		$card = [];
 
@@ -201,15 +235,6 @@ class Blog extends Module implements Covered {
 			);
 		}
 
-		// Divi drops the title's bottom padding at 479px and below; phones here are 767px and below.
-		$title_style->set(
-			[ 'spacing', 'padding', 'bottom' ],
-			[
-				'desktop' => '',
-				'phone'   => '0px',
-			]
-		);
-
 		$card[] = Spec::block(
 			'core/post-title',
 			[
@@ -221,19 +246,7 @@ class Blog extends Module implements Covered {
 
 		$post_text = self::post_text_style( $converter->settings, $presets );
 
-		$meta = [];
-
-		if ( 'off' !== $show_author ) {
-			$meta[] = Spec::block( 'core/post-author-name', [ 'isLink' => true ] );
-		}
-
-		if ( 'off' !== $show_date ) {
-			$meta[] = Spec::block( 'core/post-date', [] );
-		}
-
-		if ( 'off' !== $show_category ) {
-			$meta[] = Spec::block( 'core/post-terms', [ 'term' => 'category' ] );
-		}
+		$meta = $this->meta_items( $node );
 
 		if ( [] !== $meta ) {
 			$meta_style = new StyleSet();
@@ -242,12 +255,11 @@ class Blog extends Module implements Covered {
 			$card[] = Spec::block(
 				'core/group',
 				[
-					'layout' => [ 'type' => 'flex' ],
-					'style'  => array_replace_recursive(
+					'className' => PostMeta::CLASS_NAME,
+					'style'     => array_replace_recursive(
 						[
 							'spacing'    => [
-								'blockGap' => '0.5em',
-								'margin'   => [ 'bottom' => self::META_GAP ],
+								'margin' => [ 'bottom' => self::META_GAP ],
 							],
 							'typography' => [ 'fontSize' => $presets->font_size( self::META_FONT_SIZE ) ],
 							'color'      => [ 'text' => $presets->color( '#666666' ) ],
@@ -284,7 +296,7 @@ class Blog extends Module implements Covered {
 		$template = Spec::block(
 			'core/post-template',
 			array_merge(
-				$is_grid ? [] : [ 'className' => self::FULLWIDTH_CLASS ],
+				[ 'className' => $is_grid ? self::GRID_CLASS : self::FULLWIDTH_CLASS ],
 				[
 					'layout' => $is_grid
 						? [
@@ -310,19 +322,7 @@ class Blog extends Module implements Covered {
 		$inner = [ $template ];
 
 		if ( 'off' !== $show_paging ) {
-			$inner[] = Spec::block(
-				'core/query-pagination',
-				[
-					'layout' => [
-						'type'           => 'flex',
-						'justifyContent' => 'space-between',
-					],
-				],
-				[
-					Spec::block( 'core/query-pagination-previous', [] ),
-					Spec::block( 'core/query-pagination-next', [] ),
-				]
-			);
+			$inner[] = self::pagination();
 		}
 
 		$query = [
@@ -357,6 +357,39 @@ class Blog extends Module implements Covered {
 	}
 
 	/**
+	 * Returns the blocks of a post's meta line, as Divi prints it: Divi's
+	 * "by %s" text with the author, the date in the module's date format,
+	 * the categories and the comments count, with a "|" between the items.
+	 *
+	 * @param Node $node Blog module node.
+	 * @return array[]
+	 */
+	private function meta_items( Node $node ): array {
+		$comments = [];
+
+		if ( $node->is_on( 'show_comments' ) ) {
+			$text     = fn( int $number ) => DiviText::translate_plural( '%s Comment', '%s Comments', $number, 'number of comments' );
+			$comments = PostMeta::comments(
+				[
+					'zero' => $text( 0 ),
+					'one'  => $text( 1 ),
+					'more' => $text( 2 ),
+				],
+				false
+			);
+		}
+
+		return PostMeta::line(
+			[
+				'off' !== $node->attr( 'show_author', 'on' ) ? PostMeta::author( DiviText::translate( 'by %s' ) ) : [],
+				'off' !== $node->attr( 'show_date', 'on' ) ? PostMeta::date( $node->attr( 'meta_date', self::META_DATE_FORMAT ) ) : [],
+				'off' !== $node->attr( 'show_categories', 'on' ) ? PostMeta::categories() : [],
+				$comments,
+			]
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function coverage( string $tag ): array {
@@ -366,7 +399,7 @@ class Blog extends Module implements Covered {
 				->handled( [ 'border_width_all', 'border_style_all', 'border_color_all', 'border_radii' ], Declaration::DESKTOP, 'the border of each grid card; Divi shows none in the list layout' )
 				->noted( self::border_sides(), 'border per side' )
 				->handled( [ 'header_level', 'use_dropshadow', 'border_width_all_fullwidth', 'border_style_all_fullwidth', 'border_color_all_fullwidth', 'border_radii_fullwidth' ] )
-				->handled( [ 'fullwidth', 'show_thumbnail', 'show_author', 'show_date', 'show_categories', 'show_excerpt', 'show_pagination', 'show_content', 'show_more', 'excerpt_length', 'posts_number', 'offset_number', 'include_categories' ] )
+				->handled( [ 'fullwidth', 'show_thumbnail', 'show_author', 'show_date', 'meta_date', 'show_categories', 'show_comments', 'show_excerpt', 'show_pagination', 'show_content', 'show_more', 'excerpt_length', 'posts_number', 'offset_number', 'include_categories' ] )
 				->noted( [ 'use_manual_excerpt' ], 'ignore manual excerpts' ),
 		];
 	}
@@ -624,5 +657,51 @@ class Blog extends Module implements Covered {
 		}
 
 		return $sides;
+	}
+
+	/**
+	 * Returns the page links of the Query Loop.
+	 *
+	 * Divi prints WP-PageNavi's links when the plugin is active, and its own
+	 * older and newer entries links otherwise. With WP-PageNavi, the block
+	 * has the previous arrow, the page numbers and the next arrow, at the
+	 * right, as Divi aligns them.
+	 *
+	 * @return array
+	 */
+	private static function pagination(): array {
+		if ( ! function_exists( 'wp_pagenavi' ) ) {
+			return Spec::block(
+				'core/query-pagination',
+				[
+					'layout' => [
+						'type'           => 'flex',
+						'justifyContent' => 'space-between',
+					],
+				],
+				[
+					Spec::block( 'core/query-pagination-previous', [] ),
+					Spec::block( 'core/query-pagination-next', [] ),
+				]
+			);
+		}
+
+		return Spec::block(
+			'core/query-pagination',
+			[
+				'paginationArrow' => 'chevron',
+				'showLabel'       => false,
+				'className'       => self::PAGENAVI_CLASS,
+				'layout'          => [
+					'type'           => 'flex',
+					'justifyContent' => 'right',
+				],
+			],
+			[
+				Spec::block( 'core/query-pagination-previous', [] ),
+				Spec::block( 'core/query-pagination-numbers', [] ),
+				Spec::block( 'core/query-pagination-next', [] ),
+			]
+		);
 	}
 }

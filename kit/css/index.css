@@ -10,6 +10,7 @@
 
 @import "./base/elements.css";
 @import "./base/text.css";
+@import "./base/headings.css";
 @import "./base/text-shadow.css";
 @import "./base/layout.css";
 @import "./base/sidebar-layout.css";
@@ -23,6 +24,9 @@
 @import "./blocks/navigation.css";
 @import "./blocks/post-comments-form.css";
 @import "./blocks/post-excerpt.css";
+@import "./blocks/post-meta.css";
 @import "./blocks/post-template.css";
+@import "./blocks/post-title.css";
+@import "./blocks/query-pagination.css";
 @import "./blocks/slide.css";
 @import "./blocks/social-links.css";

@@ -65,9 +65,9 @@ class CallToAction extends Module implements Covered {
 			$style->set_value( [ 'color', 'background' ], $presets->color( self::accent_color() ) );
 		}
 
-		$this->background_layout( $node, $style, $presets, 'dark' );
+		$layout = $this->background_layout( $node, $style, $presets, 'dark' );
 
-		$attributes = $this->group_attributes( $node, $style, $converter->settings->class_name( 'text' ) );
+		$attributes = $this->group_attributes( $node, $style, trim( $converter->settings->class_name( 'text' ) . ' ' . $layout ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
 	}

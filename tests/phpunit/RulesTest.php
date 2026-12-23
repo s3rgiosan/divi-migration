@@ -4,8 +4,10 @@ namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Map;
+use S3S\WP\DiviMigration\Rules\Column;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
+use S3S\WP\DiviMigration\Targets\Css;
 use S3S\WP\DiviMigration\Targets\FormData;
 use S3S\WP\DiviMigration\Targets\FormTarget;
 use WP_UnitTestCase;
@@ -104,6 +106,151 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A module on the dark background layout gets the theme kit class that
+	 * makes its headings white, also with its own text color. A tablet or
+	 * phone layout that differs from the next larger viewport adds its own
+	 * class.
+	 *
+	 * @return void
+	 */
+	public function test_dark_layout_classes(): void {
+		$class = fn( string $content ) => $this->specs( $content )[0]['attributes']['className'] ?? '';
+
+		$this->assertSame( 'is-style-text has-divi-dark-layout', $class( '[et_pb_text background_layout="dark"]<h2>Lorem</h2>[/et_pb_text]' ) );
+		$this->assertSame( 'is-style-text has-divi-dark-layout', $class( '[et_pb_text background_layout="dark" text_text_color="#112233"]<h2>Lorem</h2>[/et_pb_text]' ) );
+		$this->assertSame( 'is-style-text', $class( '[et_pb_text]<h2>Lorem</h2>[/et_pb_text]' ) );
+		$this->assertSame( 'is-style-text has-divi-dark-layout has-divi-light-layout-tablet', $class( '[et_pb_text background_layout="dark" background_layout_tablet="light" background_layout_last_edited="on|tablet"]<h2>Lorem</h2>[/et_pb_text]' ) );
+		$this->assertSame( 'is-style-text has-divi-dark-layout-mobile', $class( '[et_pb_text background_layout="light" background_layout_tablet="light" background_layout_phone="dark" background_layout_last_edited="on|phone"]<h2>Lorem</h2>[/et_pb_text]' ) );
+		$this->assertSame( 'is-style-text has-divi-dark-layout', $class( '[et_pb_cta title="Lorem"]Ipsum[/et_pb_cta]' ) );
+		$this->assertSame( 'is-style-text', $class( '[et_pb_cta title="Lorem" background_layout="light"]Ipsum[/et_pb_cta]' ) );
+		$this->assertStringContainsString( 'has-divi-dark-layout', $class( '[et_pb_blurb title="Lorem" background_layout="dark"]Ipsum[/et_pb_blurb]' ) );
+		$this->assertStringContainsString( 'has-divi-dark-layout', $class( '[et_pb_testimonial author="Lorem" background_layout="dark"]Ipsum[/et_pb_testimonial]' ) );
+		$this->assertStringContainsString( 'has-divi-dark-layout', $class( '[et_pb_number_counter title="Lorem" number="10" background_layout="dark"][/et_pb_number_counter]' ) );
+		$this->assertStringContainsString( 'has-divi-dark-layout', $class( '[et_pb_counters background_layout="dark"][et_pb_counter percent="40"]Lorem[/et_pb_counter][/et_pb_counters]' ) );
+		$this->assertStringContainsString( 'has-divi-dark-layout', $class( '[et_pb_team_member name="Lorem" background_layout="dark"]Ipsum[/et_pb_team_member]' ) );
+		$this->assertStringContainsString( 'has-divi-dark-layout', $class( '[et_pb_fullwidth_header title="Lorem"]Ipsum[/et_pb_fullwidth_header]' ) );
+		$this->assertStringNotContainsString( 'has-divi-dark-layout', $class( '[et_pb_fullwidth_header title="Lorem" background_layout="light"]Ipsum[/et_pb_fullwidth_header]' ) );
+	}
+
+	/**
+	 * A column gets the class of Divi's column type. An inner column of a
+	 * specialty section takes Divi's type of the whole row.
+	 *
+	 * @return void
+	 */
+	public function test_column_type_class(): void {
+		$classes = function ( string $content ): array {
+			$columns = $this->find( $this->specs( $content ), 'core/column' );
+
+			return array_map( fn( array $column ) => $column['attributes']['className'] ?? '', $columns );
+		};
+
+		$this->assertSame( [ 'is-divi-column-1-3', 'is-divi-column-2-3' ], $classes( '[et_pb_section][et_pb_row][et_pb_column type="1_3"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="2_3"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' ) );
+		$this->assertSame( [ 'is-divi-column-1-4 lorem-column', 'is-divi-column-3-4' ], $classes( '[et_pb_section][et_pb_row][et_pb_column type="1_4" module_class="lorem-column"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="3_4"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' ) );
+
+		$specialty = '[et_pb_section specialty="on"][et_pb_column type="1_4"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="3_4" specialty_columns="3"][et_pb_row_inner][et_pb_column_inner type="1_3"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column_inner][et_pb_column_inner type="1_3" saved_specialty_column_type="3_4"][et_pb_text]<p>Dolor</p>[/et_pb_text][/et_pb_column_inner][/et_pb_row_inner][et_pb_row_inner][et_pb_column_inner type="1_2"][et_pb_text]<p>Sit</p>[/et_pb_text][/et_pb_column_inner][/et_pb_row_inner][/et_pb_column][/et_pb_section]';
+
+		$this->assertSame( [ 'is-divi-column-1-4', 'is-divi-column-3-4', 'is-divi-column-1-4', 'is-divi-column-1-4', 'is-divi-column-3-8' ], $classes( $specialty ) );
+	}
+
+	/**
+	 * A post grid has the kit class for Divi's grid title sizes. When the
+	 * Divi site changes the heading size, a grid post title gets 0.6 times
+	 * that size per viewport, unless the module sets a title size. A list
+	 * keeps the theme's size.
+	 *
+	 * @return void
+	 */
+	public function test_blog_grid_title_size(): void {
+		$grid    = '[et_pb_blog fullwidth="off"][/et_pb_blog]';
+		$title   = fn( string $content ) => $this->find( $this->specs( $content ), 'core/post-title' )[0]['attributes']['style'] ?? [];
+		$presets = Converter::create()->presets;
+
+		$this->assertSame( 'is-divi-blog-grid', $this->find( $this->specs( $grid ), 'core/post-template' )[0]['attributes']['className'] );
+		$this->assertArrayNotHasKey( 'typography', $title( $grid ) );
+
+		update_option( 'et_divi', [ 'body_header_size' => '24' ] );
+
+		$this->assertSame( $presets->font_size( '14px' ), $title( $grid )['typography']['fontSize'] );
+		$this->assertArrayNotHasKey( 'typography', $title( $grid )['@tablet'] ?? [] );
+		$this->assertArrayNotHasKey( 'typography', $title( '[et_pb_blog][/et_pb_blog]' ) );
+		$this->assertSame( $presets->font_size( '20px' ), $title( '[et_pb_blog fullwidth="off" header_font_size="20px"][/et_pb_blog]' )['typography']['fontSize'] );
+
+		update_option(
+			'et_divi',
+			[
+				'body_header_size'        => '24',
+				'tablet_header_font_size' => '20',
+				'phone_header_font_size'  => '18',
+			]
+		);
+
+		$sizes = $title( $grid );
+
+		$this->assertSame( $presets->font_size( '14px' ), $sizes['typography']['fontSize'] );
+		$this->assertSame( $presets->font_size( '12px' ), $sizes['@tablet']['typography']['fontSize'] );
+		$this->assertSame( $presets->font_size( '10px' ), $sizes['@mobile']['typography']['fontSize'] );
+
+		update_option( 'et_divi', [ 'tablet_header_font_size' => '20' ] );
+
+		$sizes = $title( $grid );
+
+		$this->assertArrayNotHasKey( 'fontSize', $sizes['typography'] ?? [] );
+		$this->assertSame( $presets->font_size( '12px' ), $sizes['@tablet']['typography']['fontSize'] );
+		$this->assertSame( $presets->font_size( '12px' ), $sizes['@mobile']['typography']['fontSize'] );
+	}
+
+	/**
+	 * When the Divi site changes the heading size, a list post title in a
+	 * column of Divi type 1/3 or 1/4 gets 0.6 times that size per viewport,
+	 * also as an inner column of that type in the whole row. A list in a
+	 * wider column keeps the theme's size.
+	 *
+	 * @return void
+	 */
+	public function test_blog_list_title_size_in_narrow_columns(): void {
+		$list    = '[et_pb_blog][/et_pb_blog]';
+		$row     = fn( string $type, string $other ) => '[et_pb_section][et_pb_row][et_pb_column type="' . $type . '"]' . $list . '[/et_pb_column][et_pb_column type="' . $other . '"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]';
+		$inner   = '[et_pb_section specialty="on"][et_pb_column type="1_2" specialty_columns="2"][et_pb_row_inner][et_pb_column_inner type="1_2"]' . $list . '[/et_pb_column_inner][et_pb_column_inner type="1_2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column_inner][/et_pb_row_inner][/et_pb_column][et_pb_column type="1_2"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_section]';
+		$title   = fn( string $content ) => $this->find( $this->specs( $content ), 'core/post-title' )[0]['attributes']['style'] ?? [];
+		$presets = Converter::create()->presets;
+
+		$this->assertArrayNotHasKey( 'typography', $title( $row( '1_3', '2_3' ) ) );
+
+		update_option(
+			'et_divi',
+			[
+				'body_header_size'        => '24',
+				'tablet_header_font_size' => '20',
+			]
+		);
+
+		foreach ( [ $row( '1_3', '2_3' ), $row( '1_4', '3_4' ), $inner ] as $content ) {
+			$sizes = $title( $content );
+
+			$this->assertSame( $presets->font_size( '14px' ), $sizes['typography']['fontSize'] );
+			$this->assertSame( $presets->font_size( '12px' ), $sizes['@tablet']['typography']['fontSize'] );
+		}
+
+		$this->assertArrayNotHasKey( 'typography', $title( $row( '1_2', '1_2' ) ) );
+		$this->assertArrayNotHasKey( 'typography', $title( $list ) );
+		$this->assertSame( $presets->font_size( '20px' ), $title( str_replace( '[et_pb_blog]', '[et_pb_blog header_font_size="20px"]', $row( '1_3', '2_3' ) ) )['typography']['fontSize'] );
+	}
+
+	/**
+	 * Divi's class types of the columns around a module map an inner column
+	 * to its type in the whole row.
+	 *
+	 * @return void
+	 */
+	public function test_column_class_types(): void {
+		$this->assertSame( [ '1_3' ], Column::class_types( [ '1_3' ] ) );
+		$this->assertSame( [ '1_2', '1_4' ], Column::class_types( [ '1_2', '1_2' ] ) );
+		$this->assertSame( [ '3_4', '3_8' ], Column::class_types( [ '3_4', '1_2' ] ) );
+		$this->assertSame( [ '2_3', '4_4' ], Column::class_types( [ '2_3', '1_1' ] ) );
+	}
+
+	/**
 	 * A toggle reads its title settings from `title_*`, and the open title
 	 * color falls back to the title color.
 	 *
@@ -123,6 +270,44 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'color: #111111;', $css );
 		$this->assertStringContainsString( '&.is-open .wp-block-accordion-heading { color: #222222; }', $css );
+	}
+
+	/**
+	 * Without a state color or a title color, a toggle and an accordion get
+	 * Divi's title colors: #666 when closed and #333 when open. Both
+	 * accordion targets write them.
+	 *
+	 * @return void
+	 */
+	public function test_accordion_default_title_colors(): void {
+		$closed = sprintf( '& %%s { color: %s; }', Css::color( $this->color( '#666666' ) ) );
+		$open   = sprintf( '&.is-open %%s { color: %s; }', Css::color( $this->color( '#333333' ) ) );
+
+		$toggle    = $this->find( $this->specs( '[et_pb_toggle title="Lorem ipsum"]Lorem[/et_pb_toggle]' ), 'core/accordion-item' );
+		$accordion = $this->find( $this->specs( '[et_pb_accordion][et_pb_accordion_item title="Lorem"]Lorem[/et_pb_accordion_item][/et_pb_accordion]' ), 'core/accordion-item' );
+
+		foreach ( [ $toggle, $accordion ] as $items ) {
+			$this->assertStringContainsString( sprintf( $closed, '.wp-block-accordion-heading' ), $items[0]['attributes']['style']['css'] );
+			$this->assertStringContainsString( sprintf( $open, '.wp-block-accordion-heading' ), $items[0]['attributes']['style']['css'] );
+		}
+
+		$map = Map::from_array( [ 'targets' => [ 'accordion' => 'outstand-accordion' ] ] );
+
+		$this->assertInstanceOf( Map::class, $map );
+
+		$outstand = Converter::create( $map )->convert_content( '[et_pb_toggle title="Lorem ipsum"]Lorem[/et_pb_toggle]' );
+		$item     = $this->find( $outstand, 'outstand/accordion-item' );
+
+		$this->assertCount( 1, $item );
+		$this->assertStringContainsString( sprintf( $closed, '.wp-block-outstand-accordion-header' ), $item[0]['attributes']['style']['css'] );
+		$this->assertStringContainsString( sprintf( $open, '.wp-block-outstand-accordion-header' ), $item[0]['attributes']['style']['css'] );
+
+		// A title color goes to both states, and a state color wins over it.
+		$styled = $this->find( $this->specs( '[et_pb_toggle title="Lorem ipsum" title_text_color="#111111" closed_toggle_text_color="#222222"]Lorem[/et_pb_toggle]' ), 'core/accordion-item' );
+		$css    = $styled[0]['attributes']['style']['css'];
+
+		$this->assertStringContainsString( '& .wp-block-accordion-heading { color: #222222; }', $css );
+		$this->assertStringContainsString( '&.is-open .wp-block-accordion-heading { color: #111111; }', $css );
 	}
 
 	/**
@@ -206,8 +391,49 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without WP-PageNavi, a blog's page links are the previous and next
+	 * links at both ends. With it, as Divi prints the plugin's links, they
+	 * are the previous arrow, the page numbers and the next arrow at the
+	 * right, with the class that the theme kit styles.
+	 *
+	 * The test loads the WP-PageNavi double after the first check, so later
+	 * tests in the same run see the plugin as active.
+	 *
+	 * @return void
+	 */
+	public function test_blog_pagination_with_pagenavi(): void {
+		$names = fn( array $pagination ) => array_column( $pagination['innerBlocks'], 'name' );
+
+		if ( ! function_exists( 'wp_pagenavi' ) ) {
+			$plain = $this->find( $this->specs( '[et_pb_blog][/et_pb_blog]' ), 'core/query-pagination' )[0];
+
+			$this->assertSame( [ 'core/query-pagination-previous', 'core/query-pagination-next' ], $names( $plain ) );
+			$this->assertSame( 'space-between', $plain['attributes']['layout']['justifyContent'] );
+			$this->assertArrayNotHasKey( 'className', $plain['attributes'] );
+		}
+
+		require_once __DIR__ . '/stubs/wp-pagenavi.php';
+
+		$converter  = Converter::create();
+		$specs      = $converter->convert_content( '[et_pb_blog posts_number="12"][/et_pb_blog]' );
+		$pagination = $this->find( $specs, 'core/query-pagination' )[0];
+
+		$this->assertSame( [ 'core/query-pagination-previous', 'core/query-pagination-numbers', 'core/query-pagination-next' ], $names( $pagination ) );
+		$this->assertSame( 'chevron', $pagination['attributes']['paginationArrow'] );
+		$this->assertFalse( $pagination['attributes']['showLabel'] );
+		$this->assertSame( 'is-divi-pagenavi', $pagination['attributes']['className'] );
+		$this->assertSame( 'right', $pagination['attributes']['layout']['justifyContent'] );
+
+		$markup = $converter->serializer()->serialize( $specs );
+
+		$this->assertMatchesRegularExpression( '/<!-- wp:query-pagination \{[^}]*"paginationArrow":"chevron","showLabel":false/', $markup );
+		$this->assertStringContainsString( '<!-- wp:query-pagination-numbers /-->', $markup );
+		$this->assertStringContainsString( 'is-divi-pagenavi', $markup );
+	}
+
+	/**
 	 * A post title shows the featured image, the author and the comments
-	 * link unless they are off.
+	 * count unless they are off.
 	 *
 	 * @return void
 	 */
@@ -217,10 +443,10 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $this->find( $defaults, 'core/post-featured-image' ) );
 		$this->assertCount( 1, $this->find( $defaults, 'core/post-author-name' ) );
-		$this->assertCount( 1, $this->find( $defaults, 'core/post-comments-link' ) );
+		$this->assertCount( 1, $this->find( $defaults, 'core/post-comments-count' ) );
 		$this->assertCount( 0, $this->find( $off, 'core/post-featured-image' ) );
 		$this->assertCount( 0, $this->find( $off, 'core/post-author-name' ) );
-		$this->assertCount( 0, $this->find( $off, 'core/post-comments-link' ) );
+		$this->assertCount( 0, $this->find( $off, 'core/post-comments-count' ) );
 	}
 
 	/**
@@ -558,9 +784,58 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The meta line is a group with the kit class. It holds "by" and the
+	 * author, the date in Divi's date format, the categories and, when it is
+	 * on, the comments count with Divi's texts, with a "|" between the items
+	 * that show. The text is plain HTML, with no element of its own. The
+	 * categories and the comments count hold their own separator.
+	 *
+	 * @return void
+	 */
+	public function test_blog_meta_line(): void {
+		$line = function ( string $attrs ): array {
+			$specs = $this->specs( '[et_pb_blog ' . $attrs . '][/et_pb_blog]' );
+			$group = array_values( array_filter( $this->find( $specs, 'core/group' ), fn( array $group ) => 'is-divi-post-meta' === ( $group['attributes']['className'] ?? '' ) ) );
+
+			return $group[0]['innerBlocks'] ?? [];
+		};
+		$read = fn( array $blocks ): array => array_map( fn( array $block ) => 'core/html' === $block['name'] ? $block['attributes']['content'] : $block['name'], $blocks );
+
+		$this->assertSame( [ 'by', 'core/post-author-name', '|', 'core/post-date', 'core/post-terms' ], $read( $line( '' ) ) );
+		$this->assertSame( 'M j, Y', $line( '' )[3]['attributes']['format'] );
+		$this->assertSame( '| ', $line( '' )[4]['attributes']['prefix'] );
+		$this->assertSame( [ 'core/post-date', 'core/post-terms' ], $read( $line( 'show_author="off"' ) ) );
+		$this->assertSame( [ 'by', 'core/post-author-name', 'core/post-terms' ], $read( $line( 'show_date="off"' ) ) );
+		$this->assertSame( [ 'core/post-terms' ], $read( $line( 'show_author="off" show_date="off"' ) ) );
+		$this->assertArrayNotHasKey( 'prefix', $line( 'show_author="off" show_date="off"' )[0]['attributes'] );
+		$this->assertSame( 'd/m/Y', $line( 'meta_date="d/m/Y"' )[3]['attributes']['format'] );
+		$this->assertSame( [], $line( 'show_author="off" show_date="off" show_categories="off"' ) );
+		$this->assertSame( [ 'core/post-date', 'core/post-comments-count' ], $read( $line( 'show_author="off" show_categories="off" show_comments="on"' ) ) );
+		$this->assertSame(
+			[
+				'zero'   => '%s Comments',
+				'one'    => '%s Comment',
+				'more'   => '%s Comments',
+				'link'   => false,
+				'prefix' => '|',
+			],
+			$line( 'show_comments="on"' )[5]['attributes']['metadata']['diviComments']
+		);
+		$this->assertSame( 'is-divi-comments-count', $line( 'show_comments="on"' )[5]['attributes']['className'] );
+		$this->assertArrayNotHasKey( 'prefix', $line( 'show_author="off" show_date="off" show_categories="off" show_comments="on"' )[0]['attributes']['metadata']['diviComments'] );
+
+		$converter = Converter::create();
+		$markup    = $converter->serializer()->serialize( $converter->convert_content( '[et_pb_blog show_date="off"][/et_pb_blog]' ) );
+
+		$this->assertStringContainsString( "<!-- wp:html -->\nby\n<!-- /wp:html -->", $markup );
+		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category","prefix":"| "} /-->', $markup );
+	}
+
+	/**
 	 * Full-width posts are 60px apart, and 42px on tablets and phones. The
-	 * list has a class for the kit's 42px from 981px to 1100px. Post
-	 * titles lose their bottom padding on phones.
+	 * list has a class for the kit's 42px from 981px to 1100px, and for the
+	 * kit's title sizes and padding on small screens. The title has no
+	 * padding of its own.
 	 *
 	 * @return void
 	 */
@@ -568,13 +843,13 @@ class RulesTest extends WP_UnitTestCase {
 		$specs    = $this->specs( '[et_pb_blog][/et_pb_blog]' );
 		$block    = $this->find( $specs, 'core/post-template' )[0]['attributes'];
 		$template = $block['style'];
-		$title    = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'];
+		$title    = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'] ?? [];
 
 		$this->assertSame( 'is-divi-post-list', $block['className'] );
 		$this->assertSame( '60px', $template['spacing']['blockGap'] );
 		$this->assertSame( '42px', $template['@tablet']['spacing']['blockGap'] );
 		$this->assertSame( '42px', $template['@mobile']['spacing']['blockGap'] );
-		$this->assertSame( '0px', $title['@mobile']['spacing']['padding']['bottom'] );
+		$this->assertArrayNotHasKey( '@mobile', $title );
 		$this->assertArrayNotHasKey( 'padding', $title['spacing'] ?? [] );
 	}
 
@@ -611,19 +886,19 @@ class RulesTest extends WP_UnitTestCase {
 
 	/**
 	 * A grid card has the height of its content, as in Divi. Its title
-	 * keeps the theme's heading padding and loses the bottom padding on
-	 * phones.
+	 * keeps the theme's heading padding; the kit removes the bottom padding
+	 * at 479px and below.
 	 *
 	 * @return void
 	 */
 	public function test_blog_grid_card_height_and_title_padding(): void {
 		$specs = $this->specs( '[et_pb_blog fullwidth="off"][/et_pb_blog]' );
 		$card  = $this->find( $specs, 'core/post-template' )[0]['innerBlocks'][0]['attributes']['style'];
-		$title = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'];
+		$title = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'] ?? [];
 
 		$this->assertArrayNotHasKey( 'dimensions', $card );
 		$this->assertSame( '19px', $card['spacing']['padding']['top'] );
-		$this->assertSame( '0px', $title['@mobile']['spacing']['padding']['bottom'] );
+		$this->assertArrayNotHasKey( '@mobile', $title );
 		$this->assertArrayNotHasKey( 'padding', $title['spacing'] ?? [] );
 
 		$list = $this->find( $this->specs( '[et_pb_blog][/et_pb_blog]' ), 'core/post-template' )[0]['innerBlocks'][0]['attributes'];
@@ -1744,9 +2019,9 @@ class RulesTest extends WP_UnitTestCase {
 		$plain  = $this->slides( '[et_pb_slider][et_pb_slide heading="Lorem"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
 		$own    = $this->slides( '[et_pb_slider][et_pb_slide ' . $image . ' text_orientation="right"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
 
-		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-bottom is-divi-slide-image-on-phone', $wide['attributes']['className'] );
-		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-stacked', $narrow['attributes']['className'] );
-		$this->assertArrayNotHasKey( 'className', $plain['attributes'] );
+		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-bottom is-divi-slide-image-on-phone has-divi-dark-layout', $wide['attributes']['className'] );
+		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-stacked has-divi-dark-layout', $narrow['attributes']['className'] );
+		$this->assertSame( 'has-divi-dark-layout', $plain['attributes']['className'] );
 
 		$heading = $this->find( $wide['innerBlocks'], 'core/heading' )[0]['attributes']['style'];
 		$buttons = $this->find( $wide['innerBlocks'], 'core/buttons' )[0]['attributes'];

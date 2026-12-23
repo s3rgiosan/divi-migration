@@ -16,11 +16,13 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Converts a menu module, or a full-width menu module, into a Navigation block.
  *
- * With classic menus (the `menus` setting), the block is bound to the menu
- * location the classic menu is assigned to, through `__unstableLocation`;
- * the theme renders that location's menu. With Navigation menus, the block
- * points to the Navigation post made from the same classic menu (matched by
- * slug). A module without a menu ID uses the `primary-menu` location.
+ * With classic menus (the `menus` setting, the default), the block names the
+ * module's classic menu in the class `divi-classic-menu-<term ID>`, and the
+ * theme kit renders that menu's items, as Divi shows the module's menu by its
+ * ID. A menu that has a location also gets the location in
+ * `__unstableLocation`. With Navigation menus, the block points to the
+ * Navigation post made from the same classic menu (matched by slug). A
+ * module without a menu ID uses the `primary-menu` location.
  * `wp divi-migration site` sets up either one; without it, the block
  * shows WordPress's fallback menu.
  */
@@ -54,6 +56,12 @@ class Menu extends Module implements Covered {
 	const CURRENT_LINK_PREFIX = 'divi-current-link-color-';
 
 	/**
+	 * Prefix of the class that names the classic menu of the block, with the
+	 * menu term ID after it. The theme kit renders the items of that menu.
+	 */
+	const CLASSIC_MENU_PREFIX = 'divi-classic-menu-';
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
@@ -63,8 +71,18 @@ class Menu extends Module implements Covered {
 		$this->design( $node, $style, $converter->presets, [], $converter );
 		$this->note_unconverted( $node, $converter, 'menu logo', [ 'logo' ] );
 
+		// A menu without an ID shows the menu of the primary menu location.
+		$by_location = '' === $node->attr( 'menu_id' );
+		$menu_id     = (int) $node->attr( 'menu_id' );
+		$is_classic  = 'navigation' !== $converter->settings->menus;
+		$classes     = $this->current_link_classes( $node, $converter );
+
+		if ( $is_classic && ! $by_location && wp_get_nav_menu_object( $menu_id ) instanceof WP_Term ) {
+			$classes = trim( self::CLASSIC_MENU_PREFIX . $menu_id . ' ' . $classes );
+		}
+
 		$attributes = array_merge(
-			$this->common_attributes( $node, $this->current_link_classes( $node, $converter ) ),
+			$this->common_attributes( $node, $classes ),
 			[
 				'overlayMenu' => 'mobile',
 				'layout'      => [
@@ -75,11 +93,7 @@ class Menu extends Module implements Covered {
 			$this->colors( $style )
 		);
 
-		// A menu without an ID shows the menu of the primary menu location.
-		$by_location = '' === $node->attr( 'menu_id' );
-		$menu_id     = (int) $node->attr( 'menu_id' );
-
-		if ( 'navigation' === $converter->settings->menus ) {
+		if ( ! $is_classic ) {
 			if ( $by_location ) {
 				$menu_id = (int) ( get_nav_menu_locations()[ self::PRIMARY_LOCATION ] ?? 0 );
 			}

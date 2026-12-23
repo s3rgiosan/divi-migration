@@ -122,9 +122,9 @@ class Testimonial extends Module implements Covered {
 		$style = new StyleSet();
 		$style->set_value( [ 'typography', 'lineHeight' ], self::LINE_HEIGHT );
 		$this->design( $node, $style, $presets, [], $converter );
-		$this->background_layout( $node, $style, $presets );
+		$layout = $this->background_layout( $node, $style, $presets );
 
-		$attributes = $this->group_attributes( $node, $style, $converter->settings->class_name( 'testimonial' ) );
+		$attributes = $this->group_attributes( $node, $style, trim( $converter->settings->class_name( 'testimonial' ) . ' ' . $layout ) );
 
 		return $this->wrap( $node, [ Spec::block( 'core/group', $attributes, $inner ) ], new StyleSet() );
 	}
