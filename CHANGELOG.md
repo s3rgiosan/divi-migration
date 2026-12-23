@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A `[caption]` shortcode inside a table cell or a list item stays there in every supported WordPress version, also on its own line, so the table or list stays whole. On WordPress 7.1, and on its own line on 7.2, it split the table or list.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added
