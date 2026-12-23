@@ -1513,6 +1513,37 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A `[caption]` shortcode inside a table cell or a list item stays there
+	 * in each WordPress version, also on its own line, and the shortcodes
+	 * after the table or the list still convert.
+	 *
+	 * @return void
+	 */
+	public function test_caption_keeps_table_and_list_whole_in_each_version(): void {
+		$image    = '<img src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+		$captions = [
+			'one line'   => "[caption width=\"300\"]{$image} Lorem ipsum.[/caption]",
+			'paragraphs' => $this->paragraph_caption(),
+			'own line'   => "\n\n[caption width=\"300\"]{$image} Lorem ipsum.[/caption]\n\n",
+		];
+
+		foreach ( [ '7.1', '7.2' ] as $version ) {
+			foreach ( $captions as $label => $caption ) {
+				$table = $this->version_blocks( $version, "<table>\n<tr>\n<td>{$caption}</td>\n<td>Dolor</td>\n</tr>\n</table>\n\n[gallery ids=\"1,2\"]" );
+
+				$this->assertSame( [ 'core/table', 'core/gallery' ], array_column( $table, 'blockName' ), "{$version}, table, {$label}" );
+				$this->assertMatchesRegularExpression( '#<td>.*\[caption width="300"\].*lorem\.jpg.*Lorem ipsum\.\[/caption\].*</td><td>Dolor</td></tr>#s', $table[0]['innerHTML'], "{$version}, table, {$label}" );
+
+				$list = $this->version_blocks( $version, "<ul>\n<li>One</li>\n<li>{$caption}</li>\n<li>Three</li>\n</ul>\n\n[gallery ids=\"1,2\"]" );
+
+				$this->assertSame( [ 'core/list', 'core/gallery' ], array_column( $list, 'blockName' ), "{$version}, list, {$label}" );
+				$this->assertCount( 3, $list[0]['innerBlocks'], "{$version}, list, {$label}" );
+				$this->assertStringContainsString( 'Lorem ipsum.[/caption]', $list[0]['innerBlocks'][1]['innerHTML'], "{$version}, list, {$label}" );
+			}
+		}
+	}
+
+	/**
 	 * Returns a `[caption]` shortcode with a blank line before its text, so
 	 * `wpautop()` adds paragraph tags inside it.
 	 *
@@ -1570,7 +1601,19 @@ class RawHandlerTest extends TestCase {
 	 * @return array[]
 	 */
 	private function line_blocks( string $html ): array {
-		$markup = ( new Serializer( new RawHandler( wp_version: '7.2' ) ) )->serialize( [ Spec::raw( wpautop( $html ) ) ] );
+		return $this->version_blocks( '7.2', $html );
+	}
+
+	/**
+	 * Returns the parsed blocks for classic content with the shortcode rules
+	 * of a WordPress version, without the whitespace between blocks.
+	 *
+	 * @param string $version WordPress version.
+	 * @param string $html    Classic content.
+	 * @return array[]
+	 */
+	private function version_blocks( string $version, string $html ): array {
+		$markup = ( new Serializer( new RawHandler( wp_version: $version ) ) )->serialize( [ Spec::raw( wpautop( $html ) ) ] );
 
 		return array_values( array_filter( parse_blocks( $markup ), fn( array $block ) => null !== $block['blockName'] ) );
 	}

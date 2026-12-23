@@ -1482,6 +1482,9 @@ final class RawHandler {
 	 * converts the shortcodes with that tag; the HTML around each one goes
 	 * through the same steps.
 	 *
+	 * A `[caption]` inside a table or a list stays in the HTML, in every
+	 * WordPress version, so the table or the list stays whole.
+	 *
 	 * @param string   $html     HTML.
 	 * @param int      $index    Offset to search from.
 	 * @param string[] $excluded Shortcode tags to leave to the next block.
@@ -1500,11 +1503,19 @@ final class RawHandler {
 			return [ $html ];
 		}
 
+		$end = $match['index'] + strlen( $match['content'] );
+
+		if ( 'caption' === $match['tag'] && $this->in_table_or_list( $html, $match['index'] ) ) {
+			// After the last caption, the search goes on with the other shortcode blocks.
+			$is_last = '*' !== $tag && null === $this->next_shortcode( $html, $end, $tag );
+
+			return $is_last ? $this->shortcode_pieces( $html, 0, [ ...$excluded, $tag ] ) : $this->shortcode_pieces( $html, $end, $excluded );
+		}
+
 		if ( $this->shortcode_lines() ) {
 			return $this->line_shortcode_pieces( $html, $index, $excluded, $tag, $match );
 		}
 
-		$end    = $match['index'] + strlen( $match['content'] );
 		$before = substr( $html, 0, $match['index'] );
 		$after  = substr( $html, $end );
 
@@ -1525,6 +1536,28 @@ final class RawHandler {
 			...$this->caption_specs( $tag, $match, $this->shortcode_spec( $tag, $match ), $before, $after ),
 			...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
 		];
+	}
+
+	/**
+	 * Whether an offset in HTML is inside a table or a list. A text mark at
+	 * the offset shows where it is in the parsed HTML.
+	 *
+	 * @param string $html   HTML.
+	 * @param int    $offset Offset of a shortcode.
+	 * @return bool
+	 */
+	private function in_table_or_list( string $html, int $offset ): bool {
+		$before = substr( $html, 0, $offset );
+
+		if ( 1 !== preg_match( '/<(?:table|ul|ol)\b/i', $before ) ) {
+			return false;
+		}
+
+		$body  = $this->load( $before . '[caption-mark]' . substr( $html, $offset ) );
+		$xpath = new DOMXPath( $body->ownerDocument );
+		$texts = $xpath->query( './/text()[contains(., "[caption-mark]")][ancestor::table or ancestor::ul or ancestor::ol]', $body );
+
+		return $texts->length > 0;
 	}
 
 	/**
