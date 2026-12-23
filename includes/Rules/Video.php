@@ -292,7 +292,7 @@ class Video extends Module implements Covered {
 
 	/**
 	 * Returns the watch URL of a YouTube `/embed/<id>` URL, with its start
-	 * time, or the playlist URL for a videoseries embed. Other URLs stay
+	 * time and playlist, or the playlist URL for a videoseries embed. Other URLs stay
 	 * as they are.
 	 *
 	 * @param string $url Video URL.
@@ -309,17 +309,19 @@ class Video extends Module implements Covered {
 
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 
+		$playlist = $query['list'] ?? '';
+		$has_list = is_string( $playlist ) && 1 === preg_match( '/^[A-Za-z0-9_-]+$/D', $playlist );
+
 		if ( 'videoseries' === $matches[1] ) {
-			$playlist = $query['list'] ?? '';
-
-			if ( ! is_string( $playlist ) || 1 !== preg_match( '/^[A-Za-z0-9_-]+$/D', $playlist ) ) {
-				return $url;
-			}
-
-			return 'https://www.youtube.com/playlist?list=' . $playlist;
+			return $has_list ? 'https://www.youtube.com/playlist?list=' . $playlist : $url;
 		}
 
 		$watch = 'https://www.youtube.com/watch?v=' . $matches[1];
+
+		if ( $has_list ) {
+			$watch .= '&list=' . $playlist;
+		}
+
 		$start = isset( $query['start'] ) && is_string( $query['start'] ) ? $query['start'] : '';
 
 		$is_numeric_start = preg_match( '/^\d+$/', $start );

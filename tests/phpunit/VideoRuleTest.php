@@ -62,7 +62,10 @@ class VideoRuleTest extends WP_UnitTestCase {
 
 	/**
 	 * A YouTube `/embed/<id>` URL becomes the watch URL that oEmbed resolves,
-	 * and keeps its start time.
+	 * preserving both the playlist and start time in the watch URL.
+	 *
+	 * We keep the playlist even though YouTube oEmbed can omit the start
+	 * time from the rendered player when a playlist is present.
 	 *
 	 * @return void
 	 */
@@ -71,6 +74,9 @@ class VideoRuleTest extends WP_UnitTestCase {
 			'https://www.youtube-nocookie.com/embed/abc123' => 'https://www.youtube.com/watch?v=abc123',
 			'https://www.youtube.com/embed/abc123'       => 'https://www.youtube.com/watch?v=abc123',
 			'https://www.youtube.com/embed/abc123?start=42&rel=0' => 'https://www.youtube.com/watch?v=abc123&t=42',
+			'https://www.youtube.com/embed/abc123?list=PLabc_1-2' => 'https://www.youtube.com/watch?v=abc123&list=PLabc_1-2',
+			'https://www.youtube-nocookie.com/embed/abc123?list=PLabc&start=42' => 'https://www.youtube.com/watch?v=abc123&list=PLabc&t=42',
+			'https://www.youtube.com/embed/abc123?list%5B%5D=bad' => 'https://www.youtube.com/watch?v=abc123',
 			'https://www.youtube.com/embed/abc123?start=lorem' => 'https://www.youtube.com/watch?v=abc123',
 			'https://www.youtube.com/watch?v=abc123&t=5' => 'https://www.youtube.com/watch?v=abc123&t=5',
 			'https://youtu.be/abc123'                    => 'https://youtu.be/abc123',
