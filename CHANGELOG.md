@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-23
+
 ### Added
 
 - A Blog module on a site with WP-PageNavi active gets numbered page links, as Divi prints the plugin's links when `wp_pagenavi()` exists: the previous arrow, the page numbers and the next arrow, at the right. Theme kit: `blocks/query-pagination.css` gives these links (`is-divi-pagenavi`) Divi's line above them, 14px gray links and the accent color on the current page. Core cannot print WP-PageNavi's page count text, its first and last page links or its links to every tenth page.
@@ -406,7 +408,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.3...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.10.0...HEAD
+[1.10.0]: https://github.com/s3rgiosan/divi-migration/compare/1.9.3...1.10.0
 [1.9.3]: https://github.com/s3rgiosan/divi-migration/compare/1.9.2...1.9.3
 [1.9.2]: https://github.com/s3rgiosan/divi-migration/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/s3rgiosan/divi-migration/compare/1.9.0...1.9.1
