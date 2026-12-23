@@ -162,6 +162,9 @@ class TargetsTest extends TestCase {
 		$this->assertSame( [ 'lorem-form', 'ws-form' ], $targets->names( 'form' ) );
 		$this->assertSame( [ 'lorem-form', $added ], $targets->resolve( 'form' ) );
 		$this->assertSame( 'ws-form', ( new Targets( [ 'form' => 'ws-form' ] ) )->resolve( 'form' )[0] );
+		$this->assertTrue( ( new Targets( [ 'form' => 'ws-form' ] ) )->is_chosen( 'form', 'ws-form' ) );
+		$this->assertFalse( ( new Targets() )->is_chosen( 'form', 'ws-form' ) );
+		$this->assertFalse( ( new Targets( [ 'form' => 'auto' ] ) )->is_chosen( 'form', 'ws-form' ) );
 		$this->assertInstanceOf( WsForm::class, ( new Targets( [ 'form' => 'ws-form' ] ) )->resolve( 'form' )[1] );
 	}
 

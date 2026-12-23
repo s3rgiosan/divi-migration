@@ -17,6 +17,9 @@ interface Targeted {
 	 * `convert()` picks from the registry, or null when `convert()` hands
 	 * the modules to the fallback because there is no target.
 	 *
+	 * A rule can return its copy for a target that the map names, also
+	 * when `convert()` falls back because the target's plugin is not active.
+	 *
 	 * @param Targets $targets Target registry.
 	 * @return Rule|null
 	 */

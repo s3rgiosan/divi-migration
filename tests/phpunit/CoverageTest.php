@@ -9,6 +9,7 @@ use S3S\WP\DiviMigration\Coverage\Report;
 use S3S\WP\DiviMigration\Map;
 use S3S\WP\DiviMigration\Parser\Parser;
 use S3S\WP\DiviMigration\Rules\Covered;
+use WP_Block_Type_Registry;
 use WP_CLI;
 
 /**
@@ -275,6 +276,35 @@ class CoverageTest extends TestCase {
 		foreach ( $families as $family ) {
 			$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_slider', $family, 'desktop' )['status'], $family );
 		}
+	}
+
+	/**
+	 * A contact form lists the settings of the form target that the map
+	 * names, also when the form plugin is not active. Without a map target
+	 * and without the plugin, the module has one `no-rule` row.
+	 *
+	 * @return void
+	 */
+	public function test_contact_form_follows_the_map_form_target_without_the_plugin(): void {
+		if ( WP_Block_Type_Registry::get_instance()->is_registered( 'wsf-block/form-add' ) ) {
+			$this->markTestSkipped( 'WS Form is active.' );
+		}
+
+		$this->insert_post( $this->divi_page( '[et_pb_contact_form title="Lorem" captcha="off" custom_button="on"][et_pb_contact_field field_title="Name"][/et_pb_contact_field][/et_pb_contact_form]' ) );
+
+		$this->analyze( [ 'map' => $this->map_file( [ 'targets' => [ 'form' => 'ws-form' ] ] ) ] );
+
+		$this->assertNull( $this->find_row( 'et_pb_contact_form', Report::WHOLE_MODULE, '' ) );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_contact_form', 'title', 'desktop' )['status'] );
+		$this->assertSame( Declaration::IGNORED, $this->find_row( 'et_pb_contact_form', 'custom_button', 'desktop' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_contact_field', 'field_title', 'desktop' )['status'] );
+
+		$this->analyze();
+
+		$whole = $this->find_row( 'et_pb_contact_form', Report::WHOLE_MODULE, '' );
+
+		$this->assertSame( [ Report::NO_RULE, 'fallback: kept in a hidden marker' ], [ $whole['status'], $whole['note'] ] );
+		$this->assertNull( $this->find_row( 'et_pb_contact_form', 'title', 'desktop' ) );
 	}
 
 	/**

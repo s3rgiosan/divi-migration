@@ -79,6 +79,35 @@ class FormsTest extends TestCase {
 	}
 
 	/**
+	 * A map that names the WS Form target does not change convert without
+	 * WS Form: the contact form still falls back.
+	 *
+	 * @return void
+	 */
+	public function test_contact_form_with_map_form_target_and_no_plugin_keeps_the_module(): void {
+		$this->skip_when_ws_form_is_active();
+
+		$map = wp_tempnam( 'divi-migration-map' );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A test fixture.
+		file_put_contents( $map, (string) wp_json_encode( [ 'targets' => [ 'form' => 'ws-form' ] ] ) );
+
+		$id = $this->insert_post( $this->divi_page( self::CONTACT_FORM ) );
+
+		try {
+			$this->assertSame( 'converted', $this->convert( [ $id ], [ 'map' => $map ] )[ $id ] );
+		} finally {
+			wp_delete_file( $map );
+		}
+
+		$row = $this->row( $id );
+
+		$this->assertSame( 'et_pb_contact_field, et_pb_contact_form', $row['fallback'] );
+		$this->assertStringContainsString( 'et_pb_contact_form kept: no form plugin', $row['notes'] );
+		$this->assertStringNotContainsString( 'wsf-block', $this->stored_content( $id ) );
+	}
+
+	/**
 	 * `markup` prints the notes that `convert` lists as warnings. A contact
 	 * form kept because no form plugin is active gets no hint to run with
 	 * `--user`: a user does not change that outcome.
