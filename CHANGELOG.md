@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
 ### Added
 
 - The map key `excerpts` set to `divi` makes `convert` write Divi's archive excerpt (`truncate_post( 270 )`) into the empty excerpt of each converted post and page, with the modified date kept. A builder post takes Divi's excerpt cache. A manual excerpt stays, products are not touched, and a dry run writes nothing. The notes name a post that gets no excerpt, a line after the table counts the excerpts, and `reset` removes them. Straight quotes and a `...` before the end that Divi left untexturized are stored as character references, so the page shows them as Divi does. A copy of each written excerpt goes in the `_divi_list_excerpt` post meta, which `cleanup` keeps.
@@ -347,7 +349,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.8.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.0...HEAD
+[1.9.0]: https://github.com/s3rgiosan/divi-migration/compare/1.8.1...1.9.0
 [1.8.1]: https://github.com/s3rgiosan/divi-migration/compare/1.8.0...1.8.1
 [1.8.0]: https://github.com/s3rgiosan/divi-migration/compare/1.7.0...1.8.0
 [1.7.0]: https://github.com/s3rgiosan/divi-migration/compare/1.6.0...1.7.0
