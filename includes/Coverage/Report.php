@@ -20,14 +20,16 @@ defined( 'ABSPATH' ) || exit;
  * Lists every Divi setting that content uses, with how the converter handles
  * it, so the settings it drops are known before a migration.
  *
- * Each row is a module tag, a setting family and a variant, with its status:
- * the status the module's rule declares (see `Declaration`), `ignored` for a
- * setting no rule declares, or `no-rule` for a module without a rule. A
- * module that the map skips or replaces has one `handled` row, and the
- * modules and text inside it have no rows. Divi's page settings (`_et_pb_*`
- * post meta) and the other shortcodes in the modules' text have rows of
- * their own. A bracketed name in the text that no code registers as a
- * shortcode is `text`: the page shows it as it is.
+ * Each row is a module tag, a setting family and a variant, with its
+ * status: the status the module's rule declares (see `Declaration`),
+ * `ignored` for a setting no rule declares, or `no-rule` for a module
+ * without a rule. An `ignored` or `no-rule` row that the map's `accepted`
+ * list covers is `accepted`. A module that the map skips or replaces has
+ * one `handled` row, and the modules and text inside it have no rows.
+ * Divi's page settings (`_et_pb_*` post meta) and the other shortcodes in
+ * the modules' text have rows of their own. A bracketed name in the text
+ * that no code registers as a shortcode is `text`: the page shows it as it
+ * is.
  *
  * `uses` counts the values that change how the page looks (see `Effect`),
  * and `uses_all` counts every value. A row whose values all have no effect
@@ -343,8 +345,8 @@ class Report {
 
 	/**
 	 * Returns the report rows, the settings to decide first: `ignored` and
-	 * `no-rule`, then `partial`, `noted`, `handled`, `ignored-meta` and
-	 * `text`, each by uses, then the `default-only` rows.
+	 * `no-rule`, then `partial`, `noted` and `accepted`, `handled`,
+	 * `ignored-meta` and `text`, each by uses, then the `default-only` rows.
 	 *
 	 * The `posts` and `sample` columns count the posts with a use that has an
 	 * effect, or every post of a `default-only` row.

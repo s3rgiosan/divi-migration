@@ -412,6 +412,11 @@ final class RawHandler {
 	 * `wpautop()` opened before the shortcode and closed after it goes, and
 	 * a paragraph cut by the shortcode closes or opens at the cut.
 	 *
+	 * Only a paragraph can be open at the shortcode. The search skips a
+	 * shortcode inside another element, such as a table cell or a list item,
+	 * so the cut does not split that element. A classed `<div>` converts its
+	 * own HTML, so a shortcode inside it converts there.
+	 *
 	 * The result also keeps the HTML before and after the shortcode as it
 	 * was, in `html_before` and `html_after`.
 	 *
@@ -419,12 +424,19 @@ final class RawHandler {
 	 * @return array{before: string, shortcode: array, after: string, html_before: string, html_after: string}|null
 	 */
 	private function spread_caption( string $html ): ?array {
-		$block_tag = '#</?(?:' . implode( '|', self::BLOCK_ELEMENTS ) . ')\b[^>]*>#i';
-		$shortcode = $this->next_shortcode( $html, 0, 'caption' );
+		$block_tag  = '#</?(?:' . implode( '|', self::BLOCK_ELEMENTS ) . ')\b[^>]*>#i';
+		$candidates = [];
+		$shortcode  = $this->next_shortcode( $html, 0, 'caption' );
 
-		while ( null !== $shortcode && 1 !== preg_match( $block_tag, $shortcode['inner'] ) ) {
+		while ( null !== $shortcode ) {
+			if ( 1 === preg_match( $block_tag, $shortcode['inner'] ) ) {
+				$candidates[] = $shortcode;
+			}
+
 			$shortcode = $this->next_shortcode( $html, $shortcode['index'] + strlen( $shortcode['content'] ), 'caption' );
 		}
+
+		$shortcode = $this->first_splittable( $html, $candidates );
 
 		if ( null === $shortcode ) {
 			return null;
@@ -454,6 +466,45 @@ final class RawHandler {
 			'html_before' => $html_before,
 			'html_after'  => $html_after,
 		];
+	}
+
+	/**
+	 * Returns the first shortcode with no open element around it other than
+	 * a paragraph. A shortcode in an attribute or in a comment does not count.
+	 *
+	 * A text mark before each shortcode shows where the shortcode is in the
+	 * parsed HTML. One parse gives the open elements of all the shortcodes.
+	 *
+	 * @param string  $html       HTML.
+	 * @param array[] $shortcodes Shortcode matches in their order (see `next_shortcode()`).
+	 * @return array|null
+	 */
+	private function first_splittable( string $html, array $shortcodes ): ?array {
+		if ( [] === $shortcodes ) {
+			return null;
+		}
+
+		$marked = '';
+		$offset = 0;
+
+		foreach ( $shortcodes as $key => $shortcode ) {
+			$marked .= substr( $html, $offset, $shortcode['index'] - $offset ) . '[caption-mark-' . $key . ']';
+			$offset  = $shortcode['index'];
+		}
+
+		$body  = $this->load( $marked . substr( $html, $offset ) );
+		$xpath = new DOMXPath( $body->ownerDocument );
+		$texts = $xpath->query( './text()[contains(., "[caption-mark-")] | ./p/text()[contains(., "[caption-mark-")]', $body );
+
+		foreach ( $texts as $text ) {
+			$found = 1 === preg_match( '/\[caption-mark-(\d+)\]/', $text->textContent, $matches );
+
+			if ( $found && isset( $shortcodes[ (int) $matches[1] ] ) ) {
+				return $shortcodes[ (int) $matches[1] ];
+			}
+		}
+
+		return null;
 	}
 
 	/**

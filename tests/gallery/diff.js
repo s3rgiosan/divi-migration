@@ -288,8 +288,10 @@ function sameText( source, target ) {
 /**
  * Pairs the parts of a source case with the parts of a target case. Parts
  * pair only within a role. A part with text pairs with the first target
- * part of its role with the same text. The other parts pair in their
- * order. A part left over has no partner.
+ * part of its role with equal text. A part still without a partner then
+ * pairs with the first free target part with the same text (see
+ * `sameText()`). The other parts pair in their order. A part left over has
+ * no partner.
  *
  * @param {Object} from Source parts keyed by label, such as `text#1`.
  * @param {Object} to   Target parts keyed by label.
@@ -327,14 +329,23 @@ function pairParts( from, to ) {
 		const partner = new Map();
 		const taken = new Set();
 
-		for ( const label of sources ) {
-			const match = targets.find(
-				( candidate ) => ! taken.has( candidate ) && sameText( partText( from[ label ] ), partText( to[ candidate ] ) )
-			);
+		const equalText = ( source, target ) => '' !== source && source === target;
 
-			if ( match ) {
-				partner.set( label, match );
-				taken.add( match );
+		// Equal texts pair first, so a shorter text cannot take their target.
+		for ( const matches of [ equalText, sameText ] ) {
+			for ( const label of sources ) {
+				if ( partner.has( label ) ) {
+					continue;
+				}
+
+				const match = targets.find(
+					( candidate ) => ! taken.has( candidate ) && matches( partText( from[ label ] ), partText( to[ candidate ] ) )
+				);
+
+				if ( match ) {
+					partner.set( label, match );
+					taken.add( match );
+				}
 			}
 		}
 
@@ -443,8 +454,6 @@ function compare( source, target, options ) {
 				for ( const difference of rootDifferences ) {
 					push( 'root', difference );
 				}
-
-				// A part repeats the root's difference when it inherits the value, so it is reported once, on the root.
 
 				if ( ! from.visible || ! to.visible ) {
 					continue;

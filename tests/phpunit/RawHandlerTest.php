@@ -1446,6 +1446,83 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A `[caption]` shortcode with paragraphs inside a table cell stays in
+	 * the cell, and the table keeps all its cells, in WordPress 7.2.
+	 *
+	 * @return void
+	 */
+	public function test_caption_with_paragraphs_keeps_table_whole(): void {
+		$blocks = $this->line_blocks( "<table>\n<tr>\n<td>" . $this->paragraph_caption() . "</td>\n<td>Dolor</td>\n</tr>\n</table>" );
+
+		$this->assertSame( [ 'core/table' ], array_column( $blocks, 'blockName' ) );
+		$this->assertMatchesRegularExpression( '#<td>\[caption width="300"\].*lorem\.jpg.*Lorem ipsum\.\[/caption\].*</td><td>Dolor</td></tr>#s', $blocks[0]['innerHTML'] );
+	}
+
+	/**
+	 * A `[caption]` shortcode with paragraphs inside a list item stays in the
+	 * item, and the list keeps all its items, in WordPress 7.2.
+	 *
+	 * @return void
+	 */
+	public function test_caption_with_paragraphs_keeps_list_whole(): void {
+		$blocks = $this->line_blocks( "<ul>\n<li>One</li>\n<li>" . $this->paragraph_caption() . "</li>\n<li>Three</li>\n</ul>" );
+
+		$this->assertSame( [ 'core/list' ], array_column( $blocks, 'blockName' ) );
+		$this->assertCount( 3, $blocks[0]['innerBlocks'] );
+		$this->assertMatchesRegularExpression( '#<li>\[caption width="300"\].*lorem\.jpg.*Lorem ipsum\.\[/caption\].*</li>#s', $blocks[0]['innerBlocks'][1]['innerHTML'] );
+		$this->assertStringContainsString( 'Three', $blocks[0]['innerBlocks'][2]['innerHTML'] );
+	}
+
+	/**
+	 * A `[caption]` shortcode with paragraphs inside a classed `<div>`
+	 * converts inside the Group, between the text around it.
+	 *
+	 * @return void
+	 */
+	public function test_caption_with_paragraphs_converts_inside_classed_div(): void {
+		$blocks = $this->blocks( "<div class=\"lorem\">\n\nBefore\n\n" . $this->paragraph_caption() . "\n\nAfter\n\n</div>" );
+
+		$this->assertSame( [ 'core/group' ], array_column( $blocks, 'blockName' ) );
+		$this->assertSame( 'lorem', $blocks[0]['attrs']['className'] );
+
+		$inner = array_values( array_filter( $blocks[0]['innerBlocks'], fn( array $block ) => '<p></p>' !== trim( $block['innerHTML'] ) ) );
+
+		$this->assertSame( [ 'core/paragraph', 'core/group', 'core/paragraph' ], array_column( $inner, 'blockName' ) );
+		$this->assertStringContainsString( 'Before', $inner[0]['innerHTML'] );
+		$this->assertSame( 'wp-caption alignnone', $inner[1]['attrs']['className'] );
+		$this->assertStringContainsString( 'lorem.jpg', $inner[1]['innerBlocks'][0]['innerHTML'] );
+		$this->assertStringContainsString( 'After', $inner[2]['innerHTML'] );
+	}
+
+	/**
+	 * A `[caption]` shortcode that stays in a table does not stop the
+	 * conversion of the next one, which is outside the table, in WordPress 7.2.
+	 *
+	 * @return void
+	 */
+	public function test_caption_after_caption_in_table_converts(): void {
+		$caption = $this->paragraph_caption();
+		$blocks  = $this->line_blocks( "<table>\n<tr>\n<td>" . $caption . "</td>\n<td>Dolor</td>\n</tr>\n</table>\n\nBefore\n\n" . $caption . "\n\nAfter" );
+		$blocks  = array_values( array_filter( $blocks, fn( array $block ) => '<p></p>' !== trim( $block['innerHTML'] ) ) );
+
+		$this->assertSame( [ 'core/table', 'core/paragraph', 'core/group', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringContainsString( 'Lorem ipsum.[/caption]', $blocks[0]['innerHTML'] );
+		$this->assertStringContainsString( '<td>Dolor</td>', $blocks[0]['innerHTML'] );
+		$this->assertSame( 'wp-caption alignnone', $blocks[2]['attrs']['className'] );
+		$this->assertStringContainsString( 'After', $blocks[3]['innerHTML'] );
+	}
+
+	/**
+	 * Returns a `[caption]` shortcode with a blank line before its text, so
+	 * `wpautop()` adds paragraph tags inside it.
+	 *
+	 * @return string
+	 */
+	private function paragraph_caption(): string {
+		return "[caption width=\"300\"]<img src=\"https://example.com/lorem.jpg\" alt=\"\" width=\"300\" height=\"200\" />\n\nLorem ipsum.[/caption]";
+	}
+
+	/**
 	 * Checks that no block holds a block comment in its HTML, which
 	 * `parse_blocks()` reads as inner blocks.
 	 *
@@ -1483,6 +1560,19 @@ class RawHandlerTest extends TestCase {
 	 */
 	private function blocks( string $html ): array {
 		return array_values( array_filter( parse_blocks( $this->markup( $html ) ), fn( array $block ) => null !== $block['blockName'] ) );
+	}
+
+	/**
+	 * Returns the parsed blocks for classic content with the shortcode rules
+	 * of WordPress 7.2, without the whitespace between blocks.
+	 *
+	 * @param string $html Classic content.
+	 * @return array[]
+	 */
+	private function line_blocks( string $html ): array {
+		$markup = ( new Serializer( new RawHandler( wp_version: '7.2' ) ) )->serialize( [ Spec::raw( wpautop( $html ) ) ] );
+
+		return array_values( array_filter( parse_blocks( $markup ), fn( array $block ) => null !== $block['blockName'] ) );
 	}
 
 	/**

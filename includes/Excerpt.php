@@ -102,6 +102,13 @@ final class Excerpt {
 			return $plan;
 		}
 
+		if ( '' === $excerpt ) {
+			$plan['outcome'] = 'not written';
+			$plan['note']    = 'excerpt not written: the post has no text';
+
+			return $plan;
+		}
+
 		// Divi runs the shortcodes, which the conversion cannot do.
 		if ( self::has_shortcode( $excerpt ) ) {
 			$plan['outcome'] = 'not written';

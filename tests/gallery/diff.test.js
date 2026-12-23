@@ -86,6 +86,16 @@ test( 'a target part without a source partner is listed last in its role', () =>
 	] );
 } );
 
+test( 'equal texts pair before a text that only starts another', () => {
+	const from = { 'text#1': part( 'p', 'Lorem ipsum' ), 'text#2': part( 'p', 'Lorem ipsum dolor sit amet.' ) };
+	const to = { 'text#1': part( 'p', 'Lorem ipsum dolor sit amet.' ) };
+
+	assert.deepEqual( pairParts( from, to ), [
+		[ 'text#1', null ],
+		[ 'text#2', 'text#1' ],
+	] );
+} );
+
 test( 'texts match when equal, or when one starts with the other of at least 10 characters', () => {
 	assert.equal( sameText( 'Lorem ipsum', 'Lorem ipsum' ), true );
 	assert.equal( sameText( 'Lorem ipsum dolor', 'Lorem ipsum dolor sit amet' ), true );

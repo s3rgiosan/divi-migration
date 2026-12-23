@@ -318,6 +318,39 @@ class ExcerptTest extends TestCase {
 	}
 
 	/**
+	 * A post with only an image or only a caption has an empty excerpt.
+	 * The post gets a note, and no excerpt meta.
+	 *
+	 * @return void
+	 */
+	public function test_post_without_text_gets_no_excerpt(): void {
+		$image    = '<img src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+		$contents = [
+			'image'   => $image,
+			'caption' => '[caption width="300"]' . $image . ' Lorem ipsum.[/caption]',
+		];
+		$map      = $this->map_file( [ 'excerpts' => 'divi' ] );
+
+		foreach ( $contents as $label => $content ) {
+			$id = $this->bare_post( $content );
+
+			$this->convert(
+				[ $id ],
+				[
+					'map'     => $map,
+					'classic' => true,
+				]
+			);
+
+			$this->assertStringContainsString( 'excerpt not written: the post has no text', (string) WP_CLI::$rows[0]['notes'], $label );
+			$this->assertSame( 'not written', WP_CLI::$rows[0]['excerpt'], $label );
+			$this->assertSame( '', get_post_field( 'post_excerpt', $id, 'raw' ), $label );
+			$this->assertFalse( metadata_exists( 'post', $id, Excerpt::META ), $label );
+			$this->assertFalse( metadata_exists( 'post', $id, Excerpt::SAVED_META ), $label );
+		}
+	}
+
+	/**
 	 * The map accepts `keep` and `divi` for `excerpts`.
 	 *
 	 * @return void

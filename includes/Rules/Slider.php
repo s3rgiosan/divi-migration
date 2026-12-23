@@ -368,7 +368,7 @@ class Slider extends Module implements Covered, Targeted {
 			blocks: $blocks,
 			background: $background,
 			style: $style_attribute,
-			attributes: $this->common_attributes( $slide, self::image_classes( $merged, $slider, $converter->column_types() ) ),
+			attributes: $this->common_attributes( $slide, self::image_classes( $merged, $slider, $converter->column_types(), $converter->settings ) ),
 			background_style: $background_style->to_style(),
 		);
 	}
@@ -688,7 +688,10 @@ class Slider extends Module implements Covered, Targeted {
 	 * the top and bottom padding of the text box sit between the image and
 	 * the text. For a slide with an image, the top and bottom padding go in
 	 * the returned styles, for a group around the text. The group is as
-	 * wide as the text box, so the padding keeps Divi's values.
+	 * wide as the text box, so the padding keeps Divi's values. When Divi's
+	 * content width is not its default, the left and right padding also go on
+	 * that group, because the image takes its place from the slide's content
+	 * box.
 	 *
 	 * @param Node     $slide    Slide node.
 	 * @param Node     $slider   Slider node.
@@ -698,7 +701,7 @@ class Slider extends Module implements Covered, Targeted {
 	 */
 	private function padding( Node $slide, Node $slider, StyleSet $style, Settings $settings ): StyleSet {
 		$defaults   = self::DESCRIPTION_PADDING;
-		$cap        = Settings::DEFAULT_CONTENT_WIDTH !== $settings->content_width ? $settings->content_width : 0;
+		$cap        = self::content_cap( $settings );
 		$text_style = new StyleSet();
 
 		$has_image = '' !== $slide->attr( 'image' );
@@ -717,16 +720,17 @@ class Slider extends Module implements Covered, Targeted {
 			$per_viewport = [];
 
 			$is_vertical = in_array( $side, [ 'top', 'bottom' ], true );
+			$on_text     = $has_image && ( $is_vertical || $cap > 0 );
 
 			foreach ( [ 'desktop', 'tablet', 'phone' ] as $viewport ) {
 				$value = self::cascade( $sources, $viewport, $side, $default );
 
-				$per_viewport[ $viewport ] = $has_image && $is_vertical ? $value : self::slide_padding( $side, $value, $cap );
+				$per_viewport[ $viewport ] = $on_text ? $value : self::slide_padding( $side, $value, $cap );
 			}
 
-			if ( $has_image && $is_vertical ) {
+			if ( $on_text ) {
 				$text_style->set( [ 'spacing', 'padding', $side ], $per_viewport );
-				$style->set( [ 'spacing', 'padding', $side ], [ 'desktop' => '0px' ] );
+				$style->set( [ 'spacing', 'padding', $side ], [ 'desktop' => $is_vertical ? '0px' : self::slide_padding( $side, '0px', $cap ) ] );
 				continue;
 			}
 
@@ -734,6 +738,17 @@ class Slider extends Module implements Covered, Targeted {
 		}
 
 		return $text_style;
+	}
+
+	/**
+	 * Returns the maximum width of a slide's content box. Divi sets one only
+	 * when its content width is not the default.
+	 *
+	 * @param Settings $settings Converter settings.
+	 * @return int Width in pixels, or 0 for none.
+	 */
+	private static function content_cap( Settings $settings ): int {
+		return Settings::DEFAULT_CONTENT_WIDTH !== $settings->content_width ? $settings->content_width : 0;
 	}
 
 	/**
@@ -872,14 +887,16 @@ class Slider extends Module implements Covered, Targeted {
 	 * image beside the text, as Divi does: at the left, vertically centered
 	 * or at the bottom, at most 80% of the slide high. In a narrow column on
 	 * desktops, the image sits above the text. Phones hide the image, unless
-	 * the slider shows it there.
+	 * the slider shows it there. When Divi's content width is not its default,
+	 * a class marks that the slide's content box has a maximum width.
 	 *
-	 * @param Node     $slide   Slide node, with the slider's settings merged in.
-	 * @param Node     $slider  Slider node.
-	 * @param string[] $columns Column types around the slider, the outer column first.
+	 * @param Node     $slide    Slide node, with the slider's settings merged in.
+	 * @param Node     $slider   Slider node.
+	 * @param string[] $columns  Column types around the slider, the outer column first.
+	 * @param Settings $settings Converter settings.
 	 * @return string
 	 */
-	private static function image_classes( Node $slide, Node $slider, array $columns ): string {
+	private static function image_classes( Node $slide, Node $slider, array $columns, Settings $settings ): string {
 		if ( '' === $slide->attr( 'image' ) ) {
 			return '';
 		}
@@ -896,6 +913,10 @@ class Slider extends Module implements Covered, Targeted {
 
 		if ( $slider->is_on( 'show_image_video_mobile' ) ) {
 			$classes[] = 'is-divi-slide-image-on-phone';
+		}
+
+		if ( self::content_cap( $settings ) > 0 ) {
+			$classes[] = 'is-divi-slide-image-capped';
 		}
 
 		return implode( ' ', $classes );

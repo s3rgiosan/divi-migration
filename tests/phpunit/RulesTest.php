@@ -1453,6 +1453,46 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With a content width other than Divi's default, a slide with an image
+	 * gets a class for the theme kit and keeps equal side padding. Its custom
+	 * side padding goes on the text group.
+	 *
+	 * @return void
+	 */
+	public function test_slide_with_image_and_content_width(): void {
+		$content = '[et_pb_slider][et_pb_slide heading="Lorem" image="https://example.com/image.png" custom_padding="|20px||40px"]Lorem[/et_pb_slide][et_pb_slide heading="Ipsum"]Ipsum[/et_pb_slide][/et_pb_slider]';
+		$default = $this->slides( $content );
+
+		$this->assertStringNotContainsString( 'is-divi-slide-image-capped', $default[0]['attributes']['className'] );
+		$this->assertSame( 'calc(6% + 40px)', $default[0]['attributes']['style']['spacing']['padding']['left'] );
+
+		update_option( 'et_divi', [ 'content_width' => '1280' ] );
+
+		$slides = $this->slides( $content );
+
+		$this->assertStringContainsString( 'is-divi-slide-image-capped', $slides[0]['attributes']['className'] );
+		$this->assertStringNotContainsString( 'is-divi-slide-image-capped', $slides[1]['attributes']['className'] ?? '' );
+		$this->assertSame(
+			[
+				'top'    => '0px',
+				'right'  => 'calc(50% - min(88%, 1280px) / 2)',
+				'bottom' => '0px',
+				'left'   => 'calc(50% - min(88%, 1280px) / 2)',
+			],
+			$slides[0]['attributes']['style']['spacing']['padding']
+		);
+		$this->assertSame(
+			[
+				'top'    => '16%',
+				'right'  => '20px',
+				'bottom' => '16%',
+				'left'   => '40px',
+			],
+			$slides[0]['innerBlocks'][0]['attributes']['style']['spacing']['padding']
+		);
+	}
+
+	/**
 	 * With `padding_mobile="off"`, the bottom padding of a two-part row
 	 * padding applies on desktop only, and tablets and phones get Divi's row
 	 * height. A four-part padding applies at every width.

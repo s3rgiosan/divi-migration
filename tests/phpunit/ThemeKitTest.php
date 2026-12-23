@@ -780,10 +780,12 @@ class ThemeKitTest extends TestCase {
 	public function test_slide_image_layout(): void {
 		$css = $this->read_kit( 'css/blocks/slide.css' );
 
-		$this->assertMatchesRegularExpression( '/@media \(min-width: 768px\) \{[^@]*margin-inline-start: 52\.75%;[^@]*position: absolute;\s*top: 10%;\s*width: 41\.58%;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(min-width: 768px\) \{[^@]*margin-left: 52\.75%;[^@]*position: absolute;\s*top: 10%;\s*width: 41\.58%;/', $css );
 		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-slide\.is-divi-slide-image-bottom > \.wp-block-image \{\s*align-items: flex-end;\s*bottom: 0;\s*top: auto;/', $css );
 		$this->assertMatchesRegularExpression( '/@media \(min-width: 981px\) \{[^@]*\.wp-block-outstand-slide\.is-divi-slide-image-stacked > \.wp-block-image \{[^}]*margin-top: 10%;[^}]*width: 100%;/', $css );
 		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{[^@]*is-divi-slide-with-image > \.wp-block-image \{\s*display: none;[^@]*max-height: 300px;/', $css );
+		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-slide\.is-divi-slide-image-capped > \.wp-block-image \{\s*left: calc\(50% - 50cqw\);\s*width: 47\.25cqw;/', $css );
+		$this->assertStringNotContainsString( 'margin-inline', $css );
 	}
 
 	/**
