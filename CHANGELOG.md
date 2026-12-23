@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `analyze --coverage --map` lists a contact form's settings when the map's `targets.form` names the form target, also when the form plugin is not active yet. `routes --map` reads the same report, so its picks and gaps include these settings. A run on the imported production site lists the same contact form rows as the migrated copy. `convert` still keeps the contact form as a fallback when the form plugin is not active.
+
+### Fixed
+
+- Theme kit: a quote keeps Divi's 20px above and 30px below it in flow and constrained layouts, also as the first or the last block. A theme overrides the margins in CSS with the same selectors. In these layouts, a `core/quote` margin from `theme.json` or Global Styles no longer applies.
+- Theme kit: a full-width post list (`is-divi-post-list`) has Divi's 60px below the last post, and 42px at 1100px and below.
+
 ## [1.9.1] - 2026-12-23
 
 ### Fixed

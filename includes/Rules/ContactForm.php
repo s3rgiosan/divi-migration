@@ -125,12 +125,18 @@ class ContactForm extends Module implements Covered, Targeted {
 	public function for_targets( Targets $targets ): ?Rule {
 		$rule = $this->with_target( $targets, 'form', FormTarget::class );
 
-		// The form target is used only when its blocks are registered.
-		if ( null === $rule || ! $targets->is_available( $rule->target ) ) {
+		if ( null === $rule ) {
 			return null;
 		}
 
-		return $rule;
+		// A target that the map names declares its settings also before its plugin is active.
+		// So analyze lists the same rows on the source site. Convert still needs the plugin.
+		if ( $targets->is_chosen( 'form', $rule->target_name ) ) {
+			return $rule;
+		}
+
+		// With `auto`, the form target is used only when its blocks are registered.
+		return $targets->is_available( $rule->target ) ? $rule : null;
 	}
 
 	/**

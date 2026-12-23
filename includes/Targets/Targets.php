@@ -79,6 +79,17 @@ class Targets {
 	}
 
 	/**
+	 * Whether a setting names the target of a kind, as opposed to `auto`.
+	 *
+	 * @param string $kind Kind, such as `form`.
+	 * @param string $name Target name.
+	 * @return bool
+	 */
+	public function is_chosen( string $kind, string $name ): bool {
+		return ( $this->preferences[ $kind ] ?? 'auto' ) === $name;
+	}
+
+	/**
 	 * Returns the target for a kind and its name.
 	 *
 	 * @param string $kind Kind, such as `carousel`.

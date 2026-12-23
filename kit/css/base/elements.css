@@ -47,13 +47,27 @@ img.aligncenter {
 }
 
 /*
- * A quote has a 5px line on the left in the accent color, 20px of space
- * inside it, and no padding below its paragraphs.
+ * A quote has 20px above it and 30px below it, a 5px line on the left in the
+ * accent color, 20px of space inside it, and no padding below its paragraphs.
  */
 blockquote {
 	margin: 20px 0 30px;
 	border-left: 5px solid var(--wp--custom--divi-compat--accent-color, #2ea3f2);
 	padding-left: 20px;
+}
+
+/*
+ * In a flow or a constrained layout, the block gap rules set the top and
+ * bottom margins of each child, also of the first and the last child. These
+ * selectors are the block gap selectors with the quote added, so the quote
+ * keeps its margins in any position. A theme overrides them with the same
+ * selectors.
+ */
+:root :where(.is-layout-flow, .is-layout-constrained) > blockquote,
+:root :where(.is-layout-flow, .is-layout-constrained) > blockquote:first-child,
+:root :where(.is-layout-flow, .is-layout-constrained) > blockquote:last-child {
+	margin-top: 20px;
+	margin-bottom: 30px;
 }
 
 blockquote p {

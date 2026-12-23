@@ -38,3 +38,22 @@
 		margin-block-start: 42px;
 	}
 }
+
+/*
+ * A full-width list has 60px below its last post, and 42px at 1100px and
+ * below. The space separates the last post from the pagination or the next
+ * block. The `:last-child` selector wins over the layout rule that removes
+ * the bottom margin of the last child.
+ */
+.wp-block-post-template.is-divi-post-list,
+.wp-block-post-template.is-divi-post-list:last-child {
+	margin-bottom: 60px;
+}
+
+@media (max-width: 1100px) {
+
+	.wp-block-post-template.is-divi-post-list,
+	.wp-block-post-template.is-divi-post-list:last-child {
+		margin-bottom: 42px;
+	}
+}
