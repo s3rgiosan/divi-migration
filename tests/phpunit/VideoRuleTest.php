@@ -62,7 +62,10 @@ class VideoRuleTest extends WP_UnitTestCase {
 
 	/**
 	 * A YouTube `/embed/<id>` URL becomes the watch URL that oEmbed resolves,
-	 * and keeps its start time.
+	 * preserving both the playlist and start time in the watch URL.
+	 *
+	 * We keep the playlist even though YouTube oEmbed can omit the start
+	 * time from the rendered player when a playlist is present.
 	 *
 	 * @return void
 	 */
