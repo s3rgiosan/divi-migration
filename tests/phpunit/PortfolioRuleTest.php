@@ -163,6 +163,28 @@ class PortfolioRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When the Divi site changes the heading size, a grid project title gets
+	 * 0.53 times that size, unless the module sets a title size. A list
+	 * keeps the theme's size.
+	 *
+	 * @return void
+	 */
+	public function test_grid_title_follows_the_heading_size_option(): void {
+		update_option( 'et_divi', [ 'body_header_size' => '24' ] );
+
+		$title   = fn( string $content ) => $this->find( Converter::create()->convert_content( $content ), 'core/post-title' )[0]['attributes']['style'] ?? [];
+		$presets = Converter::create()->presets;
+
+		$this->assertSame( $presets->font_size( '12px' ), $title( '[et_pb_portfolio fullwidth="off"][/et_pb_portfolio]' )['typography']['fontSize'] );
+		$this->assertSame( $presets->font_size( '12px' ), $title( '[et_pb_filterable_portfolio fullwidth="off"][/et_pb_filterable_portfolio]' )['typography']['fontSize'] );
+		$this->assertSame( $presets->font_size( '22px' ), $title( '[et_pb_portfolio fullwidth="off" title_font_size="22px"][/et_pb_portfolio]' )['typography']['fontSize'] );
+		$this->assertArrayNotHasKey( 'typography', $title( '[et_pb_portfolio][/et_pb_portfolio]' ) );
+
+		// Divi's rule selects only h2.
+		$this->assertArrayNotHasKey( 'typography', $title( '[et_pb_portfolio fullwidth="off" title_level="h3"][/et_pb_portfolio]' ) );
+	}
+
+	/**
 	 * The projects per row follow the column that holds the module.
 	 *
 	 * @return void

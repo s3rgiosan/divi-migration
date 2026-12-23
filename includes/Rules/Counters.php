@@ -163,9 +163,9 @@ class Counters extends Module implements Covered {
 
 		$style = new StyleSet();
 		$this->design( $node, $style, $presets, [ 'background' ], $converter );
-		$this->background_layout( $node, $style, $presets );
+		$layout = $this->background_layout( $node, $style, $presets );
 
-		$attributes = $this->group_attributes( $node, $style );
+		$attributes = $this->group_attributes( $node, $style, $layout );
 
 		return [ Spec::block( 'core/group', $attributes, $bars ) ];
 	}

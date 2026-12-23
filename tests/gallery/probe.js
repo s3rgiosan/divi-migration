@@ -199,10 +199,15 @@ function collect( { properties, roles, perRole, containers } ) {
 	// Replaced and form elements end a run of loose text, as an image does in a caption box.
 	const breaks = new Set( [ 'IMG', 'PICTURE', 'VIDEO', 'AUDIO', 'IFRAME', 'SVG', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON' ] );
 
-	// Returns the runs of text and inline elements in the containers of a case. A run needs text of its own.
+	/*
+	 * Returns the runs of text and inline elements in the containers of a
+	 * case. A run needs text of its own. A container shown inline is part
+	 * of the run of the box around it, so it has no runs of its own.
+	 */
 	const textRuns = ( root ) => {
 		const runs = [];
-		const blocks = [ ...( root.matches( containers ) ? [ root ] : [] ), ...root.querySelectorAll( containers ) ];
+		const blocks = [ ...( root.matches( containers ) ? [ root ] : [] ), ...root.querySelectorAll( containers ) ]
+			.filter( ( block ) => 'inline' !== getComputedStyle( block ).display );
 
 		for ( const block of blocks ) {
 			let run = [];
@@ -232,7 +237,72 @@ function collect( { properties, roles, perRole, containers } ) {
 		return runs;
 	};
 
-	// Describes a run of loose text as its anonymous block box: the container's content width, no box model of its own.
+	/*
+	 * Returns the client rects of the text, line breaks and boxes in a run,
+	 * in document order. An inline element has no rect of its own here,
+	 * because its padding and border do not change the height of a line.
+	 */
+	const lineRects = ( node ) => {
+		const visible = ( rects, isBreak = false ) => [ ...rects ]
+			.filter( ( { height } ) => height > 0 )
+			.map( ( { left, right, bottom } ) => ( { left, right, bottom, isBreak } ) );
+
+		if ( Node.TEXT_NODE === node.nodeType ) {
+			const range = document.createRange();
+
+			range.selectNodeContents( node );
+
+			return visible( range.getClientRects() );
+		}
+
+		if ( Node.ELEMENT_NODE !== node.nodeType ) {
+			return [];
+		}
+
+		const tag = node.tagName.toUpperCase();
+
+		if ( 'BR' === tag || breaks.has( tag ) || ! [ 'inline', 'contents' ].includes( getComputedStyle( node ).display ) ) {
+			return visible( node.getClientRects(), 'BR' === tag );
+		}
+
+		return [ ...node.childNodes ].flatMap( lineRects );
+	};
+
+	/*
+	 * Counts the lines of a run. A rect starts a new line when it follows a
+	 * line break, or when it goes back towards the start of the line and is
+	 * lower than the rect before it. The count does not depend on the
+	 * heights of the rects, so lines with overlapping glyph boxes stay
+	 * apart, and a small raised or lowered text stays on its line.
+	 */
+	const countLines = ( nodes, isRtl ) => {
+		let lines = 0;
+		let last = null;
+
+		for ( const item of nodes.flatMap( lineRects ) ) {
+			const goesBack = null !== last && ( isRtl ? item.right > last.left + 1 : item.left < last.right - 1 );
+
+			if ( null === last || last.isBreak || ( goesBack && item.bottom > last.bottom + 1 ) ) {
+				lines++;
+			}
+
+			last = item;
+		}
+
+		return lines;
+	};
+
+	/*
+	 * Describes a run of loose text as its anonymous block box: the
+	 * container's content width, no box model of its own. The height is the
+	 * height of the line boxes, as for a paragraph with the same text: the
+	 * number of lines times the container's line height. A range box holds
+	 * only the glyph boxes, without the half-leading above the first line
+	 * and below the last line. With `line-height: normal`, the line box is
+	 * the glyph box, so the height is the range box height. When the run is
+	 * all of the container's content, the container is the box of the text,
+	 * as a paragraph is, so the run has the container's margins.
+	 */
 	const describeRun = ( { block, nodes } ) => {
 		const range = document.createRange();
 
@@ -242,13 +312,18 @@ function collect( { properties, roles, perRole, containers } ) {
 		const rect = range.getBoundingClientRect();
 		const blockRect = block.getBoundingClientRect();
 		const computed = getComputedStyle( block );
+		const lineHeight = parseFloat( computed.getPropertyValue( 'line-height' ) );
+		const height = Number.isFinite( lineHeight ) ? countLines( nodes, 'rtl' === computed.getPropertyValue( 'direction' ) ) * lineHeight : rect.height;
 		const side = ( name ) => parseFloat( computed.getPropertyValue( name ) ) || 0;
+		const whole = nodes.length === [ ...block.childNodes ].filter( ( node ) => Node.COMMENT_NODE !== node.nodeType ).length;
 		const styles = {};
 
 		for ( const property of properties ) {
 			let value = computed.getPropertyValue( property );
 
-			if ( /^(padding|margin)-/.test( property ) || /^border-.+-(width|radius)$/.test( property ) ) {
+			const ownMargin = whole && /^margin-/.test( property );
+
+			if ( ! ownMargin && ( /^(padding|margin)-/.test( property ) || /^border-.+-(width|radius)$/.test( property ) ) ) {
 				value = '0px';
 			} else if ( /^border-.+-style$/.test( property ) || 'background-image' === property || 'box-shadow' === property ) {
 				value = 'none';
@@ -269,7 +344,7 @@ function collect( { properties, roles, perRole, containers } ) {
 			box: {
 				x: round( blockRect.left + side( 'border-left-width' ) + side( 'padding-left' ) + window.scrollX ),
 				width: round( block.clientWidth - side( 'padding-left' ) - side( 'padding-right' ) ),
-				height: round( rect.height ),
+				height: round( height ),
 			},
 			styles,
 		};

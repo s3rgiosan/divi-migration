@@ -112,3 +112,121 @@ test( 'a caption box with loose text pairs with the converted blocks, with no sh
 		await browser.close();
 	}
 } );
+
+test( 'loose text has the height of its line boxes, as a paragraph with the same text', async ( t ) => {
+	const browser = await launch( t );
+
+	if ( ! browser ) {
+		return;
+	}
+
+	try {
+		const style = '<style>body { margin: 0; font: 17px/1.7 sans-serif; } .dmg-example { width: 150px; } p { margin: 0; } .normal { line-height: normal; }</style>';
+		const text = 'Lorem ipsum dolor sit amet.';
+		const found = await cases(
+			browser,
+			`${ style }<div class="dmg-example"><div>${ text }</div><p>${ text }</p><div class="normal">Lorem <strong>ipsum</strong></div></div>`
+		);
+		const parts = found[ 'dmg-example' ].parts;
+
+		assert.equal( parts[ 'text#1' ].tag, '#text' );
+		assert.equal( parts[ 'text#2' ].tag, 'p' );
+		assert.ok( parts[ 'text#2' ].box.height > 28.9 * 1.5, 'The paragraph has more than one line.' );
+		assert.equal( parts[ 'text#1' ].box.height, parts[ 'text#2' ].box.height );
+
+		// With `line-height: normal`, the line box is the glyph box.
+		assert.equal( parts[ 'text#3' ].tag, '#text' );
+		assert.ok( parts[ 'text#3' ].box.height > 0 );
+	} finally {
+		await browser.close();
+	}
+} );
+
+test( 'a container that holds only a run of text gives the run its margins, and an inline container is part of the run, so a meta line pairs with a paragraph', async ( t ) => {
+	const browser = await launch( t );
+
+	if ( ! browser ) {
+		return;
+	}
+
+	try {
+		const style = '<style>body { margin: 0; font: 14px/20px sans-serif; } .dmg-example { width: 400px; } p, .line { margin: 0 0 6px; } .line > div { display: inline; }</style>';
+		const source = await cases( browser, `${ style }<div class="dmg-example"><p>by <span><a href="https://example.com/">Lorem</a></span> | <span>Jan 1, 2020</span> | 2 Lorems</p></div>` );
+		const target = await cases( browser, `${ style }<div class="dmg-example"><div class="line">by <div><a href="https://example.com/">Lorem</a></div> | <div><time>Jan 1, 2020</time></div> <div>| 2 Lorems</div></div></div>` );
+		const capture = ( found ) => ( { widths: [ 800 ], pages: { text: { markers: [ 'dmg-example' ], widths: { 800: { status: 200, cases: found } } } } } );
+		const { rows } = compare( capture( source ), capture( target ), { tolerance: 1, boxTolerance: 2, ignore: new Set(), pages: null } );
+		const parts = target[ 'dmg-example' ].parts;
+
+		assert.equal( parts[ 'text#1' ].tag, '#text' );
+		assert.equal( parts[ 'text#1' ].text, 'by Lorem | Jan 1, 2020 | 2 Lorems' );
+		assert.equal( parts[ 'text#2' ], undefined, 'An inline container with text has no run of its own.' );
+		assert.equal( parts[ 'text#1' ].styles[ 'margin-bottom' ], '6px' );
+		assert.deepEqual( rows.filter( ( row ) => row.element.startsWith( 'text#' ) ), [] );
+
+		// A run next to other content keeps no box model of its own.
+		const mixed = await cases( browser, `${ style }<div class="dmg-example"><div class="line">Lorem <p>Ipsum</p></div></div>` );
+
+		assert.equal( mixed[ 'dmg-example' ].parts[ 'text#1' ].styles[ 'margin-bottom' ], '0px' );
+	} finally {
+		await browser.close();
+	}
+} );
+
+test( 'the lines of loose text count one by one when their boxes overlap, and small raised or padded text stays on its line', async ( t ) => {
+	const browser = await launch( t );
+
+	if ( ! browser ) {
+		return;
+	}
+
+	try {
+		const style = `<style>
+			body { margin: 0; font: 20px/30px Arial, sans-serif; }
+			.dmg-example { width: 220px; }
+			.dmg-example > * { margin: 0; }
+			.tight { font-size: 30px; line-height: 1; }
+			.padded span { padding: 12px 0; }
+			.centered { text-align: center; }
+			.rtl { direction: rtl; }
+			.raised sup { font-size: 8px; line-height: 0; vertical-align: top; }
+		</style>`;
+		const text = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+		const contents = [
+			[ 'tight', text ],
+			[ 'padded', `Lorem <span>${ text }</span>` ],
+			[ 'raised', 'Lorem<sup>1</sup> ipsum' ],
+			[ 'raised', `Lorem<sup>1</sup> ${ text } Lorem<sup>2</sup>` ],
+			[ 'breaks', 'Lorem<br><br>ipsum' ],
+			[ 'breaks', 'Lorem ipsum<br>' ],
+			[ 'centered', `${ text } <em>Lorem</em>` ],
+			[ 'rtl', `<em>${ 'שלום '.repeat( 4 ) }</em>${ 'שלום '.repeat( 14 ) }` ],
+		];
+
+		for ( const [ name, content ] of contents ) {
+			const found = await cases( browser, `${ style }<div class="dmg-example"><div class="${ name }">${ content }</div><p class="${ name }">${ content }</p></div>` );
+			const parts = found[ 'dmg-example' ].parts;
+
+			assert.equal( parts[ 'text#1' ].tag, '#text' );
+			assert.equal( parts[ 'text#2' ].tag, 'p' );
+			assert.equal( parts[ 'text#1' ].box.height, parts[ 'text#2' ].box.height, `${ name }: ${ content }` );
+		}
+	} finally {
+		await browser.close();
+	}
+} );
+
+test( 'an HTML comment next to loose text does not change the margins of the run', async ( t ) => {
+	const browser = await launch( t );
+
+	if ( ! browser ) {
+		return;
+	}
+
+	try {
+		const found = await cases( browser, '<style>.line { margin: 0 0 6px; }</style><div class="dmg-example"><div class="line">Lorem<!-- ipsum --></div></div>' );
+
+		assert.equal( found[ 'dmg-example' ].parts[ 'text#1' ].styles[ 'margin-bottom' ], '6px' );
+	} finally {
+		await browser.close();
+	}
+} );

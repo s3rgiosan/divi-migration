@@ -9,6 +9,7 @@ use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Excerpt;
 use S3S\WP\DiviMigration\Rules\FullwidthHeader;
 use S3S\WP\DiviMigration\Rules\Row;
+use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Targets\CoreCover;
 use S3S\WP\DiviMigration\ThemeKit;
 use WP_CLI;
@@ -508,6 +509,196 @@ class ThemeKitTest extends TestCase {
 	}
 
 	/**
+	 * A Comments Count block with Divi's texts prints the text for the
+	 * post's number of comments, after its separator. With the link on, the text links to the
+	 * comment form, and the block prints nothing for a post with no comments
+	 * that takes no comments or pings. A block without the texts keeps the
+	 * number. The number counts approved comments only, not pingbacks,
+	 * trackbacks or unapproved comments, and the other
+	 * `get_comments_number` filters apply to it.
+	 *
+	 * @return void
+	 */
+	public function test_copied_comment_counts_print_divi_texts(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$counts = $this->module( 'CommentCounts' );
+		$post   = self::factory()->post->create_and_get( [ 'comment_status' => 'open' ] );
+
+		add_filter( 'get_comments_number', [ $counts, 'count_comments' ], 0, 2 );
+		$texts  = [
+			'zero' => '%s Lorems',
+			'one'  => '%s Lorem',
+			'more' => '%s Lorems',
+		];
+		$markup = '<div class="wp-block-post-comments-count is-divi-comments-count">0</div>';
+		$render = function ( array $attrs, int $post_id ) use ( $counts, $markup ) {
+			$parsed   = [
+				'blockName'    => 'core/post-comments-count',
+				'attrs'        => $attrs,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			];
+			$instance = new \WP_Block( $parsed, [ 'postId' => $post_id ] );
+
+			return $counts->print_text( $markup, $parsed, $instance );
+		};
+
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">0 Lorems</div>', $render( [ 'metadata' => [ 'diviComments' => $texts + [ 'link' => false ] ] ], $post->ID ) );
+
+		self::factory()->comment->create( [ 'comment_post_ID' => $post->ID ] );
+
+		foreach ( [ 'pingback', 'trackback' ] as $type ) {
+			self::factory()->comment->create(
+				[
+					'comment_post_ID' => $post->ID,
+					'comment_type'    => $type,
+				]
+			);
+		}
+
+		self::factory()->comment->create(
+			[
+				'comment_post_ID'  => $post->ID,
+				'comment_approved' => '0',
+			]
+		);
+
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">1 Lorem</div>', $render( [ 'metadata' => [ 'diviComments' => $texts + [ 'link' => false ] ] ], $post->ID ) );
+
+		$add_five = fn( $count ) => (int) $count + 5;
+
+		add_filter( 'get_comments_number', $add_five );
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">6 Lorems</div>', $render( [ 'metadata' => [ 'diviComments' => $texts + [ 'link' => false ] ] ], $post->ID ) );
+		remove_filter( 'get_comments_number', $add_five );
+
+		self::factory()->comment->create( [ 'comment_post_ID' => $post->ID ] );
+		$this->assertSame(
+			'<div class="wp-block-post-comments-count is-divi-comments-count"><a href="' . esc_url( get_permalink( $post->ID ) . '#respond' ) . '">2 Lorems</a></div>',
+			$render( [ 'metadata' => [ 'diviComments' => $texts + [ 'link' => true ] ] ], $post->ID )
+		);
+		$this->assertSame(
+			'<div class="wp-block-post-comments-count is-divi-comments-count">| 2 Lorems</div>',
+			$render( [ 'metadata' => [ 'diviComments' => $texts + [ 'prefix' => '|' ] ] ], $post->ID )
+		);
+		$this->assertSame( $markup, $render( [], $post->ID ) );
+
+		// A separator that depends on the categories prints only for a post with categories.
+		$page = self::factory()->post->create(
+			[
+				'post_type'      => 'page',
+				'comment_status' => 'open',
+			]
+		);
+		$term = [
+			'metadata' => [
+				'diviComments' => $texts + [
+					'prefix'         => '|',
+					'prefixTaxonomy' => 'category',
+				],
+			],
+		];
+
+		self::factory()->comment->create( [ 'comment_post_ID' => $page ] );
+		wp_set_object_terms( $post->ID, [ self::factory()->category->create() ], 'category' );
+
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">1 Lorem</div>', $render( $term, $page ) );
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">| 2 Lorems</div>', $render( $term, $post->ID ) );
+
+		$closed = self::factory()->post->create(
+			[
+				'comment_status' => 'closed',
+				'ping_status'    => 'closed',
+			]
+		);
+
+		$this->assertSame( '', $render( [ 'metadata' => [ 'diviComments' => $texts + [ 'link' => true ] ] ], $closed ) );
+		$this->assertStringContainsString( '0 Lorems', $render( [ 'metadata' => [ 'diviComments' => $texts + [ 'link' => false ] ] ], $closed ) );
+	}
+
+	/**
+	 * On the front end and in AJAX requests, `get_comments_number()` counts
+	 * only approved comments, without pingbacks and trackbacks, as a numeric
+	 * string. The Comments Title block and `comments_number()` use this
+	 * number. The admin keeps core's number.
+	 *
+	 * @return void
+	 */
+	public function test_copied_comment_counts_leave_out_pings(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$counts  = $this->module( 'CommentCounts' );
+		$post_id = self::factory()->post->create();
+
+		self::factory()->comment->create( [ 'comment_post_ID' => $post_id ] );
+
+		foreach ( [ 'pingback', 'trackback' ] as $type ) {
+			self::factory()->comment->create(
+				[
+					'comment_post_ID' => $post_id,
+					'comment_type'    => $type,
+				]
+			);
+		}
+
+		self::factory()->comment->create(
+			[
+				'comment_post_ID'  => $post_id,
+				'comment_approved' => '0',
+			]
+		);
+
+		$this->assertSame( '3', get_comments_number( $post_id ) );
+
+		$counts->register();
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame( '1', get_comments_number( $post_id ) );
+		$this->assertSame( '1', get_comments_number() );
+
+		ob_start();
+		comments_number( 'Lorem', 'Ipsum', '% Dolor' );
+		$this->assertSame( 'Ipsum', ob_get_clean() );
+
+		$title = do_blocks( '<!-- wp:comments-title {"showPostTitle":false} /-->' );
+
+		$this->assertStringContainsString( '>One response</h2>', $title );
+
+		// Core's number includes the pings, so a post with the number 0 needs no query.
+		$empty   = self::factory()->post->create();
+		$queries = 0;
+		$count   = function ( $comments ) use ( &$queries ) {
+			++$queries;
+
+			return $comments;
+		};
+
+		add_filter( 'comments_pre_query', $count );
+		$this->assertSame( '0', get_comments_number( $empty ) );
+		$this->assertSame( 0, $queries );
+		$this->assertSame( '1', get_comments_number( $post_id ) );
+		$this->assertSame( 1, $queries );
+		remove_filter( 'comments_pre_query', $count );
+
+		set_current_screen( 'edit-post' );
+		$this->assertSame( '3', get_comments_number( $post_id ) );
+
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		$this->assertSame( '1', get_comments_number( $post_id ) );
+
+		set_current_screen( 'front' );
+	}
+
+	/**
 	 * The copied PHP files load, and each module does what Divi did.
 	 *
 	 * @return void
@@ -725,8 +916,16 @@ class ThemeKitTest extends TestCase {
 
 		preg_match_all( '/--wp--custom--divi-compat--[a-z-]+[a-z]/', $kit_css, $matches );
 
-		foreach ( array_unique( $matches[0] ) as $property ) {
+		// The slide title sizes are set only where the Divi site changes them, so the stylesheet falls back to Divi's sizes.
+		$optional = [ '--wp--custom--divi-compat--slide-title-size', '--wp--custom--divi-compat--slide-title-size-tablet', '--wp--custom--divi-compat--slide-title-size-phone' ];
+
+		foreach ( array_diff( array_unique( $matches[0] ), $optional ) as $property ) {
 			$this->assertStringContainsString( $property . ':', $css, $property );
+		}
+
+		foreach ( $optional as $property ) {
+			$this->assertStringContainsString( $property, $kit_css, $property );
+			$this->assertStringNotContainsString( $property . ':', $css, $property );
 		}
 	}
 
@@ -753,6 +952,22 @@ class ThemeKitTest extends TestCase {
 	}
 
 	/**
+	 * Page links that WP-PageNavi numbers get Divi's line above them, gray
+	 * 14px links 5px apart and the accent color on the current page, and
+	 * the kit imports the styles.
+	 *
+	 * @return void
+	 */
+	public function test_pagenavi_page_links(): void {
+		$css = $this->read_kit( 'css/blocks/query-pagination.css' );
+
+		$this->assertStringContainsString( '@import "./blocks/query-pagination.css";', $this->read_kit( 'css/index.css' ) );
+		$this->assertMatchesRegularExpression( '/\n\.wp-block-query-pagination\.is-divi-pagenavi \{\s*border-top: 1px solid #e2e2e2;\s*font-size: 14px;/', $css );
+		$this->assertMatchesRegularExpression( '/\.wp-block-query-pagination-next\) \{\s*color: #666;\s*margin: 0 5px;/', $css );
+		$this->assertMatchesRegularExpression( '/\.page-numbers\.current, a:hover\) \{\s*color: var\(--wp--custom--divi-compat--accent-color, #2ea3f2\);/', $css );
+	}
+
+	/**
 	 * Slide titles get Divi's size and weight per viewport and column width,
 	 * and the kit imports the slide styles.
 	 *
@@ -762,13 +977,92 @@ class ThemeKitTest extends TestCase {
 		$css = $this->read_kit( 'css/blocks/slide.css' );
 
 		$this->assertStringContainsString( '@import "./blocks/slide.css";', $this->read_kit( 'css/index.css' ) );
-		$this->assertMatchesRegularExpression( '/\n\.is-divi-slide-title \{\s*font-size: 46px;\s*font-weight: 300;\s*\}/', $css );
-		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title-medium \{\s*font-size: 26px;\s*font-weight: 400;\s*\}/', $css );
-		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title-small \{\s*font-size: 22px;\s*font-weight: 400;\s*\}/', $css );
-		$this->assertMatchesRegularExpression( '/@media \(min-width: 981px\) and \(max-width: 1100px\) \{\s*h2\.is-divi-slide-title-compact \{\s*font-size: 18px;/', $css );
-		$this->assertMatchesRegularExpression( '/@media \(max-width: 980px\) \{[^@]*font-weight: 500;[^@]*h2\.is-divi-slide-title:not\(\.is-divi-slide-title-medium, \.is-divi-slide-title-small\) \{\s*font-size: 26px;/', $css );
-		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{\s*h2\.is-divi-slide-title\.is-divi-slide-title \{\s*font-size: 20px;/', $css );
+		$this->assertMatchesRegularExpression( '/\n\.wp-block-heading\.is-divi-slide-title \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size, 46px\);\s*font-weight: 300;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title\.is-divi-slide-title-medium \{\s*font-size: 26px;\s*font-weight: 400;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title\.is-divi-slide-title-small \{\s*font-size: 22px;\s*font-weight: 400;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(min-width: 981px\) and \(max-width: 1100px\) \{\s*h2\.is-divi-slide-title\.is-divi-slide-title-compact \{\s*font-size: 18px;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 980px\) \{[^@]*font-weight: 500;[^@]*\.wp-block-heading\.is-divi-slide-title:not\(h2\) \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-tablet, var\(--wp--custom--divi-compat--slide-title-size, 46px\)\);[^@]*h2\.is-divi-slide-title:not\(\.is-divi-slide-title-medium, \.is-divi-slide-title-small\),\s*h2\.is-divi-slide-title\.is-divi-slide-title-medium \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-tablet, 26px\);[^@]*-small \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-tablet, 22px\);/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{\s*\.wp-block-heading\.is-divi-slide-title:not\(h2\) \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-phone, var\(--wp--custom--divi-compat--slide-title-size-tablet, var\(--wp--custom--divi-compat--slide-title-size, 46px\)\)\);\s*\}\s*h2\.is-divi-slide-title\.is-divi-slide-title \{\s*font-size: 20px;/', $css );
 		$this->assertMatchesRegularExpression( '/\.is-divi-slide-title a \{\s*color: inherit;\s*text-decoration: none;\s*\}/', $css );
+	}
+
+	/**
+	 * The theme-kit command gives the theme.json values of the slide title
+	 * sizes from Divi's heading size option, only where Divi changes them.
+	 *
+	 * @return void
+	 */
+	public function test_slide_title_instructions(): void {
+		$kit  = new ThemeKit();
+		$with = fn( int $desktop, int $tablet, int $phone ) => $kit->slide_title_instructions(
+			new Settings(
+				header_font: [
+					'desktop' => $desktop,
+					'tablet'  => $tablet,
+					'phone'   => $phone,
+				]
+			)
+		);
+
+		$this->assertSame( [ 'Slide titles keep Divi\'s sizes: leave slideTitleSize, slideTitleSizeTablet and slideTitleSizePhone out of settings.custom.diviCompat.' ], $with( 30, 30, 30 ) );
+		$this->assertSame(
+			[
+				'Set the slide title sizes from Divi\'s heading size option in settings.custom.diviCompat:',
+				"\t\"slideTitleSize\": \"36px\"",
+				"\tLeave slideTitleSizeTablet and slideTitleSizePhone out.",
+			],
+			$with( 24, 30, 30 )
+		);
+		$this->assertSame(
+			[
+				'Set the slide title sizes from Divi\'s heading size option in settings.custom.diviCompat:',
+				"\t\"slideTitleSizeTablet\": \"30px\"",
+				"\t\"slideTitleSizePhone\": \"27px\"",
+				"\tLeave slideTitleSize out.",
+			],
+			$with( 30, 20, 18 )
+		);
+		$same = new Settings(
+			header_font: [
+				'desktop' => 24,
+				'tablet'  => 24,
+				'phone'   => 24,
+			]
+		);
+
+		$this->assertSame(
+			[
+				'desktop' => '36px',
+				'tablet'  => '',
+				'phone'   => '',
+			],
+			$same->slide_title_sizes()
+		);
+		$this->assertSame(
+			[
+				'desktop' => '14px',
+				'tablet'  => '14px',
+				'phone'   => '14px',
+			],
+			$same->header_rule_sizes( 0.6 )
+		);
+
+		$tablet = new Settings(
+			header_font: [
+				'desktop' => 30,
+				'tablet'  => 20,
+				'phone'   => 20,
+			]
+		);
+
+		$this->assertSame(
+			[
+				'desktop' => '',
+				'tablet'  => '10px',
+				'phone'   => '10px',
+			],
+			$tablet->header_rule_sizes( 0.53 )
+		);
 	}
 
 	/**
@@ -846,7 +1140,7 @@ class ThemeKitTest extends TestCase {
 				$content = sprintf( '[et_pb_section][et_pb_row use_custom_gutter="on" gutter_width="%d"]%s%s[/et_pb_row][/et_pb_section]', $gutter, $column, $column );
 				$markup  = $converter->serializer()->serialize( $converter->convert_content( $content ) );
 
-				$this->assertSame( 1, preg_match( '/<div class="wp-block-column" style="flex-basis:([\d.]+%)"/', $markup, $width ), "$gutter $type" );
+				$this->assertSame( 1, preg_match( '/<div class="wp-block-column[^"]*" style="flex-basis:([\d.]+%)"/', $markup, $width ), "$gutter $type" );
 
 				$pattern = '/\[style\*="flex-basis:' . preg_quote( $width[1], '/' ) . '"\][^{]*\{\s*margin-block-end: ([\d.]+)%?;/';
 				$this->assertSame( 1, preg_match( $pattern, $desktop, $rule ), "$gutter $type {$width[1]}" );
@@ -902,6 +1196,79 @@ class ThemeKitTest extends TestCase {
 		$css = $this->read_kit( 'css/blocks/navigation.css' );
 
 		$this->assertMatchesRegularExpression( '/\.wp-block-navigation\.has-divi-current-link-color \.current-menu-item a \{\s*color: var\(--divi-current-link-color\);/', $css );
+	}
+
+	/**
+	 * A Navigation block with a `divi-classic-menu-<term ID>` class shows the
+	 * live items of that classic menu, also when the menu has no location.
+	 * An item added to the menu later shows on the next render. The class
+	 * wins over the location, and a class that names no menu changes nothing.
+	 *
+	 * @return void
+	 */
+	public function test_menus_render_the_classic_menu_of_the_class(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$menus   = $this->module( 'Menus' );
+		$menu_id = wp_create_nav_menu( 'Lorem menu' );
+		$other   = wp_create_nav_menu( 'Ipsum menu' );
+
+		$this->assertIsInt( $menu_id );
+		$this->assertIsInt( $other );
+
+		$add_item = function ( int $menu, string $title ): void {
+			wp_update_nav_menu_item(
+				$menu,
+				0,
+				[
+					'menu-item-title'  => $title,
+					'menu-item-url'    => 'https://example.com/' . strtolower( $title ) . '/',
+					'menu-item-status' => 'publish',
+				]
+			);
+		};
+
+		$add_item( $menu_id, 'Lorem' );
+		$add_item( $other, 'Ipsum' );
+		set_theme_mod( 'nav_menu_locations', [ 'primary-menu' => $other ] );
+
+		$block  = fn( string $class_name, array $attrs = [] ): array => [
+			'blockName'    => 'core/navigation',
+			'attrs'        => array_merge( [ 'className' => $class_name ], $attrs ),
+			'innerBlocks'  => [],
+			'innerContent' => [],
+		];
+		$labels = fn( array $parsed_block ): array => array_map( fn( array $inner ): string => $inner['attrs']['label'], $parsed_block['innerBlocks'] );
+
+		$location = [ '__unstableLocation' => 'primary-menu' ];
+
+		$this->assertSame( [ 'Lorem' ], $labels( $menus->fill_location_navigation( $block( 'lorem divi-classic-menu-' . $menu_id ) ) ) );
+		$this->assertSame( [ 'Lorem' ], $labels( $menus->fill_location_navigation( $block( 'divi-classic-menu-' . $menu_id, $location ) ) ) );
+		$this->assertSame( [ 'Ipsum' ], $labels( $menus->fill_location_navigation( $block( 'divi-classic-menu-999999', $location ) ) ) );
+		$this->assertSame( [], $menus->fill_location_navigation( $block( 'divi-classic-menu-999999' ) )['innerBlocks'] );
+		$this->assertSame( [], $menus->fill_location_navigation( $block( 'divi-classic-menu-' . $menu_id . '0x' ) )['innerBlocks'] );
+		$this->assertSame( [], $menus->fill_location_navigation( $block( 'divi-classic-menu-' . $menu_id, [ 'ref' => 1 ] ) )['innerBlocks'] );
+
+		add_filter( 'render_block_data', [ $menus, 'fill_location_navigation' ] );
+
+		$markup = '<!-- wp:navigation {"className":"divi-classic-menu-' . $menu_id . '"} /-->';
+		$before = do_blocks( $markup );
+
+		$add_item( $menu_id, 'Dolor' );
+
+		$after = do_blocks( $markup );
+
+		remove_filter( 'render_block_data', [ $menus, 'fill_location_navigation' ] );
+
+		$this->assertStringContainsString( 'https://example.com/lorem/', $before );
+		$this->assertStringNotContainsString( 'https://example.com/dolor/', $before );
+		$this->assertStringContainsString( 'https://example.com/lorem/', $after );
+		$this->assertStringContainsString( 'https://example.com/dolor/', $after );
+		$this->assertStringNotContainsString( 'https://example.com/ipsum/', $after );
 	}
 
 	/**

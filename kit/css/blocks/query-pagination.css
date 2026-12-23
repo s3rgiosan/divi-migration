@@ -1,0 +1,26 @@
+/*
+ * Page links that WP-PageNavi numbers on a Divi blog: a line above them,
+ * 14px gray links 5px apart, lighter previous and next arrows, and the
+ * accent color on the current page and on hover.
+ */
+.wp-block-query-pagination.is-divi-pagenavi {
+	border-top: 1px solid #e2e2e2;
+	font-size: 14px;
+	font-weight: 400;
+	margin-bottom: 30px;
+	padding-top: 13px;
+}
+
+.wp-block-query-pagination.is-divi-pagenavi :is(.page-numbers, .wp-block-query-pagination-previous, .wp-block-query-pagination-next) {
+	color: #666;
+	margin: 0 5px;
+	text-decoration: none;
+}
+
+.wp-block-query-pagination.is-divi-pagenavi :is(.wp-block-query-pagination-previous, .wp-block-query-pagination-next) {
+	color: #999;
+}
+
+.wp-block-query-pagination.is-divi-pagenavi :is(.page-numbers.current, a:hover) {
+	color: var(--wp--custom--divi-compat--accent-color, #2ea3f2);
+}

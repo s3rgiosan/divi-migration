@@ -254,6 +254,12 @@ class GalleryRuleTest extends TestCase {
 
 		$this->assertSame( 'outstand/carousel', $carousel['name'] );
 		$this->assertTrue( $carousel['attributes']['autoplay'] );
+
+		// The slides take the ratio of the first image's large size, so that image fills the module width.
+		$large = wp_get_attachment_image_src( $ids[0], 'large' );
+
+		$this->assertIsArray( $large );
+		$this->assertSame( $large[1] . '/' . $large[2], $carousel['attributes']['aspectRatio'] );
 		$this->assertSame( 5000, $carousel['attributes']['interval'] );
 
 		$slides = $this->find( $specs, 'outstand/slide' );

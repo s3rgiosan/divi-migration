@@ -4,24 +4,71 @@
 }
 
 /*
+ * The h2 post titles of a post grid (`.is-divi-blog-grid`) are 18px, and
+ * 16px at 479px and below, also in a narrow column. At 479px and below they
+ * have no bottom padding. When the Divi site changes the heading size, the
+ * converter sets Divi's size on the title, which wins. A title of another
+ * level keeps the size and padding of its level.
+ */
+.wp-block-post-template.is-divi-blog-grid h2.wp-block-post-title {
+	font-size: 18px;
+}
+
+@media (max-width: 479px) {
+
+	.wp-block-post-template.is-divi-blog-grid h2.wp-block-post-title {
+		padding-bottom: 0;
+		font-size: 16px;
+	}
+}
+
+/*
+ * The h2 post titles of a full-width post list (`.is-divi-post-list`) keep
+ * the theme's h2 size on desktops and tablets, and are 18px at 767px and
+ * below and 16px with no bottom padding at 479px and below. When the Divi
+ * site changes the heading size, the converter sets Divi's size on a title
+ * in a 1/3 or 1/4 column, which wins. A title of another level keeps the
+ * size and padding of its level.
+ */
+@media (max-width: 767px) {
+
+	.wp-block-post-template.is-divi-post-list h2.wp-block-post-title {
+		font-size: 18px;
+	}
+}
+
+@media (max-width: 479px) {
+
+	.wp-block-post-template.is-divi-post-list h2.wp-block-post-title {
+		padding-bottom: 0;
+		font-size: 16px;
+	}
+}
+
+/*
  * Project titles, and titles of a portfolio-style post list
- * (`.is-divi-portfolio`), are 18px with no bottom padding in a grid on
- * desktops. On tablets they keep the heading size and padding.
+ * (`.is-divi-portfolio`), have no bottom padding in a grid on desktops, and
+ * the h2 titles are 18px there. On tablets they keep the heading size and
+ * padding. A title of another level keeps the size of its level.
  */
 @media (min-width: 981px) {
 
 	.wp-block-post-template.is-layout-grid > .type-project .wp-block-post-title,
 	.wp-block-post-template.is-layout-grid.is-divi-portfolio > * .wp-block-post-title {
 		padding-bottom: 0;
+	}
+
+	.wp-block-post-template.is-layout-grid > .type-project h2.wp-block-post-title,
+	.wp-block-post-template.is-layout-grid.is-divi-portfolio > * h2.wp-block-post-title {
 		font-size: 18px;
 	}
 }
 
-/* These titles are 18px on phones, in a grid and in a list. */
+/* These h2 titles are 18px on phones, in a grid and in a list. */
 @media (max-width: 767px) {
 
-	.wp-block-post-template > .type-project .wp-block-post-title,
-	.wp-block-post-template.is-divi-portfolio > * .wp-block-post-title {
+	.wp-block-post-template > .type-project h2.wp-block-post-title,
+	.wp-block-post-template.is-divi-portfolio > * h2.wp-block-post-title {
 		font-size: 18px;
 	}
 }

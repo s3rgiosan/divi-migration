@@ -75,7 +75,7 @@ abstract class Module implements Rule {
 	];
 
 	/**
-	 * Theme kit class of a button on Divi's dark background layout.
+	 * Theme kit class of a button or a module on Divi's dark background layout.
 	 */
 	const DARK_LAYOUT_CLASS = 'has-divi-dark-layout';
 
@@ -615,6 +615,27 @@ abstract class Module implements Rule {
 		$style->set( [ 'typography', 'letterSpacing' ], array_map( [ Values::class, 'with_unit' ], Values::responsive( $node, $prefix . '_letter_spacing' ) ) );
 
 		$style->set( [ 'color', 'text' ], $presets->responsive( Values::responsive( $node, $prefix . '_text_color' ) ) );
+	}
+
+	/**
+	 * Sets the size that Divi's customizer rules give a module title, as a
+	 * multiple of the heading size option, when the module sets no size of
+	 * its own. A module size wins over the customizer rules in Divi.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $prefix    Settings prefix of the title, such as `header`.
+	 * @param StyleSet  $style     Title style set.
+	 * @param Converter $converter Converter.
+	 * @param float     $factor    Multiple of the heading size option.
+	 * @return void
+	 */
+	protected function header_rule_size( Node $node, string $prefix, StyleSet $style, Converter $converter, float $factor ): void {
+		if ( [] !== array_filter( Values::responsive( $node, $prefix . '_font_size' ) ) ) {
+			return;
+		}
+
+		$sizes = array_map( fn( string $size ) => '' !== $size ? $converter->presets->font_size( $size ) : '', $converter->settings->header_rule_sizes( $factor ) );
+		$style->set( [ 'typography', 'fontSize' ], $sizes );
 	}
 
 	/**
@@ -1177,19 +1198,17 @@ abstract class Module implements Rule {
 
 	/**
 	 * Sets light text on a style set for Divi's dark background layout, unless
-	 * the style set has a text color.
+	 * the style set has a text color. Returns the theme kit classes of the
+	 * layout, which color the module's headings as Divi does: white on a dark
+	 * layout, also when the module has a text color.
 	 *
 	 * @param Node     $node     Module node.
 	 * @param StyleSet $style    Style set to fill.
 	 * @param Presets  $presets  Theme presets.
 	 * @param string   $fallback Layout when the module sets none: `light` or `dark`.
-	 * @return void
+	 * @return string Space-separated class names, or an empty string.
 	 */
-	protected function background_layout( Node $node, StyleSet $style, Presets $presets, string $fallback = 'light' ): void {
-		if ( isset( $style->to_style()['color']['text'] ) ) {
-			return;
-		}
-
+	protected function background_layout( Node $node, StyleSet $style, Presets $presets, string $fallback = 'light' ): string {
 		$layouts = Values::responsive( $node, 'background_layout' );
 		$layouts = [
 			'desktop' => '' !== $layouts['desktop'] ? $layouts['desktop'] : $fallback,
@@ -1197,8 +1216,42 @@ abstract class Module implements Rule {
 			'phone'   => $layouts['phone'],
 		];
 
-		$colors = array_map( fn( string $layout ) => 'dark' === $layout ? $presets->color( self::DARK_LAYOUT_TEXT ) : '', $layouts );
-		$style->set( [ 'color', 'text' ], $colors );
+		if ( ! isset( $style->to_style()['color']['text'] ) ) {
+			$colors = array_map( fn( string $layout ) => 'dark' === $layout ? $presets->color( self::DARK_LAYOUT_TEXT ) : '', $layouts );
+			$style->set( [ 'color', 'text' ], $colors );
+		}
+
+		return self::background_layout_classes( $layouts );
+	}
+
+	/**
+	 * Returns the theme kit classes of a background layout per viewport:
+	 * `has-divi-dark-layout` on desktops, and `has-divi-<layout>-layout-tablet`
+	 * or `-mobile` where a tablet or phone layout differs from the next
+	 * larger viewport.
+	 *
+	 * @param array<string, string> $layouts Layouts keyed by `desktop`, `tablet` and `phone`: `light`, `dark` or an empty string.
+	 * @return string
+	 */
+	protected static function background_layout_classes( array $layouts ): string {
+		$classes = 'dark' === $layouts['desktop'] ? [ self::DARK_LAYOUT_CLASS ] : [];
+		$current = $layouts['desktop'];
+
+		$suffixes = [
+			'tablet' => 'tablet',
+			'phone'  => 'mobile',
+		];
+
+		foreach ( $suffixes as $viewport => $suffix ) {
+			$layout = $layouts[ $viewport ] ?? '';
+
+			if ( in_array( $layout, [ 'light', 'dark' ], true ) && $layout !== $current ) {
+				$classes[] = 'has-divi-' . $layout . '-layout-' . $suffix;
+				$current   = $layout;
+			}
+		}
+
+		return implode( ' ', $classes );
 	}
 
 	/**

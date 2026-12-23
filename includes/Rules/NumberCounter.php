@@ -85,9 +85,9 @@ class NumberCounter extends Module implements Covered {
 
 		$wrapper = new StyleSet();
 		$this->design( $node, $wrapper, $presets, [], $converter );
-		$this->background_layout( $node, $wrapper, $presets );
+		$layout = $this->background_layout( $node, $wrapper, $presets );
 
-		$attributes = $this->group_attributes( $node, $wrapper, $converter->settings->class_name( 'text' ) );
+		$attributes = $this->group_attributes( $node, $wrapper, trim( $converter->settings->class_name( 'text' ) . ' ' . $layout ) );
 
 		return [ Spec::block( 'core/group', $attributes, $inner ) ];
 	}

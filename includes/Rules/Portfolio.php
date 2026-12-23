@@ -74,6 +74,12 @@ class Portfolio extends Module implements Covered {
 	const META_FONT_SIZE = '14px';
 
 	/**
+	 * Size of a grid project title as a multiple of the heading size
+	 * option, in Divi's customizer rules.
+	 */
+	const GRID_TITLE_FACTOR = 0.53;
+
+	/**
 	 * Divi's space above the categories.
 	 */
 	const META_GAP = '0.4em';
@@ -111,10 +117,17 @@ class Portfolio extends Module implements Covered {
 
 			$this->typography( $node, 'title', $title_style, $presets );
 
+			$title_level = $this->heading_level( $node, 'title_level', 2 );
+
+			// Divi's customizer rule for these titles selects only h2. A title of another level keeps the theme's size for that level.
+			if ( $is_grid && 2 === $title_level ) {
+				$this->header_rule_size( $node, 'title', $title_style, $converter, self::GRID_TITLE_FACTOR );
+			}
+
 			$card[] = Spec::block(
 				'core/post-title',
 				[
-					'level'  => $this->heading_level( $node, 'title_level', 2 ),
+					'level'  => $title_level,
 					'isLink' => true,
 					'style'  => $title_style->to_style(),
 				]

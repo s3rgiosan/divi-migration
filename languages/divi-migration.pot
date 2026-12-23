@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-3.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Divi Migration 1.0.0\n"
+"Project-Id-Version: Divi Migration 1.9.3\n"
 "Report-Msgid-Bugs-To: https://github.com/s3rgiosan/divi-migration/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-10T12:43:04+00:00\n"
+"POT-Creation-Date: 2026-12-23T16:56:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: divi-migration\n"
@@ -39,11 +39,19 @@ msgstr ""
 msgid "https://s3rgiosan.dev/?utm_source=wp-plugins&utm_medium=divi-migration&utm_campaign=author-uri"
 msgstr ""
 
-#: includes/Rules/Blog.php:145
+#: includes/Rules/Blog.php:291
 msgid "read more"
 msgstr ""
 
-#: includes/Widgets.php:103
-#: includes/Widgets.php:105
+#: includes/Rules/Map.php:261
+msgid "Map"
+msgstr ""
+
+#: includes/Rules/Search.php:58
+#: includes/Rules/Search.php:61
 msgid "Search"
+msgstr ""
+
+#: plugin.php:44
+msgid "Divi Migration is inactive: the Composer dependencies are missing. Run \"composer install --no-dev\" in the plugin folder, or install a release package."
 msgstr ""

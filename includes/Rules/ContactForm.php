@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\DiviText;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -178,8 +179,7 @@ class ContactForm extends Module implements Covered, Targeted {
 
 		if ( [] === $fields ) {
 			foreach ( self::DEFAULT_FIELDS as [ $label, $divi_type, $half ] ) {
-				// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText, WordPress.WP.I18n.TextDomainMismatch -- Divi's own default strings, in Divi's translations.
-				$fields[]     = $this->field( __( $label, 'et_builder' ), self::TYPES[ $divi_type ], true, $half );
+				$fields[]     = $this->field( DiviText::translate( $label ), self::TYPES[ $divi_type ], true, $half );
 				$key_fields[] = $this->field( $label, self::TYPES[ $divi_type ], true, $half );
 			}
 		}
@@ -193,10 +193,8 @@ class ContactForm extends Module implements Covered, Targeted {
 			key: '',
 			label: 'Divi: ' . ( '' !== $label ? $label : ( '' !== $title ? wp_html_excerpt( $title, 40, '…' ) : 'Contact Form' ) ),
 			fields: $fields,
-			// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Divi's own default strings, in Divi's translations.
-			submit: '' !== $submit ? $submit : __( 'Submit', 'et_builder' ),
-			// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Divi's own default strings, in Divi's translations.
-			success: '' !== $success ? $success : __( 'Thanks for contacting us', 'et_builder' ),
+			submit: '' !== $submit ? $submit : DiviText::translate( 'Submit' ),
+			success: '' !== $success ? $success : DiviText::translate( 'Thanks for contacting us' ),
 			email: $this->addresses( $node->attr( 'email' ) ),
 			labels: false,
 			submit_full: false,

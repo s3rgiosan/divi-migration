@@ -46,6 +46,11 @@ class Settings {
 	const DEFAULT_HEADER_FONT_SIZE = 30;
 
 	/**
+	 * Divi's slide title size as a multiple of the heading size option.
+	 */
+	const SLIDE_TITLE_FACTOR = 1.53;
+
+	/**
 	 * Creates the settings.
 	 *
 	 * @param int                   $gutter_width Default Divi gutter width, 1 to 4.
@@ -196,6 +201,70 @@ class Settings {
 	 */
 	public function header_font_sizes(): array {
 		return self::viewport_sizes( $this->header_font, self::DEFAULT_HEADER_FONT_SIZE );
+	}
+
+	/**
+	 * Returns the slide title sizes that Divi derives from the heading size
+	 * option, as pixel lengths, or empty strings where Divi keeps its own
+	 * sizes.
+	 *
+	 * Divi prints `intval( size * 1.53 )` for the slide titles when the
+	 * desktop option is not 30, and a tablet or phone size under the same
+	 * conditions as the heading sizes.
+	 *
+	 * @return array{desktop: string, tablet: string, phone: string}
+	 */
+	public function slide_title_sizes(): array {
+		return $this->header_rules( self::SLIDE_TITLE_FACTOR );
+	}
+
+	/**
+	 * Returns the sizes that Divi's customizer rules give a module title as a
+	 * multiple of the heading size option, per viewport, as pixel lengths.
+	 *
+	 * Divi prints the desktop rule without a media query, so it applies at
+	 * every width. A tablet or phone rule replaces it from that width down.
+	 * A viewport without a rule gets the size of the next larger viewport,
+	 * and an empty string means Divi keeps its own size.
+	 *
+	 * @param float $factor Multiple of the heading size, such as 0.6.
+	 * @return array{desktop: string, tablet: string, phone: string}
+	 */
+	public function header_rule_sizes( float $factor ): array {
+		$rules  = $this->header_rules( $factor );
+		$tablet = '' !== $rules['tablet'] ? $rules['tablet'] : $rules['desktop'];
+
+		return [
+			'desktop' => $rules['desktop'],
+			'tablet'  => $tablet,
+			'phone'   => '' !== $rules['phone'] ? $rules['phone'] : $tablet,
+		];
+	}
+
+	/**
+	 * Returns the sizes of Divi's customizer rules at a multiple of the
+	 * heading size option, as pixel lengths, or empty strings for a viewport
+	 * without a rule.
+	 *
+	 * Divi prints the desktop rule when the desktop option is not 30, a
+	 * tablet rule when the tablet option is not 30 and not the desktop
+	 * option, and a phone rule when the phone option is not 30 and not the
+	 * tablet option.
+	 *
+	 * @param float $factor Multiple of the heading size.
+	 * @return array{desktop: string, tablet: string, phone: string}
+	 */
+	private function header_rules( float $factor ): array {
+		$desktop = (int) $this->header_font['desktop'];
+		$tablet  = (int) $this->header_font['tablet'];
+		$phone   = (int) $this->header_font['phone'];
+		$size    = fn( int $header ) => intval( $header * $factor ) . 'px';
+
+		return [
+			'desktop' => self::DEFAULT_HEADER_FONT_SIZE !== $desktop ? $size( $desktop ) : '',
+			'tablet'  => self::DEFAULT_HEADER_FONT_SIZE !== $tablet && $desktop !== $tablet ? $size( $tablet ) : '',
+			'phone'   => self::DEFAULT_HEADER_FONT_SIZE !== $phone && $tablet !== $phone ? $size( $phone ) : '',
+		];
 	}
 
 	/**

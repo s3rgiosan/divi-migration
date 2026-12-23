@@ -276,7 +276,30 @@ class Gallery extends Module implements Covered, Targeted {
 				dot_color: '',
 				fullwidth: false,
 				attributes: $attributes,
+				aspect_ratio: self::first_image_ratio( $images ),
 			)
 		);
+	}
+
+	/**
+	 * Returns the aspect ratio of the first image's large size, such as
+	 * `800/450`, or an empty string when the size is not known.
+	 *
+	 * Divi shows each slider image at the module width and its own height,
+	 * and the module takes the height of the image on view. A carousel
+	 * slide with this ratio shows the first image as Divi does on load. An
+	 * image with another ratio shows whole, at the same height.
+	 *
+	 * @param array[] $images Images from `images()`.
+	 * @return string
+	 */
+	private static function first_image_ratio( array $images ): string {
+		$source = isset( $images[0]['id'] ) ? wp_get_attachment_image_src( (int) $images[0]['id'], 'large' ) : false;
+
+		if ( ! is_array( $source ) || ! is_int( $source[1] ?? null ) || ! is_int( $source[2] ?? null ) || $source[1] <= 0 || $source[2] <= 0 ) {
+			return '';
+		}
+
+		return $source[1] . '/' . $source[2];
 	}
 }

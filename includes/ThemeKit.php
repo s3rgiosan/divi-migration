@@ -286,6 +286,40 @@ class ThemeKit {
 	}
 
 	/**
+	 * Returns the lines that give the theme.json values of the slide title
+	 * sizes, which Divi derives from the customizer's heading size.
+	 *
+	 * @param Settings $settings Settings read from Divi's theme options.
+	 * @return string[]
+	 */
+	public function slide_title_instructions( Settings $settings ): array {
+		$names  = [
+			'desktop' => 'slideTitleSize',
+			'tablet'  => 'slideTitleSizeTablet',
+			'phone'   => 'slideTitleSizePhone',
+		];
+		$values = array_filter( $settings->slide_title_sizes() );
+
+		if ( [] === $values ) {
+			return [ 'Slide titles keep Divi\'s sizes: leave slideTitleSize, slideTitleSizeTablet and slideTitleSizePhone out of settings.custom.diviCompat.' ];
+		}
+
+		$lines = [ 'Set the slide title sizes from Divi\'s heading size option in settings.custom.diviCompat:' ];
+
+		foreach ( $values as $viewport => $size ) {
+			$lines[] = sprintf( "\t\"%s\": \"%s\"", $names[ $viewport ], $size );
+		}
+
+		$missing = array_diff_key( $names, $values );
+
+		if ( [] !== $missing ) {
+			$lines[] = sprintf( "\tLeave %s out.", implode( ' and ', $missing ) );
+		}
+
+		return $lines;
+	}
+
+	/**
 	 * Returns the lines about the WooCommerce templates of a copy.
 	 *
 	 * In `blocks` mode, the theme templates that still hold the

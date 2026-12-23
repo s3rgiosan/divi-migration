@@ -1,0 +1,20 @@
+/*
+ * The title of a Post Title module (`.is-divi-post-title`) is 26px, and
+ * 18px at 767px and below. In a narrow column, the title is 18px at every
+ * width. When the Divi site changes the heading size, the converter sets
+ * that size on a title outside a narrow column, which wins at every width.
+ */
+.wp-block-post-title.is-divi-post-title {
+	font-size: 26px;
+}
+
+:is(.is-divi-column-1-3, .is-divi-column-2-5, .is-divi-column-1-4, .is-divi-column-1-5, .is-divi-column-1-6) .wp-block-post-title.is-divi-post-title {
+	font-size: 18px;
+}
+
+@media (max-width: 767px) {
+
+	.wp-block-post-title.is-divi-post-title {
+		font-size: 18px;
+	}
+}

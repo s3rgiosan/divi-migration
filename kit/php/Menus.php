@@ -11,8 +11,10 @@ use WP_Term;
 
 /**
  * Keeps the classic menus. Editors change the menus in Appearance → Menus,
- * and each Navigation block with a location shows the menu of that location.
- * A Navigation block can also color the links of its current menu item.
+ * and each Navigation block shows its classic menu: the menu that its
+ * `divi-classic-menu-<term ID>` class names, or else the menu of its
+ * location. A Navigation block can also color the links of its current menu
+ * item.
  */
 class Menus {
 
@@ -46,9 +48,10 @@ class Menus {
 	}
 
 	/**
-	 * Gives a Navigation block with a `__unstableLocation` attribute the menu
-	 * of that location. Core reads this attribute only with the Gutenberg
-	 * plugin.
+	 * Gives a Navigation block without a `ref` or inner blocks the items of
+	 * its classic menu: the menu that its `divi-classic-menu-<term ID>` class
+	 * names, or else the menu of its `__unstableLocation` attribute. Core
+	 * reads that attribute only with the Gutenberg plugin.
 	 *
 	 * The block gets the menu items as inner blocks on each render, so menu
 	 * changes show at once. When the `divi_compat_block_menus` filter returns
@@ -64,20 +67,24 @@ class Menus {
 		}
 
 		$attributes = is_array( $parsed_block['attrs'] ?? null ) ? $parsed_block['attrs'] : [];
-		$location   = $attributes['__unstableLocation'] ?? '';
 
-		if ( ! is_string( $location ) || '' === $location || isset( $attributes['ref'] ) || ! empty( $parsed_block['innerBlocks'] ) ) {
+		if ( isset( $attributes['ref'] ) || ! empty( $parsed_block['innerBlocks'] ) ) {
 			return $parsed_block;
 		}
 
-		$menu = $this->get_location_menu( $location );
+		$location = $attributes['__unstableLocation'] ?? '';
+		$menu     = $this->get_class_menu( $attributes['className'] ?? '' );
+
+		if ( ! $menu instanceof WP_Term && is_string( $location ) && '' !== $location ) {
+			$menu = $this->get_location_menu( $location );
+		}
 
 		if ( ! $menu instanceof WP_Term ) {
 			return $parsed_block;
 		}
 
 		/**
-		 * Filters whether location-bound Navigation blocks use Navigation posts.
+		 * Filters whether Navigation blocks with a classic menu use Navigation posts.
 		 *
 		 * @param bool $block_menus True to use the Navigation post that has the menu slug.
 		 */
@@ -149,6 +156,23 @@ class Menus {
 		$tags->set_attribute( 'style', $style . '--divi-current-link-color:' . $color . ';' );
 
 		return $tags->get_updated_html();
+	}
+
+	/**
+	 * Returns the classic menu that a `divi-classic-menu-<term ID>` class
+	 * names, or null when the classes name none or the menu does not exist.
+	 *
+	 * @param mixed $class_name Block class names.
+	 * @return WP_Term|null
+	 */
+	private function get_class_menu( $class_name ): ?WP_Term {
+		if ( ! is_string( $class_name ) || 1 !== preg_match( '/(?:^|\s)divi-classic-menu-([1-9][0-9]*)(?:\s|$)/', $class_name, $match ) ) {
+			return null;
+		}
+
+		$menu = wp_get_nav_menu_object( (int) $match[1] );
+
+		return $menu instanceof WP_Term ? $menu : null;
 	}
 
 	/**

@@ -103,4 +103,92 @@ function fixtureMarkers() {
 	return markers;
 }
 
-module.exports = { parseArgs, splitCommand, fixtureMarkers };
+/**
+ * Reads CSV text with a header line, as WP-CLI writes it, into one object
+ * per row, keyed by the header names. Double quotes group a field, which can
+ * hold commas and line breaks, and two double quotes in a quoted field are
+ * one double quote.
+ *
+ * @param {string} text CSV text.
+ * @return {Object<string, string>[]} Rows.
+ */
+function parseCsv( text ) {
+	const lines = [];
+	let fields = [];
+	let field = '';
+	let quoted = false;
+
+	for ( let index = 0; index < text.length; index++ ) {
+		const character = text[ index ];
+
+		if ( quoted ) {
+			if ( character === '"' && text[ index + 1 ] === '"' ) {
+				field += '"';
+				index++;
+			} else if ( character === '"' ) {
+				quoted = false;
+			} else {
+				field += character;
+			}
+		} else if ( character === '"' ) {
+			quoted = true;
+		} else if ( character === ',' ) {
+			fields.push( field );
+			field = '';
+		} else if ( character === '\n' || character === '\r' ) {
+			if ( character === '\r' && text[ index + 1 ] === '\n' ) {
+				index++;
+			}
+
+			fields.push( field );
+			lines.push( fields );
+			fields = [];
+			field = '';
+		} else {
+			field += character;
+		}
+	}
+
+	if ( field || fields.length ) {
+		fields.push( field );
+		lines.push( fields );
+	}
+
+	const [ header = [], ...rows ] = lines.filter( ( line ) => line.length > 1 || line[ 0 ] );
+
+	return rows.map( ( row ) => Object.fromEntries( header.map( ( name, index ) => [ name, row[ index ] ?? '' ] ) ) );
+}
+
+/**
+ * Returns the IDs of the posts that a `convert --format=csv` report lists
+ * as converted.
+ *
+ * @param {string} csv Report.
+ * @return {string[]} Post IDs.
+ */
+function convertedIds( csv ) {
+	return parseCsv( csv )
+		.filter( ( row ) => 'converted' === row.status )
+		.map( ( row ) => row.ID );
+}
+
+/**
+ * Counts the rows of a `gallery seed --format=csv` report. A row with ID 0
+ * is not a gallery item: it tells that a kind was skipped, such as the
+ * projects on a site without Divi's project post type.
+ *
+ * @param {string} csv Report.
+ * @return {{items: number, created: number, skipped: string[]}} Gallery items, items created, and the kinds skipped.
+ */
+function seedCounts( csv ) {
+	const rows = parseCsv( csv );
+	const items = rows.filter( ( row ) => Number( row.ID ) > 0 );
+
+	return {
+		items: items.length,
+		created: items.filter( ( row ) => 'created' === row.status ).length,
+		skipped: rows.filter( ( row ) => ! ( Number( row.ID ) > 0 ) ).map( ( row ) => row.kind ),
+	};
+}
+
+module.exports = { parseArgs, splitCommand, fixtureMarkers, parseCsv, convertedIds, seedCounts };

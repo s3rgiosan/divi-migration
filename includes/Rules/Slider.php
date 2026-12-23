@@ -357,18 +357,20 @@ class Slider extends Module implements Covered, Targeted {
 			}
 		}
 
-		// Divi's dark background layout sets light text on the slide.
-		$layout = $merged->attr( 'background_layout', 'dark' );
+		// Divi's dark background layout sets light text on the slide, and the theme kit class makes its title white.
+		$layout  = $merged->attr( 'background_layout', 'dark' );
+		$classes = self::image_classes( $merged, $slider, $converter->column_types(), $converter->settings );
 
 		if ( [] !== $blocks && 'dark' === $layout ) {
 			$style_attribute['color']['text'] ??= $converter->presets->color( '#ffffff' );
+			$classes                            = trim( $classes . ' ' . self::DARK_LAYOUT_CLASS );
 		}
 
 		return new Slide(
 			blocks: $blocks,
 			background: $background,
 			style: $style_attribute,
-			attributes: $this->common_attributes( $slide, self::image_classes( $merged, $slider, $converter->column_types(), $converter->settings ) ),
+			attributes: $this->common_attributes( $slide, $classes ),
 			background_style: $background_style->to_style(),
 		);
 	}

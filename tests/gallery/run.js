@@ -13,13 +13,19 @@
  * One site: give the same URL and WP-CLI command for both, and the block
  * theme with `--theme`. The source capture runs with the active theme (Divi),
  * then the command activates the block theme, converts and captures the
- * target. At the end it restores the gallery pages (`reset`) and the theme
- * that was active, so the next run starts from Divi content again.
+ * target. At the end it restores the gallery pages that have a backup
+ * (`reset`) and the theme that was active, so the next run starts from Divi
+ * content again.
+ *
+ * `convert` runs as an administrator, so a form plugin can create the
+ * contact forms, and with `--include-classic-editor-types`, so the gallery
+ * pages convert also when the classic editor is on for pages. The run stops
+ * when `convert` converts no gallery page.
  *
  * Usage:
  *   node tests/gallery/run.js --source=<URL> --source-wp="<command>"
  *     [--target=<URL>] [--target-wp="<command>"] [--theme=<slug>]
- *     [--map=<file>] [--out=gallery-run] [--skip-source]
+ *     [--map=<file>] [--user=<user>] [--out=gallery-run] [--skip-source]
  *     [probe options] [diff options]
  *
  * - `--source`, `--target`: home URLs. The target defaults to the source.
@@ -28,6 +34,9 @@
  *   quotes group words. The target defaults to the source command.
  * - `--theme`: the block theme to activate for the target on one site.
  * - `--map`: the migration map that `convert` reads, as a path on the target.
+ * - `--user`: the user (ID, login or email) that `convert` runs as on the
+ *   target. The default is the first administrator by ID, the user that
+ *   `gallery seed` makes the author of the gallery.
  * - `--out`: folder for `source.json`, `target.json` and `diff.md`/`diff.json`.
  * - `--skip-source`: reuse `<out>/source.json`; the source does not change.
  * - Probe options: `--widths`, `--pages`, `--hide`, `--auth`, `--concurrency`, `--timeout`.
@@ -39,7 +48,13 @@
 const { execFileSync, spawnSync } = require( 'node:child_process' );
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
-const { parseArgs, splitCommand } = require( './lib' );
+const { parseArgs, splitCommand, convertedIds, seedCounts } = require( './lib' );
+
+/**
+ * Post meta key of the original content that `convert` backs up and `reset`
+ * restores.
+ */
+const BACKUP_META = '_s3s_divi_migration_content';
 
 const PROBE_OPTIONS = [ 'widths', 'pages', 'hide', 'auth', 'concurrency', 'timeout' ];
 const DIFF_OPTIONS = [ 'tolerance', 'box-tolerance', 'ignore', 'pages' ];
@@ -105,15 +120,17 @@ function step( name, callback ) {
 }
 
 /**
- * Seeds the gallery on a site and prints the number of items.
+ * Seeds the gallery on a site and prints the number of items, the number
+ * created and the kinds that the seed skipped.
  *
  * @param {string[]} command WP-CLI command words.
  * @return {void}
  */
 function seed( command ) {
-	const rows = wp( command, [ 'divi-migration', 'gallery', 'seed', '--format=csv' ] ).split( '\n' ).slice( 1 );
+	const counts = seedCounts( wp( command, [ 'divi-migration', 'gallery', 'seed', '--format=csv' ] ) );
+	const skipped = counts.skipped.length ? `; skipped: ${ counts.skipped.join( ', ' ) }` : '';
 
-	process.stdout.write( `${ rows.length } gallery items, ${ rows.filter( ( row ) => row.includes( ',created,' ) ).length } created\n` );
+	process.stdout.write( `${ counts.items } gallery items, ${ counts.created } created${ skipped }\n` );
 }
 
 /**
@@ -126,12 +143,41 @@ function galleryPages( command ) {
 	return wp( command, [ 'divi-migration', 'gallery', 'list', '--kind=page', '--format=ids' ] ).split( /\s+/ ).filter( Boolean );
 }
 
+/**
+ * Returns the ID of the first administrator of a site, by ID.
+ *
+ * @param {string[]} command WP-CLI command words.
+ * @return {string} User ID.
+ */
+function administrator( command ) {
+	const [ id ] = wp( command, [ 'user', 'list', '--role=administrator', '--orderby=ID', '--order=ASC', '--number=1', '--format=ids' ] ).split( /\s+/ ).filter( Boolean );
+
+	if ( ! id ) {
+		throw new Error( 'The target has no administrator. Pass the user that converts the gallery pages with --user=<login>.' );
+	}
+
+	return id;
+}
+
+/**
+ * Returns the pages of a list that have a backup of their original content.
+ *
+ * @param {string[]} command WP-CLI command words.
+ * @param {string[]} pages   Page IDs.
+ * @return {string[]} Page IDs.
+ */
+function backedUp( command, pages ) {
+	const ids = wp( command, [ 'post', 'list', `--post__in=${ pages.join( ',' ) }`, '--post_type=page', '--post_status=any', `--meta_key=${ BACKUP_META }`, '--format=ids' ] ).split( /\s+/ );
+
+	return pages.filter( ( id ) => ids.includes( id ) );
+}
+
 function main() {
 	const args = parseArgs( process.argv.slice( 2 ) );
 
 	if ( ! args.source || ! args[ 'source-wp' ] ) {
 		process.stderr.write(
-			'Usage: node tests/gallery/run.js --source=<URL> --source-wp="<command>" [--target=<URL>] [--target-wp="<command>"] [--theme=<slug>] [--map=<file>] [--out=gallery-run] [--skip-source] [probe and diff options]\n'
+			'Usage: node tests/gallery/run.js --source=<URL> --source-wp="<command>" [--target=<URL>] [--target-wp="<command>"] [--theme=<slug>] [--map=<file>] [--user=<user>] [--out=gallery-run] [--skip-source] [probe and diff options]\n'
 		);
 		process.exit( 2 );
 	}
@@ -196,11 +242,32 @@ function main() {
 
 		pages = galleryPages( target.wp );
 
-		step( 'Convert the gallery pages', () => {
-			const output = wp( target.wp, [ 'divi-migration', 'convert', ...pages, ...( args.map ? [ `--map=${ args.map }` ] : [] ), '--format=csv' ] );
+		// Without IDs, `convert` converts every post with Divi content.
+		if ( ! pages.length ) {
+			throw new Error( 'The target has no gallery pages. Run `wp divi-migration gallery seed` on it.' );
+		}
 
-			fs.writeFileSync( path.join( out, 'convert.csv' ), output + '\n' );
-			process.stdout.write( `${ pages.length } pages; report: ${ path.join( out, 'convert.csv' ) }\n` );
+		const user = 'string' === typeof args.user ? args.user : administrator( target.wp );
+
+		step( 'Convert the gallery pages', () => {
+			const report = path.join( out, 'convert.csv' );
+			const output = wp( target.wp, [
+				'divi-migration',
+				'convert',
+				...pages,
+				'--include-classic-editor-types',
+				`--user=${ user }`,
+				...( args.map ? [ `--map=${ args.map }` ] : [] ),
+				'--format=csv',
+			] );
+			const converted = convertedIds( output );
+
+			fs.writeFileSync( report, output + '\n' );
+			process.stdout.write( `${ converted.length } of ${ pages.length } pages converted as user ${ user }; report: ${ report }\n` );
+
+			if ( ! converted.length ) {
+				throw new Error( `Convert converted none of the ${ pages.length } gallery pages. Read the status column in ${ report }.` );
+			}
 		} );
 
 		if ( 0 !== step( 'Capture the target', () => node( 'probe.js', [ `--url=${ target.url }`, `--out=${ files.target }`, ...probe ] ) ) ) {
@@ -219,8 +286,15 @@ function main() {
 						wp( source.wp, [ 'theme', 'activate', original ] );
 					}
 
-					if ( pages.length ) {
-						wp( source.wp, [ 'divi-migration', 'reset', ...pages, '--force' ] );
+					const restore = pages.length ? backedUp( source.wp, pages ) : [];
+					const skipped = pages.filter( ( id ) => ! restore.includes( id ) );
+
+					if ( skipped.length ) {
+						process.stdout.write( `Skipped ${ skipped.length } gallery pages without a backup (not converted): ${ skipped.join( ' ' ) }\n` );
+					}
+
+					if ( restore.length ) {
+						wp( source.wp, [ 'divi-migration', 'reset', ...restore, '--force' ] );
 					}
 				} );
 			} catch ( error ) {

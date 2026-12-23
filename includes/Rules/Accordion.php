@@ -41,6 +41,13 @@ class Accordion extends Module implements Covered, Targeted {
 	const OPEN_BACKGROUND   = '#ffffff';
 
 	/**
+	 * Divi's title color for closed and open toggles when the module sets
+	 * neither a state color nor a title color.
+	 */
+	const CLOSED_TITLE = '#666666';
+	const OPEN_TITLE   = '#333333';
+
+	/**
 	 * The Divi version that moved the module border to `border_*_all`.
 	 */
 	const LEGACY_BORDER_VERSION = '3.0.87';
@@ -129,8 +136,8 @@ class Accordion extends Module implements Covered, Targeted {
 				panel_class: $converter->settings->class_name( 'text' ),
 				closed_background: $presets->color( $node->attr( 'closed_toggle_background_color', self::CLOSED_BACKGROUND ) ),
 				open_background: $presets->color( $node->attr( 'open_toggle_background_color', self::OPEN_BACKGROUND ) ),
-				closed_title: $presets->color( $node->attr( 'closed_toggle_text_color', $title_color ) ),
-				open_title: $presets->color( $node->attr( 'open_toggle_text_color', $title_color ) ),
+				closed_title: $presets->color( $node->attr( 'closed_toggle_text_color', '' !== $title_color ? $title_color : self::CLOSED_TITLE ) ),
+				open_title: $presets->color( $node->attr( 'open_toggle_text_color', '' !== $title_color ? $title_color : self::OPEN_TITLE ) ),
 				icon_color: $presets->color( $node->attr( 'icon_color' ) ),
 				gap: $module_gap['desktop'] ?? self::ITEM_GAP,
 				attributes: $attributes,

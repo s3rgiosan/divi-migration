@@ -23,6 +23,7 @@ final class CarouselData {
 	 * @param string  $dot_color      Dot color, or an empty string.
 	 * @param bool    $fullwidth      Whether the carousel spans the page (Divi's full-width slider).
 	 * @param array   $attributes     Shared attributes and styles for the carousel wrapper: `className`, `anchor`, `metadata`, `style`.
+	 * @param string  $aspect_ratio   Aspect ratio of every slide (CSS, such as `16/9`), or an empty string for slides as high as their content.
 	 */
 	public function __construct(
 		public readonly array $slides,
@@ -36,5 +37,6 @@ final class CarouselData {
 		public readonly string $dot_color,
 		public readonly bool $fullwidth,
 		public readonly array $attributes,
+		public readonly string $aspect_ratio = '',
 	) {}
 }
