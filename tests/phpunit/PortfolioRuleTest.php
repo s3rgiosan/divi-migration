@@ -179,6 +179,9 @@ class PortfolioRuleTest extends WP_UnitTestCase {
 		$this->assertSame( $presets->font_size( '12px' ), $title( '[et_pb_filterable_portfolio fullwidth="off"][/et_pb_filterable_portfolio]' )['typography']['fontSize'] );
 		$this->assertSame( $presets->font_size( '22px' ), $title( '[et_pb_portfolio fullwidth="off" title_font_size="22px"][/et_pb_portfolio]' )['typography']['fontSize'] );
 		$this->assertArrayNotHasKey( 'typography', $title( '[et_pb_portfolio][/et_pb_portfolio]' ) );
+
+		// Divi's rule selects only h2.
+		$this->assertArrayNotHasKey( 'typography', $title( '[et_pb_portfolio fullwidth="off" title_level="h3"][/et_pb_portfolio]' ) );
 	}
 
 	/**

@@ -508,6 +508,29 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When only the categories come before the comments count, the count
+	 * names their taxonomy, so its separator can hide with them. After an
+	 * item that always prints, the separator does not depend on them.
+	 *
+	 * @return void
+	 */
+	public function test_post_title_comments_separator_follows_the_categories(): void {
+		$texts = function ( string $attrs ): array {
+			$blocks = $this->specs( '[et_pb_post_title ' . $attrs . '][/et_pb_post_title]' )[0]['innerBlocks'][1]['innerBlocks'];
+
+			return end( $blocks )['attributes']['metadata']['diviComments'];
+		};
+
+		$first = $texts( 'author="off" date="off"' );
+
+		$this->assertSame( '|', $first['prefix'] );
+		$this->assertSame( 'category', $first['prefixTaxonomy'] );
+		$this->assertArrayNotHasKey( 'prefixTaxonomy', $texts( 'author="off"' ) );
+		$this->assertArrayNotHasKey( 'prefixTaxonomy', $texts( 'author="off" categories="off"' ) );
+		$this->assertArrayNotHasKey( 'prefix', $texts( 'author="off" date="off" categories="off"' ) );
+	}
+
+	/**
 	 * The title and featured image toggles remove their blocks, and the
 	 * placement sets where the image goes.
 	 *

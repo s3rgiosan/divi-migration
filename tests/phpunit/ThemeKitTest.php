@@ -588,6 +588,28 @@ class ThemeKitTest extends TestCase {
 		);
 		$this->assertSame( $markup, $render( [], $post->ID ) );
 
+		// A separator that depends on the categories prints only for a post with categories.
+		$page = self::factory()->post->create(
+			[
+				'post_type'      => 'page',
+				'comment_status' => 'open',
+			]
+		);
+		$term = [
+			'metadata' => [
+				'diviComments' => $texts + [
+					'prefix'         => '|',
+					'prefixTaxonomy' => 'category',
+				],
+			],
+		];
+
+		self::factory()->comment->create( [ 'comment_post_ID' => $page ] );
+		wp_set_object_terms( $post->ID, [ self::factory()->category->create() ], 'category' );
+
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">1 Lorem</div>', $render( $term, $page ) );
+		$this->assertSame( '<div class="wp-block-post-comments-count is-divi-comments-count">| 2 Lorems</div>', $render( $term, $post->ID ) );
+
 		$closed = self::factory()->post->create(
 			[
 				'comment_status' => 'closed',
@@ -650,6 +672,22 @@ class ThemeKitTest extends TestCase {
 		$title = do_blocks( '<!-- wp:comments-title {"showPostTitle":false} /-->' );
 
 		$this->assertStringContainsString( '>One response</h2>', $title );
+
+		// Core's number includes the pings, so a post with the number 0 needs no query.
+		$empty   = self::factory()->post->create();
+		$queries = 0;
+		$count   = function ( $comments ) use ( &$queries ) {
+			++$queries;
+
+			return $comments;
+		};
+
+		add_filter( 'comments_pre_query', $count );
+		$this->assertSame( '0', get_comments_number( $empty ) );
+		$this->assertSame( 0, $queries );
+		$this->assertSame( '1', get_comments_number( $post_id ) );
+		$this->assertSame( 1, $queries );
+		remove_filter( 'comments_pre_query', $count );
 
 		set_current_screen( 'edit-post' );
 		$this->assertSame( '3', get_comments_number( $post_id ) );

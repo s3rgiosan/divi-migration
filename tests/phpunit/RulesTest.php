@@ -201,6 +201,28 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Divi's customizer size for grid and narrow list titles applies only to
+	 * h2. A title of another level keeps the theme's size for its level.
+	 *
+	 * @return void
+	 */
+	public function test_blog_title_size_applies_only_to_h2(): void {
+		update_option( 'et_divi', [ 'body_header_size' => '40' ] );
+
+		$title = fn( string $content ) => $this->find( $this->specs( $content ), 'core/post-title' )[0]['attributes'];
+		$list  = '[et_pb_section][et_pb_row][et_pb_column type="1_3"][et_pb_blog header_level="h4"][/et_pb_blog][/et_pb_column][et_pb_column type="2_3"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]';
+
+		$this->assertSame( Converter::create()->presets->font_size( '24px' ), $title( '[et_pb_blog fullwidth="off" header_level="h2"][/et_pb_blog]' )['style']['typography']['fontSize'] );
+
+		$grid = $title( '[et_pb_blog fullwidth="off" header_level="h3"][/et_pb_blog]' );
+
+		$this->assertSame( 3, $grid['level'] );
+		$this->assertArrayNotHasKey( 'typography', $grid['style'] ?? [] );
+		$this->assertSame( 4, $title( $list )['level'] );
+		$this->assertArrayNotHasKey( 'typography', $title( $list )['style'] ?? [] );
+	}
+
+	/**
 	 * When the Divi site changes the heading size, a list post title in a
 	 * column of Divi type 1/3 or 1/4 gets 0.6 times that size per viewport,
 	 * also as an inner column of that type in the whole row. A list in a

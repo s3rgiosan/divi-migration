@@ -18,9 +18,10 @@ defined( 'ABSPATH' ) || exit;
  * `is-divi-comments-count` and Divi's texts for 0, 1 and more comments in
  * the block's `metadata.diviComments`. This module prints the text for the
  * post's number of comments in place of the bare number, after the
- * separator in `prefix`. With `link` on, the text links to the comment
- * form, and the block prints nothing when the post has no comments and
- * takes no comments or pings.
+ * separator in `prefix`. With `prefixTaxonomy`, the separator prints only
+ * for a post with terms in that taxonomy. With `link` on, the text links to
+ * the comment form, and the block prints nothing when the post has no
+ * comments and takes no comments or pings.
  */
 class CommentCounts {
 
@@ -42,7 +43,8 @@ class CommentCounts {
 	/**
 	 * Returns the number of approved comments of a post, without pingbacks
 	 * and trackbacks. In the admin, except in AJAX requests, the number stays
-	 * as core gives it.
+	 * as core gives it. Core's number includes the pingbacks and trackbacks,
+	 * so 0 needs no query.
 	 *
 	 * The number is a numeric string, as core's number from the post's
 	 * `comment_count`, because the Comments Title block compares it with
@@ -53,7 +55,7 @@ class CommentCounts {
 	 * @return mixed
 	 */
 	public function count_comments( $count, $post_id ) {
-		if ( ( is_admin() && ! wp_doing_ajax() ) || ! is_numeric( $post_id ) || (int) $post_id <= 0 ) {
+		if ( ( is_admin() && ! wp_doing_ajax() ) || ! is_numeric( $post_id ) || (int) $post_id <= 0 || 0 === (int) $count ) {
 			return $count;
 		}
 
@@ -104,7 +106,10 @@ class CommentCounts {
 			$text = '<a href="' . esc_url( get_permalink( $post_id ) . '#respond' ) . '">' . $text . '</a>';
 		}
 
-		if ( '' !== (string) ( $texts['prefix'] ?? '' ) ) {
+		$taxonomy = (string) ( $texts['prefixTaxonomy'] ?? '' );
+		$terms    = '' !== $taxonomy ? get_the_terms( $post_id, $taxonomy ) : null;
+
+		if ( '' !== (string) ( $texts['prefix'] ?? '' ) && ( '' === $taxonomy || ( is_array( $terms ) && [] !== $terms ) ) ) {
 			$text = esc_html( (string) $texts['prefix'] ) . ' ' . $text;
 		}
 

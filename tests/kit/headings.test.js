@@ -188,6 +188,33 @@ test( 'list post titles keep the theme size on desktops and tablets, and are 18p
 	} );
 } );
 
+test( 'the grid, list and project title sizes apply only to h2 titles, and a title of another level keeps the size of its level', async ( t ) => {
+	await withPage( t, async ( page ) => {
+		const title = ( level ) => `<h${ level } class="wp-block-post-title">Lorem</h${ level }>`;
+		const body = `
+			<ul class="wp-block-post-template is-layout-grid is-divi-blog-grid"><li>${ title( 3 ) }</li></ul>
+			<div class="is-divi-column-1-3"><ul class="wp-block-post-template is-layout-grid is-divi-blog-grid"><li>${ title( 3 ) }</li></ul></div>
+			<ul class="wp-block-post-template is-divi-post-list"><li>${ title( 3 ) }</li></ul>
+			<ul class="wp-block-post-template is-layout-grid"><li class="type-project">${ title( 3 ) }</li><li class="type-project">${ title( 2 ) }</li></ul>
+			<ul class="wp-block-post-template is-layout-grid is-divi-portfolio"><li>${ title( 3 ) }</li><li>${ title( 2 ) }</li></ul>`;
+		const extra = ':root :where(h1, h2, h3, h4, h5, h6) { padding-bottom: 10px; }';
+		const expected = [
+			[ 1440, [ '28px', '20px', '28px', '28px', '18px', '28px', '18px' ] ],
+			[ 900, [ '28px', '20px', '28px', '28px', '32px', '28px', '32px' ] ],
+			[ 390, [ '28px', '20px', '28px', '28px', '18px', '28px', '18px' ] ],
+		];
+
+		for ( const [ width, fontSizes ] of expected ) {
+			await load( page, width, body, extra );
+			assert.deepEqual( await values( page, '.wp-block-post-title', 'font-size' ), fontSizes, `${ width }` );
+		}
+
+		// A project title in a desktop grid has no bottom padding at any level.
+		await load( page, 1440, body, extra );
+		assert.deepEqual( await values( page, '.wp-block-post-title', 'padding-bottom' ), [ '10px', '10px', '10px', '0px', '0px', '0px', '0px' ] );
+	} );
+} );
+
 test( 'a Post Title module title is 26px, 18px at 767px and below and 18px in a narrow column, and a size of the block wins', async ( t ) => {
 	await withPage( t, async ( page ) => {
 		const body = `

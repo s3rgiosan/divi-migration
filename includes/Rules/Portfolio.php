@@ -117,14 +117,17 @@ class Portfolio extends Module implements Covered {
 
 			$this->typography( $node, 'title', $title_style, $presets );
 
-			if ( $is_grid ) {
+			$title_level = $this->heading_level( $node, 'title_level', 2 );
+
+			// Divi's customizer rule for these titles selects only h2. A title of another level keeps the theme's size for that level.
+			if ( $is_grid && 2 === $title_level ) {
 				$this->header_rule_size( $node, 'title', $title_style, $converter, self::GRID_TITLE_FACTOR );
 			}
 
 			$card[] = Spec::block(
 				'core/post-title',
 				[
-					'level'  => $this->heading_level( $node, 'title_level', 2 ),
+					'level'  => $title_level,
 					'isLink' => true,
 					'style'  => $title_style->to_style(),
 				]

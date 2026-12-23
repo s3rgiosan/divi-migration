@@ -171,3 +171,62 @@ test( 'a container that holds only a run of text gives the run its margins, and 
 		await browser.close();
 	}
 } );
+
+test( 'the lines of loose text count one by one when their boxes overlap, and small raised or padded text stays on its line', async ( t ) => {
+	const browser = await launch( t );
+
+	if ( ! browser ) {
+		return;
+	}
+
+	try {
+		const style = `<style>
+			body { margin: 0; font: 20px/30px Arial, sans-serif; }
+			.dmg-example { width: 220px; }
+			.dmg-example > * { margin: 0; }
+			.tight { font-size: 30px; line-height: 1; }
+			.padded span { padding: 12px 0; }
+			.centered { text-align: center; }
+			.rtl { direction: rtl; }
+			.raised sup { font-size: 8px; line-height: 0; vertical-align: top; }
+		</style>`;
+		const text = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+		const contents = [
+			[ 'tight', text ],
+			[ 'padded', `Lorem <span>${ text }</span>` ],
+			[ 'raised', 'Lorem<sup>1</sup> ipsum' ],
+			[ 'raised', `Lorem<sup>1</sup> ${ text } Lorem<sup>2</sup>` ],
+			[ 'breaks', 'Lorem<br><br>ipsum' ],
+			[ 'breaks', 'Lorem ipsum<br>' ],
+			[ 'centered', `${ text } <em>Lorem</em>` ],
+			[ 'rtl', `<em>${ 'שלום '.repeat( 4 ) }</em>${ 'שלום '.repeat( 14 ) }` ],
+		];
+
+		for ( const [ name, content ] of contents ) {
+			const found = await cases( browser, `${ style }<div class="dmg-example"><div class="${ name }">${ content }</div><p class="${ name }">${ content }</p></div>` );
+			const parts = found[ 'dmg-example' ].parts;
+
+			assert.equal( parts[ 'text#1' ].tag, '#text' );
+			assert.equal( parts[ 'text#2' ].tag, 'p' );
+			assert.equal( parts[ 'text#1' ].box.height, parts[ 'text#2' ].box.height, `${ name }: ${ content }` );
+		}
+	} finally {
+		await browser.close();
+	}
+} );
+
+test( 'an HTML comment next to loose text does not change the margins of the run', async ( t ) => {
+	const browser = await launch( t );
+
+	if ( ! browser ) {
+		return;
+	}
+
+	try {
+		const found = await cases( browser, '<style>.line { margin: 0 0 6px; }</style><div class="dmg-example"><div class="line">Lorem<!-- ipsum --></div></div>' );
+
+		assert.equal( found[ 'dmg-example' ].parts[ 'text#1' ].styles[ 'margin-bottom' ], '6px' );
+	} finally {
+		await browser.close();
+	}
+} );

@@ -238,24 +238,55 @@ function collect( { properties, roles, perRole, containers } ) {
 	};
 
 	/*
-	 * Counts the lines of a range: its client rects, grouped by vertical
-	 * overlap. A rect that starts below the bottom of the current line
-	 * starts a new line.
+	 * Returns the client rects of the text, line breaks and boxes in a run,
+	 * in document order. An inline element has no rect of its own here,
+	 * because its padding and border do not change the height of a line.
 	 */
-	const countLines = ( range ) => {
-		const rects = Array.from( range.getClientRects() )
-			.filter( ( item ) => item.height > 0 )
-			.sort( ( a, b ) => a.top - b.top );
-		let lines = 0;
-		let bottom = -Infinity;
+	const lineRects = ( node ) => {
+		const visible = ( rects, isBreak = false ) => [ ...rects ]
+			.filter( ( { height } ) => height > 0 )
+			.map( ( { left, right, bottom } ) => ( { left, right, bottom, isBreak } ) );
 
-		for ( const item of rects ) {
-			if ( item.top >= bottom - 1 ) {
+		if ( Node.TEXT_NODE === node.nodeType ) {
+			const range = document.createRange();
+
+			range.selectNodeContents( node );
+
+			return visible( range.getClientRects() );
+		}
+
+		if ( Node.ELEMENT_NODE !== node.nodeType ) {
+			return [];
+		}
+
+		const tag = node.tagName.toUpperCase();
+
+		if ( 'BR' === tag || breaks.has( tag ) || ! [ 'inline', 'contents' ].includes( getComputedStyle( node ).display ) ) {
+			return visible( node.getClientRects(), 'BR' === tag );
+		}
+
+		return [ ...node.childNodes ].flatMap( lineRects );
+	};
+
+	/*
+	 * Counts the lines of a run. A rect starts a new line when it follows a
+	 * line break, or when it goes back towards the start of the line and is
+	 * lower than the rect before it. The count does not depend on the
+	 * heights of the rects, so lines with overlapping glyph boxes stay
+	 * apart, and a small raised or lowered text stays on its line.
+	 */
+	const countLines = ( nodes, isRtl ) => {
+		let lines = 0;
+		let last = null;
+
+		for ( const item of nodes.flatMap( lineRects ) ) {
+			const goesBack = null !== last && ( isRtl ? item.right > last.left + 1 : item.left < last.right - 1 );
+
+			if ( null === last || last.isBreak || ( goesBack && item.bottom > last.bottom + 1 ) ) {
 				lines++;
-				bottom = item.bottom;
-			} else {
-				bottom = Math.max( bottom, item.bottom );
 			}
+
+			last = item;
 		}
 
 		return lines;
@@ -282,9 +313,9 @@ function collect( { properties, roles, perRole, containers } ) {
 		const blockRect = block.getBoundingClientRect();
 		const computed = getComputedStyle( block );
 		const lineHeight = parseFloat( computed.getPropertyValue( 'line-height' ) );
-		const height = Number.isFinite( lineHeight ) ? countLines( range ) * lineHeight : rect.height;
+		const height = Number.isFinite( lineHeight ) ? countLines( nodes, 'rtl' === computed.getPropertyValue( 'direction' ) ) * lineHeight : rect.height;
 		const side = ( name ) => parseFloat( computed.getPropertyValue( name ) ) || 0;
-		const whole = nodes.length === block.childNodes.length;
+		const whole = nodes.length === [ ...block.childNodes ].filter( ( node ) => Node.COMMENT_NODE !== node.nodeType ).length;
 		const styles = {};
 
 		for ( const property of properties ) {

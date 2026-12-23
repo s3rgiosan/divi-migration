@@ -214,7 +214,10 @@ class Blog extends Module implements Covered {
 		$title_style = new StyleSet();
 		$this->typography( $node, 'header', $title_style, $presets );
 
-		if ( $is_grid || [] !== array_intersect( Column::class_types( $converter->column_types() ), self::NARROW_TITLE_COLUMNS ) ) {
+		$title_level = $this->heading_level( $node, 'header_level', 2 );
+
+		// Divi's customizer rule for these titles selects only h2. A title of another level keeps the theme's size for that level.
+		if ( 2 === $title_level && ( $is_grid || [] !== array_intersect( Column::class_types( $converter->column_types() ), self::NARROW_TITLE_COLUMNS ) ) ) {
 			$this->header_rule_size( $node, 'header', $title_style, $converter, self::GRID_TITLE_FACTOR );
 		}
 
@@ -238,7 +241,7 @@ class Blog extends Module implements Covered {
 		$card[] = Spec::block(
 			'core/post-title',
 			[
-				'level'  => $this->heading_level( $node, 'header_level', 2 ),
+				'level'  => $title_level,
 				'isLink' => true,
 				'style'  => $title_style->to_style(),
 			]

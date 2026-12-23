@@ -48,11 +48,16 @@ class PostMeta {
 	 * item, as in Divi. The other items always print, so their separator is
 	 * plain text.
 	 *
+	 * When only the categories come before the comments count, the separator
+	 * also depends on them: the texts name the taxonomy, and the theme kit
+	 * prints the separator only for a post with terms in it.
+	 *
 	 * @param array[][] $items Block specs of each item.
 	 * @return array[]
 	 */
 	public static function line( array $items ): array {
 		$blocks = [];
+		$prints = false;
 
 		foreach ( array_values( array_filter( $items ) ) as $index => $item ) {
 			if ( 0 < $index ) {
@@ -60,10 +65,17 @@ class PostMeta {
 					$item[0]['attributes']['prefix'] = self::SEPARATOR . ' ';
 				} elseif ( 'core/post-comments-count' === $item[0]['name'] ) {
 					$item[0]['attributes']['metadata'][ self::COMMENTS_KEY ]['prefix'] = self::SEPARATOR;
+
+					if ( ! $prints ) {
+						$item[0]['attributes']['metadata'][ self::COMMENTS_KEY ]['prefixTaxonomy'] = 'category';
+					}
 				} else {
 					$blocks[] = self::text( self::SEPARATOR );
 				}
 			}
+
+			// The categories are the only item before the comments count that can print nothing.
+			$prints = $prints || 'core/post-terms' !== $item[0]['name'];
 
 			array_push( $blocks, ...$item );
 		}
