@@ -31,6 +31,11 @@ defined( 'ABSPATH' ) || exit;
  * `et_no_sidebar`, so its content spans the container, but Divi still
  * prints the sidebar below the content. It gets the template without a
  * sidebar, and a note.
+ *
+ * A child theme can replace Divi's single template, so the map key
+ * `pageTemplates` sets the template per kind (`page` or `single`) and Divi
+ * layout, after the decision above. A post type that is not viewable (a
+ * Divi Library item or a Theme Builder layout) gets no template.
  */
 class PageLayout {
 
@@ -76,17 +81,141 @@ class PageLayout {
 	];
 
 	/**
+	 * Divi post types that have no page of their own, whether or not Divi
+	 * is active.
+	 */
+	const NOT_VIEWABLE = [ 'et_pb_layout', 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_theme_builder' ];
+
+	/**
+	 * Map value for a layout that a post does not have.
+	 */
+	const NO_LAYOUT = 'none';
+
+	/**
+	 * Map value for no template: the theme's own template.
+	 */
+	const THEME_TEMPLATE = 'default';
+
+	/**
+	 * Files of a child theme that replace Divi's page and single templates.
+	 */
+	const THEME_FILES = [ 'single.php', 'single-post.php', 'page.php' ];
+
+	/**
 	 * Returns the kit template for a post, or an empty string when the post
 	 * keeps its template, with the note for the convert report.
+	 *
+	 * @param string                               $post_type    Post type.
+	 * @param bool                                 $builder      Whether the post used the Divi Builder.
+	 * @param string                               $layout       Divi's page layout value, or an empty string.
+	 * @param string                               $current      The post's original page template, or an empty string.
+	 * @param string                               $default_side Side of the sidebar without a layout: `et_right_sidebar` or `et_left_sidebar`.
+	 * @param array<string, array<string, string>> $overrides The map's `pageTemplates`: template per kind and layout.
+	 * @return array{template: string, note: string}
+	 */
+	public static function decide( string $post_type, bool $builder, string $layout, string $current, string $default_side, array $overrides = [] ): array {
+		if ( ! self::viewable( $post_type ) ) {
+			return [
+				'template' => '',
+				'note'     => '',
+			];
+		}
+
+		$decision = self::stock( $post_type, $builder, $layout, $current, $default_side );
+		$kind     = 'page' === $post_type ? 'page' : 'single';
+		$key      = '' === $layout ? self::NO_LAYOUT : $layout;
+		$mapped   = $overrides[ $kind ][ $key ] ?? null;
+
+		// A product keeps WooCommerce's templates, and a post keeps a template of its own.
+		if ( null === $mapped || 'product' === $post_type || ( '' !== $current && 'default' !== $current ) ) {
+			return $decision;
+		}
+
+		$template = self::THEME_TEMPLATE === $mapped ? '' : $mapped;
+		$source   = sprintf( 'map pageTemplates.%s.%s', $kind, $key );
+
+		return [
+			'template' => $template,
+			'note'     => sprintf( 'page template: %s (%s)', '' === $template ? 'theme default' : $template, $source ),
+		];
+	}
+
+	/**
+	 * Whether a post type has pages of its own. A registered type answers
+	 * through core; a type that is not registered (Divi inactive) is
+	 * viewable unless it is one of Divi's layout types.
+	 *
+	 * @param string $post_type Post type.
+	 * @return bool
+	 */
+	public static function viewable( string $post_type ): bool {
+		if ( in_array( $post_type, self::NOT_VIEWABLE, true ) ) {
+			return false;
+		}
+
+		if ( ! post_type_exists( $post_type ) ) {
+			return true;
+		}
+
+		return is_post_type_viewable( $post_type );
+	}
+
+	/**
+	 * Returns the warning for a child theme that replaces Divi's page and
+	 * single templates, or an empty string.
+	 *
+	 * @param string $stylesheet Active theme directory name (`get_stylesheet()`).
+	 * @param string $template   Parent theme directory name (`get_template()`).
+	 * @param string $directory  Active theme directory (`get_stylesheet_directory()`).
+	 * @return string
+	 */
+	public static function theme_warning( string $stylesheet, string $template, string $directory ): string {
+		if ( $stylesheet === $template ) {
+			return '';
+		}
+
+		$files = [];
+
+		foreach ( self::THEME_FILES as $file ) {
+			if ( is_file( trailingslashit( $directory ) . $file ) ) {
+				$files[] = $file;
+			}
+		}
+
+		foreach ( (array) glob( trailingslashit( $directory ) . 'single-*.php' ) as $path ) {
+			$file = basename( $path );
+
+			if ( ! in_array( $file, $files, true ) ) {
+				$files[] = $file;
+			}
+		}
+
+		if ( [] === $files ) {
+			return '';
+		}
+
+		sort( $files );
+
+		return sprintf(
+			'The active theme %1$s is a child of %2$s and has %3$s. Divi\'s page layout may not match what they print. Check each, and set the template per layout with the map key pageTemplates.',
+			$stylesheet,
+			$template,
+			implode( ', ', $files )
+		);
+	}
+
+	/**
+	 * Returns the stock kit template for a post, as Divi's own templates
+	 * render it.
 	 *
 	 * @param string $post_type    Post type.
 	 * @param bool   $builder      Whether the post used the Divi Builder.
 	 * @param string $layout       Divi's page layout value, or an empty string.
 	 * @param string $current      The post's original page template, or an empty string.
-	 * @param string $default_side Side of the sidebar without a layout: `et_right_sidebar` or `et_left_sidebar`.
+	 * @param string $default_side Side of the sidebar without a layout.
 	 * @return array{template: string, note: string}
 	 */
-	public static function decide( string $post_type, bool $builder, string $layout, string $current, string $default_side ): array {
+	private static function stock( string $post_type, bool $builder, string $layout, string $current, string $default_side ): array {
 		$none = [
 			'template' => '',
 			'note'     => '',
@@ -200,10 +329,11 @@ class PageLayout {
 	 * Returns the template and the notes for a post, from its meta and
 	 * Divi's theme options.
 	 *
-	 * @param WP_Post $post Post.
+	 * @param WP_Post  $post Post.
+	 * @param Map|null $map  Migration map; its `pageTemplates` set the template.
 	 * @return array{template: string, notes: string[]}
 	 */
-	public static function plan( WP_Post $post ): array {
+	public static function plan( WP_Post $post, ?Map $map = null ): array {
 		$options = get_option( 'et_divi', [] );
 		$options = is_array( $options ) ? $options : [];
 		$builder = self::used_builder( $post );
@@ -213,7 +343,8 @@ class PageLayout {
 			$builder,
 			(string) get_post_meta( $post->ID, self::LAYOUT_META, true ),
 			self::original_template( $post ),
-			self::default_side( $options, is_rtl() )
+			self::default_side( $options, is_rtl() ),
+			(array) ( $map?->settings['pageTemplates'] ?? [] )
 		);
 
 		$notes = self::notes(

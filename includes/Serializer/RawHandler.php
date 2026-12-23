@@ -17,6 +17,7 @@ use S3S\WP\DiviMigration\Targets\TableData;
 use S3S\WP\DiviMigration\Targets\TableTarget;
 use WP_Block_Type;
 use WP_Block_Type_Registry;
+use WP_HTML_Processor;
 use WP_Post;
 
 // PHP's DOM classes name their properties in camel case.
@@ -117,6 +118,12 @@ final class RawHandler {
 	 * Shortcode tag pattern: a letter, then letters, digits, `_` or `-`.
 	 */
 	const SHORTCODE_TAG = '[a-z][a-z0-9_-]*';
+
+	/**
+	 * The image of a `[caption]` shortcode, with the link right around it,
+	 * and the rest of the content: the pattern of `img_caption_shortcode()`.
+	 */
+	const CAPTION_IMAGE = '#((?:<a [^>]+>\s*)?<img [^>]+>(?:\s*</a>)?)(.*)#is';
 
 	/**
 	 * Shortcodes with their own block, in the order they are tried.
@@ -300,6 +307,14 @@ final class RawHandler {
 			return $this->segment_specs( $segments );
 		}
 
+		$spread = $this->spread_caption( $html );
+
+		if ( null !== $spread ) {
+			$caption = $this->caption_specs( 'caption', $spread['shortcode'], $this->shortcode_spec( 'caption', $spread['shortcode'] ), $spread['html_before'], $spread['html_after'] );
+
+			return [ ...$this->specs( $spread['before'] ), ...$caption, ...$this->specs( $spread['after'] ) ];
+		}
+
 		$body    = $this->load( $html );
 		$specs   = [];
 		$pending = '';
@@ -385,6 +400,60 @@ final class RawHandler {
 		$flush();
 
 		return $specs;
+	}
+
+	/**
+	 * Finds the first `[caption]` shortcode with block element tags inside
+	 * it, such as the paragraphs `wpautop()` adds around its parts, and
+	 * returns the HTML before it, the shortcode and the HTML after it.
+	 *
+	 * The shortcode converts before the HTML splits into elements, so its
+	 * parts stay together, as WordPress renders it. A paragraph that
+	 * `wpautop()` opened before the shortcode and closed after it goes, and
+	 * a paragraph cut by the shortcode closes or opens at the cut.
+	 *
+	 * The result also keeps the HTML before and after the shortcode as it
+	 * was, in `html_before` and `html_after`.
+	 *
+	 * @param string $html HTML.
+	 * @return array{before: string, shortcode: array, after: string, html_before: string, html_after: string}|null
+	 */
+	private function spread_caption( string $html ): ?array {
+		$block_tag = '#</?(?:' . implode( '|', self::BLOCK_ELEMENTS ) . ')\b[^>]*>#i';
+		$shortcode = $this->next_shortcode( $html, 0, 'caption' );
+
+		while ( null !== $shortcode && 1 !== preg_match( $block_tag, $shortcode['inner'] ) ) {
+			$shortcode = $this->next_shortcode( $html, $shortcode['index'] + strlen( $shortcode['content'] ), 'caption' );
+		}
+
+		if ( null === $shortcode ) {
+			return null;
+		}
+
+		$before      = substr( $html, 0, $shortcode['index'] );
+		$after       = substr( $html, $shortcode['index'] + strlen( $shortcode['content'] ) );
+		$html_before = $before;
+		$html_after  = $after;
+
+		if ( 1 === preg_match( '#<p\b[^>]*>\s*$#i', $before ) ) {
+			$before = (string) preg_replace( '#<p\b[^>]*>\s*$#i', '', $before );
+		} elseif ( preg_match_all( '#<p\b#i', $before ) > preg_match_all( '#</p\s*>#i', $before ) ) {
+			$before .= '</p>';
+		}
+
+		if ( 1 === preg_match( '#^\s*</p\s*>#i', $after ) ) {
+			$after = (string) preg_replace( '#^\s*</p\s*>#i', '', $after );
+		} elseif ( 1 === preg_match( '#^(?:(?!<p\b).)*?</p\s*>#is', $after ) ) {
+			$after = '<p>' . $after;
+		}
+
+		return [
+			'before'      => $before,
+			'shortcode'   => $shortcode,
+			'after'       => $after,
+			'html_before' => $html_before,
+			'html_after'  => $html_after,
+		];
 	}
 
 	/**
@@ -1402,7 +1471,7 @@ final class RawHandler {
 
 		return [
 			...$this->shortcode_pieces( (string) preg_replace( $before_line, '', $before ) ),
-			$this->shortcode_spec( $tag, $match ),
+			...$this->caption_specs( $tag, $match, $this->shortcode_spec( $tag, $match ), $before, $after ),
 			...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
 		];
 	}
@@ -1441,12 +1510,13 @@ final class RawHandler {
 			return $this->shortcode_pieces( $html, $index, [ ...$excluded, $tag ] );
 		}
 
-		$spec = $this->shortcode_spec( $tag, $shortcode );
+		$spec  = $this->shortcode_spec( $tag, $shortcode );
+		$specs = $this->caption_specs( $tag, $shortcode, $spec, $before, $after );
 
 		if ( $line_start && $line_end ) {
 			return [
 				...$this->shortcode_pieces( (string) preg_replace( $before_line, '', $before ) ),
-				$spec,
+				...$specs,
 				...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
 			];
 		}
@@ -1461,14 +1531,14 @@ final class RawHandler {
 
 			return [
 				...$this->shortcode_pieces( substr( $before, 0, $line_offset ) ),
-				$spec,
+				...$specs,
 				...$this->shortcode_pieces( substr( $before, $line_offset ) . $after ),
 			];
 		}
 
 		return [
 			...$this->shortcode_pieces( $before ),
-			$spec,
+			...$specs,
 			...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
 		];
 	}
@@ -1580,26 +1650,510 @@ final class RawHandler {
 				return Spec::block( 'core/shortcode', [ 'text' => trim( $shortcode['content'] ) ] );
 		}
 
-		return $this->fix_attributes( $spec, $shortcode['inner'] );
+		// The classes of a caption's image or link stay on that element, so they do not go to the figure.
+		$spec = $this->fix_attributes( $spec, $shortcode['inner'], 'caption' !== $tag );
+
+		$width = (int) ( $attrs['width'] ?? 0 );
+
+		// WordPress draws a box around a captioned image only when the shortcode has a width and a caption.
+		// The box also gets the classes of the shortcode's `class` attribute.
+		if ( 'caption' === $tag && $width >= 1 && '' !== ( $spec['attributes']['caption'] ?? '' ) ) {
+			$spec['attributes']['className'] = trim( ( $spec['attributes']['className'] ?? '' ) . ' wp-caption ' . trim( (string) ( $attrs['class'] ?? '' ) ) );
+
+			/*
+			 * The box is the shortcode width plus 10px wide, with 8px padding
+			 * and a 1px border inside it, so the image is 8px narrower than
+			 * the shortcode width. The theme kit fits the box to the image.
+			 */
+			if ( $width > 8 ) {
+				$spec['attributes']['width'] = ( $width - 8 ) . 'px';
+			}
+		}
+
+		return $spec;
+	}
+
+	/**
+	 * Returns the block specs of a shortcode block: the spec itself, or for
+	 * a `[caption]` shortcode, the blocks of what WordPress prints.
+	 *
+	 * Without a `caption` attribute, WordPress prints the image, with the
+	 * link right around it, and takes the rest of the content as the
+	 * caption. Text before the image does not show, so it becomes blocks
+	 * before the image, with a note. With the attribute, WordPress prints
+	 * the whole content and the attribute is the caption. Without the
+	 * caption box (no width, or no caption), WordPress prints no caption
+	 * element: the content becomes blocks, and a caption that does not
+	 * show becomes blocks after the image, with a note. With the box, see
+	 * `caption_box_specs()`.
+	 *
+	 * The caption box is a `div`. In a paragraph, the box closes the
+	 * paragraph, and the `</p>` after the box makes a new empty paragraph.
+	 * So an empty paragraph comes before the box when the shortcode starts
+	 * the paragraph, and after the box when the shortcode ends it. Empty
+	 * paragraphs are not added when the map drops empty paragraphs.
+	 *
+	 * @param string $tag       Shortcode tag.
+	 * @param array  $shortcode Shortcode match (see `next_shortcode()`).
+	 * @param array  $spec      Block spec of the shortcode (see `shortcode_spec()`).
+	 * @param string $before    HTML before the shortcode.
+	 * @param string $after     HTML after the shortcode.
+	 * @return array[]
+	 */
+	private function caption_specs( string $tag, array $shortcode, array $spec, string $before = '', string $after = '' ): array {
+		if ( 'caption' !== $tag ) {
+			return [ $spec ];
+		}
+
+		$attrs   = $shortcode['attrs'];
+		$content = trim( Html::strip_comments( $shortcode['inner'] ) );
+		$caption = (string) ( $spec['attributes']['caption'] ?? '' );
+		$box     = in_array( 'wp-caption', explode( ' ', (string) ( $spec['attributes']['className'] ?? '' ) ), true );
+
+		if ( $box && ! $this->drop_empty && $this->in_paragraph( $before ) ) {
+			$empty = Spec::block( 'core/paragraph', [] );
+			$start = 1 === preg_match( '#<p\b[^>]*>\s*$#i', $before );
+			$end   = 1 === preg_match( '#^\s*</p\s*>#i', $after );
+
+			return [ ...( $start ? [ $empty ] : [] ), ...$this->caption_specs( $tag, $shortcode, $spec ), ...( $end ? [ $empty ] : [] ) ];
+		}
+
+		$image = $spec;
+		unset( $image['attributes']['caption'] );
+
+		if ( ! isset( $attrs['caption'] ) ) {
+			// Without an image, WordPress finds no caption and prints the content.
+			if ( 1 !== preg_match( self::CAPTION_IMAGE, $content, $match, PREG_OFFSET_CAPTURE ) ) {
+				return $this->html_specs( $content );
+			}
+
+			// The hidden text keeps its words only: an empty paragraph from a cut element shows nothing.
+			$before = substr( $content, 0, $match[1][1] );
+			$specs  = $this->has_content( $before ) ? array_values( array_filter( $this->html_specs( $before ), fn( array $block ) => ! $this->is_empty_paragraph( $block ) ) ) : [];
+
+			if ( [] !== $specs ) {
+				$this->note( 'not shown on Divi: text before the caption image' );
+			}
+
+			if ( $box ) {
+				return [ ...$specs, ...$this->caption_box_specs( $match[1][0] . '<p class="wp-caption-text">' . $caption . '</p>', $spec, $attrs ) ];
+			}
+
+			if ( ! $this->has_content( $caption ) ) {
+				return [ ...$specs, $image ];
+			}
+
+			$this->note( 'not shown on Divi: caption of a caption shortcode without a width' );
+
+			return [ ...$specs, $image, ...array_filter( $this->html_specs( $caption ), fn( array $block ) => ! $this->is_empty_paragraph( $block ) ) ];
+		}
+
+		if ( $box ) {
+			return $this->caption_box_specs( $content . '<p class="wp-caption-text">' . $caption . '</p>', $spec, $attrs );
+		}
+
+		$split  = $this->split_at_image( $content );
+		$before = $this->html_specs( $split['before'] ?? $content );
+		$after  = $this->html_specs( $split['after'] ?? '' );
+		$hidden = [];
+
+		if ( '' !== $caption ) {
+			$this->note( 'not shown on Divi: caption of a caption shortcode without a width' );
+			$hidden[] = Spec::block( 'core/paragraph', [ 'content' => $caption ] );
+		}
+
+		return [ ...$before, ...( null !== $split ? [ $image ] : [] ), ...$after, ...$hidden ];
+	}
+
+	/**
+	 * Whether the end of HTML is inside an open paragraph.
+	 *
+	 * @param string $html HTML.
+	 * @return bool
+	 */
+	private function in_paragraph( string $html ): bool {
+		return preg_match_all( '#<p\b#i', $html ) > preg_match_all( '#</p\s*>#i', $html );
+	}
+
+	/**
+	 * Returns the blocks of a caption box, from the HTML WordPress prints in
+	 * the box: the content, then the caption paragraph.
+	 *
+	 * The box holds the nodes a browser builds from that HTML. A stray
+	 * `</p>` makes an empty paragraph, and a paragraph that the caption
+	 * opens ends at the end of the box. When the box holds only the image
+	 * and a caption paragraph, the Image block keeps the caption and the
+	 * `wp-caption` class. Otherwise a Group with the box classes holds:
+	 *
+	 * - the Image block, with its width and no caption;
+	 * - the text next to the image in a `wp-caption-inline` paragraph, which
+	 *   has no space below it, as text outside a paragraph;
+	 * - the caption paragraph, with the `wp-caption-text` class, also when
+	 *   it is empty, as its padding shows;
+	 * - the other paragraphs and elements as their blocks. An empty
+	 *   paragraph stays when it has space below it, or when it makes the
+	 *   paragraph before it not the last one.
+	 *
+	 * @param string $html  HTML in the box.
+	 * @param array  $spec  Image block spec with the caption box.
+	 * @param array  $attrs Shortcode attributes.
+	 * @return array[]
+	 */
+	private function caption_box_specs( string $html, array $spec, array $attrs ): array {
+		$children = $this->box_children( $html );
+
+		if ( null === $children ) {
+			$spec['attributes']['caption'] = trim( $this->inner_html( $this->load( (string) $spec['attributes']['caption'] ) ) );
+
+			return [ $spec ];
+		}
+
+		$children = array_values( array_filter( $children, fn( array $child ) => '#inline' !== $child['tag'] || $this->has_content( $child['html'] ) ) );
+		$is_p     = fn( ?array $child, string $class_name = '' ) => null !== $child && 'p' === $child['tag'] && ( '' === $class_name || in_array( $class_name, explode( ' ', $child['class'] ), true ) );
+		$p_before = function ( int $position ) use ( $children, $is_p ): ?array {
+			for ( $index = $position - 1; $index >= 0; $index-- ) {
+				if ( $is_p( $children[ $index ] ) ) {
+					return $children[ $index ];
+				}
+			}
+
+			return null;
+		};
+
+		/*
+		 * The last paragraph has no space below it. An empty last paragraph
+		 * goes when the paragraph before it is the caption, or when there is
+		 * none: it changes nothing. After another paragraph, it stays, so that
+		 * paragraph keeps its space.
+		 */
+		$last = count( $children ) - 1;
+
+		if ( $last >= 0 && $is_p( $children[ $last ] ) && ! $this->has_content( $children[ $last ]['html'] ) ) {
+			$previous = $p_before( $last );
+
+			if ( null === $previous || $is_p( $previous, 'wp-caption-text' ) ) {
+				array_pop( $children );
+			}
+		}
+
+		$count = count( $children );
+
+		// Only the image and the caption: the Image block shows the caption.
+		if ( 2 === $count && '#inline' === $children[0]['tag'] && $is_p( $children[1], 'wp-caption-text' ) ) {
+			$split   = $this->split_at_image( $children[0]['html'] );
+			$caption = $this->element_inner( $children[1]['html'] );
+
+			if ( null !== $split && '' === $split['before'] && '' === $split['after'] && '' !== $caption ) {
+				$spec['attributes']['caption'] = $caption;
+
+				return [ $spec ];
+			}
+		}
+
+		$image = $spec;
+		unset( $image['attributes']['caption'], $image['attributes']['className'], $image['attributes']['align'] );
+
+		$paragraphs = array_keys( array_filter( $children, fn( array $child ) => $is_p( $child ) ) );
+		$last       = [] !== $paragraphs ? max( $paragraphs ) : -1;
+		$placed     = false;
+		$specs      = [];
+
+		foreach ( $children as $position => $child ) {
+			$split = ! $placed && str_contains( $child['html'], '<img' ) ? $this->split_at_image( 'p' === $child['tag'] ? $this->element_inner( $child['html'] ) : $child['html'] ) : null;
+
+			if ( null !== $split && in_array( $child['tag'], [ '#inline', 'p' ], true ) ) {
+				$placed = true;
+
+				if ( '' !== $split['before'] ) {
+					$specs[] = Spec::block(
+						'core/paragraph',
+						[
+							'content'   => trim( $split['before'] ),
+							'className' => 'wp-caption-inline',
+						]
+					);
+				}
+
+				$specs[] = $image;
+
+				if ( '#inline' === $child['tag'] ) {
+					if ( '' !== $split['after'] ) {
+						$specs[] = Spec::block(
+							'core/paragraph',
+							[
+								'content'   => trim( $split['after'] ),
+								'className' => 'wp-caption-inline',
+							]
+						);
+					}
+
+					continue;
+				}
+
+				// The rest of the image's paragraph keeps the space below the paragraph.
+				if ( '' !== $split['after'] || $position !== $last ) {
+					$specs[] = Spec::block( 'core/paragraph', [ 'content' => trim( $split['after'] ) ] );
+				}
+
+				continue;
+			}
+
+			if ( '#inline' === $child['tag'] ) {
+				$specs[] = Spec::block(
+					'core/paragraph',
+					[
+						'content'   => trim( $child['html'] ),
+						'className' => 'wp-caption-inline',
+					]
+				);
+				continue;
+			}
+
+			if ( $is_p( $child, 'wp-caption-text' ) ) {
+				$specs[] = Spec::block(
+					'core/paragraph',
+					[
+						'content'   => $this->element_inner( $child['html'] ),
+						'className' => 'wp-caption-text',
+					]
+				);
+				continue;
+			}
+
+			// An empty paragraph left here has space below it, or keeps the space of the paragraph before it.
+			if ( $is_p( $child ) && ! $this->has_content( $child['html'] ) ) {
+				$specs[] = Spec::block( 'core/paragraph', [] );
+				continue;
+			}
+
+			array_push( $specs, ...$this->html_specs( $child['html'] ) );
+		}
+
+		// WordPress prints the classes `wp-caption`, the `align` attribute and the `class` attribute on the box.
+		$align      = (string) ( $attrs['align'] ?? 'alignnone' );
+		$class_name = trim( 'wp-caption ' . $align . ' ' . trim( (string) ( $attrs['class'] ?? '' ) ) );
+
+		return [
+			Spec::block(
+				'core/group',
+				[
+					'className' => $class_name,
+					'layout'    => [ 'type' => 'default' ],
+				],
+				$specs
+			),
+		];
+	}
+
+	/**
+	 * Returns the top-level nodes that a browser builds from HTML: each
+	 * element with its tag, classes and HTML, and each run of text and
+	 * inline elements as `#inline`. Null when the HTML API cannot parse the
+	 * HTML.
+	 *
+	 * @param string $html HTML.
+	 * @return array<array{tag: string, class: string, html: string}>|null
+	 */
+	private function box_children( string $html ): ?array {
+		$processor = WP_HTML_Processor::create_fragment( $html );
+
+		if ( ! $processor instanceof WP_HTML_Processor ) {
+			return null;
+		}
+
+		$children = [];
+
+		while ( $processor->next_token() ) {
+			$name  = strtolower( $processor->get_token_name() ?? '' );
+			$token = $processor->serialize_token();
+			$last  = count( $children ) - 1;
+
+			// Nodes at the top level of a `<body>` fragment are three levels deep: html, body, node.
+			if ( 3 !== $processor->get_current_depth() || $processor->is_tag_closer() ) {
+				if ( $last >= 0 ) {
+					$children[ $last ]['html'] .= $token;
+				}
+
+				continue;
+			}
+
+			$is_inline = ! in_array( $name, self::BLOCK_ELEMENTS, true );
+
+			if ( $is_inline && $last >= 0 && '#inline' === $children[ $last ]['tag'] ) {
+				$children[ $last ]['html'] .= $token;
+				continue;
+			}
+
+			$class      = $is_inline ? null : $processor->get_attribute( 'class' );
+			$children[] = [
+				'tag'   => $is_inline ? '#inline' : $name,
+				'class' => is_string( $class ) ? $class : '',
+				'html'  => $token,
+			];
+		}
+
+		return null === $processor->get_last_error() ? $children : null;
+	}
+
+	/**
+	 * Returns the inner HTML of the first element in HTML.
+	 *
+	 * @param string $html HTML of an element.
+	 * @return string
+	 */
+	private function element_inner( string $html ): string {
+		$element = $this->first_element( $this->load( $html ) );
+
+		return $element instanceof DOMElement ? trim( $this->inner_html( $element ) ) : '';
+	}
+
+	/**
+	 * Whether HTML has text or media.
+	 *
+	 * @param string $html HTML.
+	 * @return bool
+	 */
+	private function has_content( string $html ): bool {
+		$body = $this->load( $html );
+
+		foreach ( self::MEDIA_ELEMENTS as $media ) {
+			if ( null !== $this->first( $body, $media ) ) {
+				return true;
+			}
+		}
+
+		return '' !== trim( $body->textContent );
+	}
+
+	/**
+	 * Returns the block specs for a piece of shortcode content, or none for
+	 * empty content.
+	 *
+	 * @param string $html HTML.
+	 * @return array[]
+	 */
+	private function html_specs( string $html ): array {
+		return '' !== trim( $html ) ? $this->nested_specs( trim( $html ) ) : [];
+	}
+
+	/**
+	 * Splits shortcode content at its first image, or at the link that
+	 * holds only that image. The elements around the image split too, so
+	 * text next to the image in the same paragraph stays on its side.
+	 *
+	 * @param string $content Shortcode content.
+	 * @return array{before: string, after: string}|null The HTML before and after the image, or null without an image.
+	 */
+	private function split_at_image( string $content ): ?array {
+		$body  = $this->load( $content );
+		$image = $this->first( $body, 'img' );
+
+		if ( ! $image instanceof DOMElement ) {
+			return null;
+		}
+
+		$path = [];
+
+		for ( $node = $this->image_unit( $image ); $node !== $body && $node->parentNode instanceof DOMNode; $node = $node->parentNode ) {
+			array_unshift( $path, array_search( $node, $this->children( $node->parentNode ), true ) );
+		}
+
+		return [
+			'before' => $this->cut_at( $this->load( $content ), $path, true ),
+			'after'  => $this->cut_at( $this->load( $content ), $path, false ),
+		];
+	}
+
+	/**
+	 * Returns the image, or the link around it when the link holds nothing
+	 * else.
+	 *
+	 * @param DOMElement $image Image element.
+	 * @return DOMElement
+	 */
+	private function image_unit( DOMElement $image ): DOMElement {
+		$parent = $image->parentNode;
+
+		if ( ! $parent instanceof DOMElement || 'a' !== $this->tag( $parent ) ) {
+			return $image;
+		}
+
+		foreach ( $this->children( $parent ) as $child ) {
+			if ( $child !== $image && ( ! $child instanceof DOMText || '' !== trim( $child->textContent ) ) ) {
+				return $image;
+			}
+		}
+
+		return $parent;
+	}
+
+	/**
+	 * Returns the HTML before or after a node, with the elements that hold
+	 * the node cut at it. Empty when that side has no text and no media.
+	 *
+	 * @param DOMElement $body   Body of the content.
+	 * @param int[]      $path   Child positions from the body down to the node.
+	 * @param bool       $before Whether to keep the side before the node.
+	 * @return string
+	 */
+	private function cut_at( DOMElement $body, array $path, bool $before ): string {
+		$node = $body;
+		$last = count( $path ) - 1;
+
+		foreach ( $path as $depth => $index ) {
+			$children = $this->children( $node );
+
+			foreach ( $children as $position => $child ) {
+				if ( $before ? $position > $index : $position < $index ) {
+					$node->removeChild( $child );
+				}
+			}
+
+			if ( $depth === $last ) {
+				$node->removeChild( $children[ $index ] );
+			} else {
+				$node = $children[ $index ];
+			}
+		}
+
+		foreach ( self::MEDIA_ELEMENTS as $media ) {
+			if ( null !== $this->first( $body, $media ) ) {
+				return trim( $this->inner_html( $body ) );
+			}
+		}
+
+		return '' !== trim( $body->textContent ) ? trim( $this->inner_html( $body ) ) : '';
 	}
 
 	/**
 	 * Returns an Image block's attributes from a `[caption]` shortcode.
+	 *
+	 * Without a `caption` attribute, the caption is the rest of the content
+	 * after the image, as WordPress reads it, so it can hold the ends of
+	 * elements that started before the image.
 	 *
 	 * @param string $content Shortcode content: the image, maybe in a link, then the caption.
 	 * @param array  $attrs   Shortcode attributes.
 	 * @return array
 	 */
 	private function caption_attributes( string $content, array $attrs ): array {
-		$body  = $this->load( $content );
-		$image = $this->first( $body, 'img' );
-		$first = $this->first_element( $body );
-		$link  = $first instanceof DOMElement && 'a' === $this->tag( $first ) ? $first : null;
+		$body   = $this->load( $content );
+		$image  = $this->first( $body, 'img' );
+		$parent = $image?->parentNode;
+		$link   = $parent instanceof DOMElement && 'a' === $this->tag( $parent ) ? $parent : null;
+
+		// WordPress takes the caption from the `caption` attribute when it is set, and from the text after the image otherwise.
+		if ( isset( $attrs['caption'] ) ) {
+			$caption = (string) $attrs['caption'];
+			$caption = str_contains( $caption, '<' ) ? wp_kses( $caption, 'post' ) : $caption;
+		} else {
+			$caption = 1 === preg_match( self::CAPTION_IMAGE, $content, $match ) ? trim( $match[2] ) : '';
+		}
 
 		$attributes = [
 			'url'       => $image?->hasAttribute( 'src' ) ? $image->getAttribute( 'src' ) : null,
 			'alt'       => $image?->hasAttribute( 'alt' ) ? $image->getAttribute( 'alt' ) : null,
-			'caption'   => $this->strip_first_image( $content ),
+			'caption'   => $caption,
 			'href'      => $link?->hasAttribute( 'href' ) ? $link->getAttribute( 'href' ) : null,
 			'rel'       => $link?->hasAttribute( 'rel' ) ? $link->getAttribute( 'rel' ) : null,
 			'linkClass' => $link?->hasAttribute( 'class' ) ? $link->getAttribute( 'class' ) : null,
@@ -1614,28 +2168,6 @@ final class RawHandler {
 		}
 
 		return array_filter( $attributes, fn( $value ) => null !== $value );
-	}
-
-	/**
-	 * Returns shortcode content without its first image and the element
-	 * that holds it, such as a link.
-	 *
-	 * @param string $content Shortcode content.
-	 * @return string
-	 */
-	private function strip_first_image( string $content ): string {
-		$body = $this->load( $content );
-		$node = $this->first( $body, 'img' );
-
-		while ( $node instanceof DOMNode && $node->parentNode instanceof DOMNode && $node->parentNode !== $body ) {
-			$node = $node->parentNode;
-		}
-
-		if ( $node instanceof DOMNode && $node->parentNode === $body ) {
-			$body->removeChild( $node );
-		}
-
-		return trim( $this->inner_html( $body ) );
 	}
 
 	/**
@@ -1717,9 +2249,10 @@ final class RawHandler {
 	 *
 	 * @param array  $spec    Block spec.
 	 * @param string $content Shortcode content.
+	 * @param bool   $classes Whether the classes of the content's first element carry over.
 	 * @return array
 	 */
-	private function fix_attributes( array $spec, string $content ): array {
+	private function fix_attributes( array $spec, string $content, bool $classes = true ): array {
 		$type = WP_Block_Type_Registry::get_instance()->get_registered( $spec['name'] );
 
 		if ( ! $type instanceof WP_Block_Type ) {
@@ -1729,7 +2262,7 @@ final class RawHandler {
 		$root     = $this->first_element( $this->load( $content ) );
 		$supports = $type->supports ?? [];
 
-		if ( false !== ( $supports['customClassName'] ?? true ) ) {
+		if ( $classes && false !== ( $supports['customClassName'] ?? true ) ) {
 			$without = $spec;
 			unset( $without['attributes']['className'] );
 			$without['innerBlocks'] = [];

@@ -3,9 +3,12 @@
  * Captures the module gallery of one site: for each gallery page and each
  * viewport width, the box and computed styles of every module case (each
  * element with a `dmg-<module>-<case>` class) and of the case's headings,
- * paragraphs, links, images, list items, form fields and media, matched by
- * role and order. A case element that has a role itself, such as a Divi
- * button's link, is the first part of that role.
+ * paragraphs, links, images, list items, form fields and media, in document
+ * order per role. A case element that has a role itself, such as a Divi
+ * button's link, is the first part of that role. Text parts are paragraphs,
+ * figure captions, and text outside elements, such as the text next to an
+ * image in Divi's caption box: a browser puts that text in an anonymous
+ * block box, so the part has the box and the inherited styles of that box.
  *
  * Run it on the Divi site and on the converted copy, then compare the two
  * files with `diff.js`.
@@ -79,7 +82,7 @@ const PROPERTIES = [
  */
 const ROLES = {
 	heading: 'h1, h2, h3, h4, h5, h6',
-	text: 'p',
+	text: 'p, figcaption',
 	link: 'a, button, input[type="submit"]',
 	image: 'img',
 	item: 'li',
@@ -88,9 +91,16 @@ const ROLES = {
 };
 
 /**
- * Most elements recorded per role in each case.
+ * Most elements recorded per role in each case. Text gets more, as it also
+ * holds captions and text outside elements.
  */
-const PARTS_PER_ROLE = 5;
+const PARTS_PER_ROLE = { default: 5, text: 8 };
+
+/**
+ * Elements whose own text outside child elements a browser puts in
+ * anonymous block boxes.
+ */
+const TEXT_CONTAINERS = 'div, section, article, main, aside, header, footer, nav, figure, blockquote, form';
 
 /**
  * Elements hidden on every page: common cookie banners and consent dialogs.
@@ -128,10 +138,11 @@ const STILL_CSS = `
  * @param {Object}   input            Input.
  * @param {string[]} input.properties Computed properties to record.
  * @param {Object}   input.roles      Selectors keyed by role.
- * @param {number}   input.perRole    Most elements per role.
+ * @param {Object}   input.perRole    Most elements per role: `default`, and a number per role.
+ * @param {string}   input.containers Selector of the elements whose loose text is a text part.
  * @return {Object} Cases keyed by marker class.
  */
-function collect( { properties, roles, perRole } ) {
+function collect( { properties, roles, perRole, containers } ) {
 	const round = ( value ) => Math.round( value * 10 ) / 10;
 
 	const isVisible = ( element ) =>
@@ -185,6 +196,97 @@ function collect( { properties, roles, perRole } ) {
 		return data;
 	};
 
+	// Replaced and form elements end a run of loose text, as an image does in a caption box.
+	const breaks = new Set( [ 'IMG', 'PICTURE', 'VIDEO', 'AUDIO', 'IFRAME', 'SVG', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON' ] );
+
+	// Returns the runs of text and inline elements in the containers of a case. A run needs text of its own.
+	const textRuns = ( root ) => {
+		const runs = [];
+		const blocks = [ ...( root.matches( containers ) ? [ root ] : [] ), ...root.querySelectorAll( containers ) ];
+
+		for ( const block of blocks ) {
+			let run = [];
+			const end = () => {
+				if ( run.some( ( node ) => Node.TEXT_NODE === node.nodeType && '' !== node.textContent.trim() ) ) {
+					runs.push( { block, nodes: run } );
+				}
+
+				run = [];
+			};
+
+			for ( const node of block.childNodes ) {
+				if ( Node.TEXT_NODE === node.nodeType ) {
+					run.push( node );
+				} else if ( Node.ELEMENT_NODE === node.nodeType ) {
+					if ( 'inline' === getComputedStyle( node ).display && ! breaks.has( node.tagName.toUpperCase() ) ) {
+						run.push( node );
+					} else {
+						end();
+					}
+				}
+			}
+
+			end();
+		}
+
+		return runs;
+	};
+
+	// Describes a run of loose text as its anonymous block box: the container's content width, no box model of its own.
+	const describeRun = ( { block, nodes } ) => {
+		const range = document.createRange();
+
+		range.setStartBefore( nodes[ 0 ] );
+		range.setEndAfter( nodes[ nodes.length - 1 ] );
+
+		const rect = range.getBoundingClientRect();
+		const blockRect = block.getBoundingClientRect();
+		const computed = getComputedStyle( block );
+		const side = ( name ) => parseFloat( computed.getPropertyValue( name ) ) || 0;
+		const styles = {};
+
+		for ( const property of properties ) {
+			let value = computed.getPropertyValue( property );
+
+			if ( /^(padding|margin)-/.test( property ) || /^border-.+-(width|radius)$/.test( property ) ) {
+				value = '0px';
+			} else if ( /^border-.+-style$/.test( property ) || 'background-image' === property || 'box-shadow' === property ) {
+				value = 'none';
+			} else if ( 'background-color' === property ) {
+				value = 'rgba(0, 0, 0, 0)';
+			} else if ( 'display' === property ) {
+				value = 'block';
+			} else if ( 'opacity' === property ) {
+				value = '1';
+			}
+
+			styles[ property ] = value;
+		}
+
+		const data = {
+			tag: '#text',
+			visible: isVisible( block ) && rect.width > 0 && rect.height > 0,
+			box: {
+				x: round( blockRect.left + side( 'border-left-width' ) + side( 'padding-left' ) + window.scrollX ),
+				width: round( block.clientWidth - side( 'padding-left' ) - side( 'padding-right' ) ),
+				height: round( rect.height ),
+			},
+			styles,
+		};
+
+		const text = nodes.map( ( node ) => node.textContent ).join( '' ).replace( /\s+/g, ' ' ).trim();
+
+		if ( text ) {
+			data.text = text.slice( 0, 40 );
+		}
+
+		return data;
+	};
+
+	// Sorts elements and runs in document order.
+	const firstNode = ( item ) => ( item.nodes ? item.nodes[ 0 ] : item );
+	const byPosition = ( a, b ) => ( firstNode( a ).compareDocumentPosition( firstNode( b ) ) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1 );
+
 	const cases = {};
 	const elements = document.querySelectorAll( '[class*="dmg-"]' );
 
@@ -218,10 +320,15 @@ function collect( { properties, roles, perRole } ) {
 					candidates.unshift( root );
 				}
 
-				const parts = candidates.filter( isVisible ).slice( 0, perRole );
+				const items = 'text' === role ? [ ...candidates, ...textRuns( root ) ].sort( byPosition ) : candidates;
+				const described = items
+					.filter( ( item ) => item.nodes || isVisible( item ) )
+					.map( ( item ) => ( item.nodes ? describeRun( item ) : describe( item ) ) )
+					.filter( ( part ) => part.visible )
+					.slice( 0, perRole[ role ] ?? perRole.default );
 
-				parts.forEach( ( part, index ) => {
-					data.parts[ `${ role }#${ index + 1 }` ] = describe( part );
+				described.forEach( ( part, index ) => {
+					data.parts[ `${ role }#${ index + 1 }` ] = part;
 				} );
 			}
 		}
@@ -304,6 +411,7 @@ async function capturePage( context, url, options ) {
 			properties: PROPERTIES,
 			roles: ROLES,
 			perRole: PARTS_PER_ROLE,
+			containers: TEXT_CONTAINERS,
 		} );
 
 		return { url: page.url(), status, cases };
@@ -416,7 +524,11 @@ async function main() {
 	);
 }
 
-main().catch( ( error ) => {
-	process.stderr.write( `${ error.stack || error }\n` );
-	process.exit( 2 );
-} );
+if ( require.main === module ) {
+	main().catch( ( error ) => {
+		process.stderr.write( `${ error.stack || error }\n` );
+		process.exit( 2 );
+	} );
+}
+
+module.exports = { collect, PROPERTIES, ROLES, PARTS_PER_ROLE, TEXT_CONTAINERS };

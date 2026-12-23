@@ -22,7 +22,8 @@
         "bodyFontSizeTablet": "14px",
         "bodyFontSizePhone": "14px",
         "sidebarWidth": "20.875%",
-        "sidebarGap": "5.5%"
+        "sidebarGap": "5.5%",
+        "accentColor": "#2ea3f2"
       }
     }
   },
@@ -53,6 +54,9 @@
             "bottom": "0.3em",
             "left": "1em"
           }
+        },
+        "typography": {
+          "lineHeight": "1.7em"
         }
       }
     },

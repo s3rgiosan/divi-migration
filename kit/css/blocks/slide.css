@@ -1,0 +1,177 @@
+/*
+ * Slide titles: 46px and weight 300 on desktops. An h2 title is 26px and
+ * weight 400 in a half or 3/5 column, and 22px and weight 400 in a third or
+ * narrower column. From 981px to 1100px, an h2 title in a column of 2/3 or
+ * less is 18px. On tablets, the other titles are weight 500, and the other
+ * h2 titles 26px. On phones, every h2 title is 20px. A size or weight that
+ * the slide sets on the block wins.
+ */
+.is-divi-slide-title {
+	font-size: 46px;
+	font-weight: 300;
+}
+
+h2.is-divi-slide-title-medium {
+	font-size: 26px;
+	font-weight: 400;
+}
+
+h2.is-divi-slide-title-small {
+	font-size: 22px;
+	font-weight: 400;
+}
+
+@media (min-width: 981px) and (max-width: 1100px) {
+
+	h2.is-divi-slide-title-compact {
+		font-size: 18px;
+	}
+}
+
+@media (max-width: 980px) {
+
+	.is-divi-slide-title:not(h2),
+	.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small) {
+		font-weight: 500;
+	}
+
+	h2.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small) {
+		font-size: 26px;
+	}
+}
+
+@media (max-width: 767px) {
+
+	h2.is-divi-slide-title.is-divi-slide-title {
+		font-size: 20px;
+	}
+}
+
+/* A linked slide title keeps the title color, without an underline. */
+.is-divi-slide-title a {
+	color: inherit;
+	text-decoration: none;
+}
+
+/*
+ * A slide with an image. The blocks of the slide sit in a column: the Cover
+ * block's inner container, or the carousel slide itself.
+ */
+.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container {
+	display: flex;
+	flex-direction: column;
+}
+
+.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > *,
+.wp-block-outstand-slide.is-divi-slide-with-image > * {
+	align-self: stretch;
+}
+
+.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > .wp-block-image,
+.wp-block-outstand-slide.is-divi-slide-with-image > .wp-block-image {
+	display: flex;
+	justify-content: center;
+	margin: 0;
+}
+
+.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > .wp-block-image img,
+.wp-block-outstand-slide.is-divi-slide-with-image > .wp-block-image img {
+	width: auto;
+}
+
+/*
+ * From 768px, the text takes the right 47.25% of the slide's content box.
+ * The image is 47.25% of the content box wide, at its left edge, and does
+ * not change the slide height. It sits in the middle 80% of the slide
+ * height: centered, or at the bottom edge of the slide with
+ * `is-divi-slide-image-bottom`.
+ */
+@media (min-width: 768px) {
+
+	.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container {
+		position: static;
+	}
+
+	.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > :not(.wp-block-image),
+	.wp-block-outstand-slide.is-divi-slide-with-image > :not(.wp-block-image) {
+		position: relative;
+		z-index: 1;
+		margin-inline-start: 52.75%;
+	}
+
+	.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > .wp-block-image,
+	.wp-block-outstand-slide.is-divi-slide-with-image > .wp-block-image {
+		align-items: center;
+		height: 80%;
+		left: 6%;
+		position: absolute;
+		top: 10%;
+		width: 41.58%;
+		z-index: 1;
+	}
+
+	.wp-block-cover.is-divi-slide-image-bottom > .wp-block-cover__inner-container > .wp-block-image,
+	.wp-block-outstand-slide.is-divi-slide-image-bottom > .wp-block-image {
+		align-items: flex-end;
+		bottom: 0;
+		top: auto;
+	}
+
+	.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > .wp-block-image img,
+	.wp-block-outstand-slide.is-divi-slide-with-image > .wp-block-image img {
+		max-height: 100%;
+	}
+}
+
+/*
+ * In a narrow column on desktops, the image is as wide as the content box,
+ * above the text, with 10% of the content box width above it.
+ */
+@media (min-width: 981px) {
+
+	.wp-block-cover.is-divi-slide-image-stacked > .wp-block-cover__inner-container > :not(.wp-block-image),
+	.wp-block-outstand-slide.is-divi-slide-image-stacked > :not(.wp-block-image) {
+		margin-inline-start: 0;
+	}
+
+	.wp-block-cover.is-divi-slide-image-stacked > .wp-block-cover__inner-container > .wp-block-image,
+	.wp-block-outstand-slide.is-divi-slide-image-stacked > .wp-block-image {
+		height: auto;
+		left: auto;
+		margin-top: 10%;
+		order: -1;
+		position: relative;
+		top: auto;
+		width: 100%;
+	}
+
+	.wp-block-cover.is-divi-slide-image-stacked > .wp-block-cover__inner-container > .wp-block-image img,
+	.wp-block-outstand-slide.is-divi-slide-image-stacked > .wp-block-image img {
+		max-height: none;
+	}
+}
+
+/*
+ * Phones hide the image. With `is-divi-slide-image-on-phone`, the image sits
+ * above the text, at most 300px high, with 6% of the content box width
+ * above it.
+ */
+@media (max-width: 767px) {
+
+	.wp-block-cover.is-divi-slide-with-image > .wp-block-cover__inner-container > .wp-block-image,
+	.wp-block-outstand-slide.is-divi-slide-with-image > .wp-block-image {
+		display: none;
+	}
+
+	.wp-block-cover.is-divi-slide-image-on-phone > .wp-block-cover__inner-container > .wp-block-image,
+	.wp-block-outstand-slide.is-divi-slide-image-on-phone > .wp-block-image {
+		display: flex;
+		margin-top: 6%;
+		order: -1;
+	}
+
+	.wp-block-cover.is-divi-slide-image-on-phone > .wp-block-cover__inner-container > .wp-block-image img,
+	.wp-block-outstand-slide.is-divi-slide-image-on-phone > .wp-block-image img {
+		max-height: 300px;
+	}
+}

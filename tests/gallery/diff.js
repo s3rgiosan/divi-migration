@@ -6,7 +6,11 @@
  * writes the same differences to a Markdown and a JSON report.
  *
  * A part's `x` is measured from its case's root. A part's difference that
- * the root has too, with the same values, is reported on the root only.
+ * the root has too, with the same values within the tolerance, is reported
+ * on the root only.
+ * Parts pair by role and text first, so a caption in a `figcaption` pairs
+ * with a caption paragraph, and loose text pairs with a paragraph. Parts
+ * without a text partner pair in their order.
  *
  * Usage:
  *   node tests/gallery/diff.js <source.json> <target.json>
@@ -30,6 +34,11 @@ const { parseArgs } = require( './lib' );
  * Box keys compared, as properties.
  */
 const BOX = [ 'x', 'width', 'height' ];
+
+/**
+ * Roles whose parts hold text, so a part of them without text is empty.
+ */
+const TEXT_ROLES = new Set( [ 'heading', 'text', 'link', 'item' ] );
 
 /**
  * Converts `rgb()` and `rgba()` to their channels, or null.
@@ -224,13 +233,155 @@ function relative( part, root ) {
 }
 
 /**
- * Returns a key for a difference: its property and both values.
+ * Whether a part's difference repeats a root difference: the same property,
+ * with both values equal within the tolerance.
  *
- * @param {Object} difference Difference.
- * @return {string} Key.
+ * @param {Object}        difference      Part difference.
+ * @param {Array<Object>} rootDifferences Root differences.
+ * @param {number}        tolerance       Tolerance.
+ * @return {boolean} Whether the root has the difference.
  */
-function key( difference ) {
-	return `${ difference.property }\t${ difference.source }\t${ difference.target }`;
+function onRoot( difference, rootDifferences, tolerance ) {
+	return rootDifferences.some(
+		( root ) =>
+			root.property === difference.property &&
+			same( root.property, root.source, difference.source, tolerance ) &&
+			same( root.property, root.target, difference.target, tolerance )
+	);
+}
+
+/**
+ * Returns the text of a part for pairing: spaces collapsed, or an empty
+ * string.
+ *
+ * @param {Object} part Captured part.
+ * @return {string} Text.
+ */
+function partText( part ) {
+	return ( part.text || '' ).replace( /\s+/g, ' ' ).trim();
+}
+
+/**
+ * Whether two part texts are the same text. The probe keeps the first 40
+ * characters, so a text that starts with the other text of at least 10
+ * characters is the same text too.
+ *
+ * @param {string} source Source text.
+ * @param {string} target Target text.
+ * @return {boolean} Whether the texts match.
+ */
+function sameText( source, target ) {
+	if ( '' === source || '' === target ) {
+		return false;
+	}
+
+	if ( source === target ) {
+		return true;
+	}
+
+	const shorter = source.length < target.length ? source : target;
+	const longer = shorter === source ? target : source;
+
+	return shorter.length >= 10 && longer.startsWith( shorter );
+}
+
+/**
+ * Pairs the parts of a source case with the parts of a target case. Parts
+ * pair only within a role. A part with text pairs with the first target
+ * part of its role with the same text. The other parts pair in their
+ * order. A part left over has no partner.
+ *
+ * @param {Object} from Source parts keyed by label, such as `text#1`.
+ * @param {Object} to   Target parts keyed by label.
+ * @return {Array<Array<string|null>>} Pairs of source and target labels, with null for no partner.
+ */
+function pairParts( from, to ) {
+	const byRole = ( parts ) => {
+		const roles = new Map();
+
+		for ( const label of Object.keys( parts ) ) {
+			const role = label.split( '#' )[ 0 ];
+
+			if ( ! roles.has( role ) ) {
+				roles.set( role, [] );
+			}
+
+			roles.get( role ).push( label );
+		}
+
+		for ( const labels of roles.values() ) {
+			labels.sort( ( a, b ) => Number( a.split( '#' )[ 1 ] ) - Number( b.split( '#' )[ 1 ] ) );
+		}
+
+		return roles;
+	};
+
+	const sourceRoles = byRole( from );
+	const targetRoles = byRole( to );
+	const roles = [ ...new Set( [ ...sourceRoles.keys(), ...targetRoles.keys() ] ) ];
+	const pairs = [];
+
+	for ( const role of roles ) {
+		const sources = sourceRoles.get( role ) || [];
+		const targets = targetRoles.get( role ) || [];
+		const partner = new Map();
+		const taken = new Set();
+
+		for ( const label of sources ) {
+			const match = targets.find(
+				( candidate ) => ! taken.has( candidate ) && sameText( partText( from[ label ] ), partText( to[ candidate ] ) )
+			);
+
+			if ( match ) {
+				partner.set( label, match );
+				taken.add( match );
+			}
+		}
+
+		const restSources = sources.filter( ( label ) => ! partner.has( label ) );
+		const restTargets = targets.filter( ( label ) => ! taken.has( label ) );
+
+		restSources.forEach( ( label, index ) => {
+			if ( index < restTargets.length ) {
+				partner.set( label, restTargets[ index ] );
+				taken.add( restTargets[ index ] );
+			}
+		} );
+
+		for ( const label of sources ) {
+			pairs.push( [ label, partner.get( label ) ?? null ] );
+		}
+
+		for ( const label of targets ) {
+			if ( ! taken.has( label ) ) {
+				pairs.push( [ null, label ] );
+			}
+		}
+	}
+
+	return pairs;
+}
+
+/**
+ * Returns the element name of a row: the part label and tag, with the
+ * target's label and tag when they differ from the source's.
+ *
+ * @param {string|null} sourceLabel Source label.
+ * @param {Object|null} sourcePart  Source part.
+ * @param {string|null} targetLabel Target label.
+ * @param {Object|null} targetPart  Target part.
+ * @return {string} Element name.
+ */
+function elementName( sourceLabel, sourcePart, targetLabel, targetPart ) {
+	if ( ! sourcePart || ! targetPart ) {
+		return `${ sourceLabel || targetLabel } ${ ( sourcePart || targetPart ).tag }`;
+	}
+
+	const name = `${ sourceLabel } ${ sourcePart.tag }`;
+
+	return sourceLabel === targetLabel && sourcePart.tag === targetPart.tag
+		? name
+		: `${ name } (target ${ targetLabel } ${ targetPart.tag })`;
 }
 
 /**
@@ -294,26 +445,32 @@ function compare( source, target, options ) {
 				}
 
 				// A part repeats the root's difference when it inherits the value, so it is reported once, on the root.
-				const onRoot = new Set( rootDifferences.map( ( difference ) => key( difference ) ) );
 
 				if ( ! from.visible || ! to.visible ) {
 					continue;
 				}
 
-				const labels = [ ...new Set( [ ...Object.keys( from.parts ), ...Object.keys( to.parts ) ] ) ];
-
-				for ( const label of labels ) {
-					const sourcePart = from.parts[ label ];
-					const targetPart = to.parts[ label ];
-					const element = `${ label } ${ ( sourcePart || targetPart ).tag }`;
+				for ( const [ sourceLabel, targetLabel ] of pairParts( from.parts, to.parts ) ) {
+					const sourcePart = sourceLabel ? from.parts[ sourceLabel ] : null;
+					const targetPart = targetLabel ? to.parts[ targetLabel ] : null;
+					const element = elementName( sourceLabel, sourcePart, targetLabel, targetPart );
 
 					if ( ! sourcePart || ! targetPart ) {
 						const text = ( sourcePart || targetPart ).text;
+						const role = ( sourceLabel || targetLabel ).split( '#' )[ 0 ];
+						// A text part without text is an empty element, such as an empty paragraph.
+						let found = '';
+
+						if ( text ) {
+							found = ` "${ text }"`;
+						} else if ( TEXT_ROLES.has( role ) ) {
+							found = ' (no text)';
+						}
 
 						push( element, {
 							property: 'found',
-							source: sourcePart ? `yes${ text ? ` "${ text }"` : '' }` : 'no',
-							target: targetPart ? `yes${ text ? ` "${ text }"` : '' }` : 'no',
+							source: sourcePart ? `yes${ found }` : 'no',
+							target: targetPart ? `yes${ found }` : 'no',
 						} );
 						continue;
 					}
@@ -325,7 +482,7 @@ function compare( source, target, options ) {
 					);
 
 					for ( const difference of differences ) {
-						if ( ! onRoot.has( key( difference ) ) ) {
+						if ( ! onRoot( difference, rootDifferences, options.tolerance ) ) {
 							push( element, difference );
 						}
 					}
@@ -526,4 +683,8 @@ function main() {
 	process.exit( result.rows.length > 0 || result.counts.errors.length > 0 || 0 === result.counts.cases ? 1 : 0 );
 }
 
-main();
+if ( require.main === module ) {
+	main();
+}
+
+module.exports = { compare, pairParts, sameText, onRoot };

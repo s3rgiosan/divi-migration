@@ -10,3 +10,93 @@
 .wp-block-image figcaption {
 	line-height: inherit;
 }
+
+/*
+ * An image that stands alone in text or post content has 1em below it when
+ * a paragraph follows. A floated image without a caption has 15px at its
+ * inner side, and the next block starts 1em lower.
+ */
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:not(.alignleft, .alignright, :has(figcaption)):has(~ p) {
+	margin-bottom: 1em;
+}
+
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(~ p) + * {
+	margin-top: 1em;
+}
+
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image.alignleft:not(:has(figcaption)) {
+	margin-right: 15px;
+}
+
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image.alignright:not(:has(figcaption)) {
+	margin-left: 15px;
+}
+
+/*
+ * A captioned image with a width sits in a grey box with a border. The box
+ * takes the image width, up to 96% of the content width: the converter sets
+ * the image 8px narrower than the shortcode width, so the box is the
+ * shortcode width plus 10px. The side margin of a floated box does not make
+ * the box narrower. Aligned left or right, it floats with a wider margin.
+ * When the box holds more than the image and its caption, the box is a
+ * Group with the image, its `wp-caption-text` caption paragraph, and the
+ * other paragraphs. The caption and the paragraphs do not change the box
+ * width: they wrap at the image width. Text next to the image
+ * (`wp-caption-inline`) has no space below it; the other paragraphs keep
+ * the paragraph space of the text. The box has the line height of the
+ * text around it.
+ */
+:is(figure.wp-block-image, div.wp-block-group).wp-caption {
+	display: block;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: 96%;
+	margin-top: 0;
+	margin-bottom: 10px;
+	padding: 8px;
+	border: 1px solid #ddd;
+	background-color: #f3f3f3;
+	line-height: inherit;
+	text-align: center;
+}
+
+:is(figure.wp-block-image, div.wp-block-group).wp-caption.alignleft {
+	margin: 0 30px 20px 0;
+}
+
+:is(figure.wp-block-image, div.wp-block-group).wp-caption.alignright {
+	margin: 0 0 20px 30px;
+}
+
+:is(figure.wp-block-image, div.wp-block-group).wp-caption img {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+figure.wp-block-image.wp-caption > figcaption,
+div.wp-block-group.wp-caption > :not(.wp-block-image) {
+	box-sizing: border-box;
+	width: 0;
+	min-width: 100%;
+	margin: 0;
+}
+
+div.wp-block-group.wp-caption > .wp-caption-inline {
+	padding: 0;
+}
+
+/*
+ * The caption is 12px with the line height of the box in pixels (`1lh` is
+ * the line height of the parent here). A unitless line height of the text
+ * would make the lines shorter at the smaller size.
+ */
+figure.wp-block-image.wp-caption > figcaption,
+div.wp-block-group.wp-caption > p.wp-caption-text {
+	display: block;
+	margin: 0;
+	padding: 0 4px 5px;
+	font-size: 12px;
+	/* stylelint-disable-next-line declaration-property-unit-allowed-list */
+	line-height: 1lh;
+}

@@ -6,8 +6,10 @@ use S3S\WP\DiviMigration\Leftovers\Catalog;
 use S3S\WP\DiviMigration\Leftovers\Scan;
 use S3S\WP\DiviMigration\PageLayout;
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Excerpt;
 use S3S\WP\DiviMigration\Rules\FullwidthHeader;
 use S3S\WP\DiviMigration\Rules\Row;
+use S3S\WP\DiviMigration\Targets\CoreCover;
 use S3S\WP\DiviMigration\ThemeKit;
 use WP_CLI;
 use WP_Post;
@@ -409,6 +411,103 @@ class ThemeKitTest extends TestCase {
 	}
 
 	/**
+	 * While a post has the excerpt that the conversion stored, the Yoast SEO
+	 * social descriptions and the feed get the 55-word excerpt that
+	 * WordPress builds from the content. Other descriptions, other objects
+	 * and an excerpt that an editor changed stay as they are.
+	 *
+	 * @return void
+	 */
+	public function test_copied_excerpts_give_core_excerpt_to_social_and_feed(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$excerpts = $this->module( 'Excerpts' );
+
+		$this->assertSame( Excerpt::SAVED_META, $excerpts::SAVED_META );
+
+		$words  = explode( ' ', trim( str_repeat( 'lorem ipsum dolor sit amet ', 30 ) ) );
+		$stored = 'Lorem &quot;ipsum&quot; dolor...';
+		$post   = self::factory()->post->create_and_get(
+			[
+				'post_content' => '<p>' . implode( ' ', $words ) . '</p>',
+				'post_excerpt' => $stored,
+			]
+		);
+
+		$this->assertInstanceOf( WP_Post::class, $post );
+
+		update_post_meta( $post->ID, Excerpt::SAVED_META, $stored );
+
+		$core         = implode( ' ', array_slice( $words, 0, 55 ) ) . ' [&hellip;]';
+		$presentation = (object) [
+			'model' => (object) [
+				'object_type' => 'post',
+				'object_id'   => $post->ID,
+			],
+		];
+
+		$this->assertTrue( $excerpts->has_saved_excerpt( $post ) );
+		$this->assertSame( $core, $excerpts->social_description( wp_strip_all_tags( $stored ), $presentation ) );
+		$this->assertSame( 'Lorem ipsum.', $excerpts->social_description( 'Lorem ipsum.', $presentation ) );
+		$term = (object) [
+			'model' => (object) [
+				'object_type' => 'term',
+				'object_id'   => $post->ID,
+			],
+		];
+
+		$this->assertSame( $stored, $excerpts->social_description( $stored, $term ) );
+		$this->assertSame( $stored, $excerpts->social_description( $stored, null ) );
+
+		$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the_excerpt_rss() reads the current post.
+
+		$this->assertSame( $core, $excerpts->feed_excerpt( $stored ) );
+
+		// Inside a Post Excerpt block, the feed text keeps the word limit, and the block keeps its own filter.
+		$excerpts->start_excerpt( [ 'blockName' => 'core/post-excerpt' ] );
+
+		$this->assertSame( $core, $excerpts->feed_excerpt( $stored ) );
+		$this->assertSame( 10, has_filter( 'wp_trim_words', [ $excerpts, 'keep_words' ] ) );
+
+		$excerpts->stop_excerpt( '' );
+
+		$excerpts->register();
+
+		$this->assertSame( str_replace( '&hellip;', '&#8230;', $core ), apply_filters( 'the_excerpt_rss', $stored ) );
+
+		wp_update_post(
+			[
+				'ID'           => $post->ID,
+				'post_excerpt' => 'Lorem ipsum.',
+			]
+		);
+
+		$post = get_post( $post->ID );
+
+		$this->assertInstanceOf( WP_Post::class, $post );
+
+		$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the_excerpt_rss() reads the current post.
+
+		$this->assertFalse( $excerpts->has_saved_excerpt( $post ) );
+		$this->assertSame( 'Lorem ipsum.', $excerpts->feed_excerpt( 'Lorem ipsum.' ) );
+		$this->assertSame( 'Lorem ipsum.', $excerpts->social_description( 'Lorem ipsum.', $presentation ) );
+
+		update_post_meta( $post->ID, Excerpt::SAVED_META, 'Lorem ipsum.' );
+		wp_update_post(
+			[
+				'ID'            => $post->ID,
+				'post_password' => 'lorem',
+			]
+		);
+
+		$this->assertSame( 'Lorem ipsum.', $excerpts->social_description( 'Lorem ipsum.', $presentation ) );
+	}
+
+	/**
 	 * The copied PHP files load, and each module does what Divi did.
 	 *
 	 * @return void
@@ -416,7 +515,9 @@ class ThemeKitTest extends TestCase {
 	public function test_copied_modules_load_and_run(): void {
 		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
 
-		require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
 
 		$kit = self::NAMESPACE . '\\DiviCompat\\Kit';
 
@@ -429,7 +530,12 @@ class ThemeKitTest extends TestCase {
 
 		// Excerpts: 270 characters without the last partial word, then three dots.
 		$excerpts = $this->module( 'Excerpts' );
-		$post     = self::factory()->post->create_and_get( [ 'post_content' => '<p>' . str_repeat( 'lorem ipsum ', 40 ) . '</p>' ] );
+		$post     = self::factory()->post->create_and_get(
+			[
+				'post_content' => '<p>' . str_repeat( 'lorem ipsum ', 40 ) . '</p>',
+				'post_excerpt' => '',
+			]
+		);
 
 		$this->assertInstanceOf( WP_Post::class, $post );
 
@@ -439,6 +545,38 @@ class ThemeKitTest extends TestCase {
 		$this->assertLessThanOrEqual( 270, mb_strlen( substr( $excerpt, 0, -15 ) ) );
 		$this->assertSame( 'manual', $excerpts->get_excerpt( 'manual', null ) );
 		$this->assertSame( 'original', $excerpts->keep_words( 'trimmed', 10, null, 'original' ) );
+
+		// Excerpts: a stored excerpt shows as it is, and its final three dots stay dots after wptexturize().
+		$stored = 'Lorem&#8217;s &#8220;ipsum&#8221; &#8211; ' . str_repeat( 'dolor ', 60 ) . 'sit...';
+		$post   = self::factory()->post->create_and_get( [ 'post_excerpt' => $stored ] );
+
+		$this->assertInstanceOf( WP_Post::class, $post );
+
+		$excerpt = $excerpts->get_excerpt( 'filtered', $post );
+
+		$this->assertSame( substr( $stored, 0, -3 ) . '&#46;&#46;&#46;', $excerpt );
+		$this->assertSame( $excerpt, wptexturize( $excerpt ) );
+		$this->assertSame( 'Lorem.', $excerpts->get_excerpt( 'filtered', self::factory()->post->create_and_get( [ 'post_excerpt' => 'Lorem.' ] ) ) );
+
+		// Excerpts: the Post Excerpt block shows the stored excerpt without its word limit.
+		$excerpts->register();
+
+		$GLOBALS['post'] = $post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- render_block() reads the post ID from it.
+
+		$markup = render_block(
+			[
+				'blockName'    => 'core/post-excerpt',
+				'attrs'        => [ 'excerptLength' => 10 ],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+
+		$this->assertStringContainsString( '>' . $excerpt . ' </p>', $markup );
+
+		remove_filter( 'render_block_data', [ $excerpts, 'start_excerpt' ] );
+		remove_filter( 'render_block_core/post-excerpt', [ $excerpts, 'stop_excerpt' ] );
 
 		// Buttons: a viewport justification removes the justification class.
 		$buttons = $this->module( 'Buttons' );
@@ -547,6 +685,22 @@ class ThemeKitTest extends TestCase {
 	}
 
 	/**
+	 * The theme.json fragment gives buttons Divi's padding and line height,
+	 * as global styles that the theme's own theme.json values replace.
+	 *
+	 * @return void
+	 */
+	public function test_theme_json_fragment_sets_the_button_line_height(): void {
+		$data = json_decode( $this->read_kit( 'theme.json' ), true );
+
+		$this->assertSame( '1.7em', $data['styles']['elements']['button']['typography']['lineHeight'] );
+
+		$css = ( new WP_Theme_JSON( $data, 'theme' ) )->get_stylesheet( [ 'styles' ] );
+
+		$this->assertMatchesRegularExpression( '/:root :where\(\.wp-element-button, \.wp-block-button__link\)\{[^}]*line-height: 1\.7em;/', $css );
+	}
+
+	/**
 	 * The theme.json fragment gives the custom properties that the stylesheets
 	 * and the partials read, and the tablet and phone variation styles.
 	 *
@@ -596,6 +750,55 @@ class ThemeKitTest extends TestCase {
 
 		$this->assertStringContainsString( '@media (max-width: 767px)', $css );
 		$this->assertMatchesRegularExpression( '/comment-form-author, \.comment-form-email, \.comment-form-url\) input[^{]*\{\s*box-sizing: border-box;\s*width: 100%;/', $phone );
+	}
+
+	/**
+	 * Slide titles get Divi's size and weight per viewport and column width,
+	 * and the kit imports the slide styles.
+	 *
+	 * @return void
+	 */
+	public function test_slide_title_sizes(): void {
+		$css = $this->read_kit( 'css/blocks/slide.css' );
+
+		$this->assertStringContainsString( '@import "./blocks/slide.css";', $this->read_kit( 'css/index.css' ) );
+		$this->assertMatchesRegularExpression( '/\n\.is-divi-slide-title \{\s*font-size: 46px;\s*font-weight: 300;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title-medium \{\s*font-size: 26px;\s*font-weight: 400;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title-small \{\s*font-size: 22px;\s*font-weight: 400;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(min-width: 981px\) and \(max-width: 1100px\) \{\s*h2\.is-divi-slide-title-compact \{\s*font-size: 18px;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 980px\) \{[^@]*font-weight: 500;[^@]*h2\.is-divi-slide-title:not\(\.is-divi-slide-title-medium, \.is-divi-slide-title-small\) \{\s*font-size: 26px;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{\s*h2\.is-divi-slide-title\.is-divi-slide-title \{\s*font-size: 20px;/', $css );
+		$this->assertMatchesRegularExpression( '/\.is-divi-slide-title a \{\s*color: inherit;\s*text-decoration: none;\s*\}/', $css );
+	}
+
+	/**
+	 * A slide image sits beside the text from 768px, above it in a narrow
+	 * column on desktops, and shows on phones only with its class.
+	 *
+	 * @return void
+	 */
+	public function test_slide_image_layout(): void {
+		$css = $this->read_kit( 'css/blocks/slide.css' );
+
+		$this->assertMatchesRegularExpression( '/@media \(min-width: 768px\) \{[^@]*margin-inline-start: 52\.75%;[^@]*position: absolute;\s*top: 10%;\s*width: 41\.58%;/', $css );
+		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-slide\.is-divi-slide-image-bottom > \.wp-block-image \{\s*align-items: flex-end;\s*bottom: 0;\s*top: auto;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(min-width: 981px\) \{[^@]*\.wp-block-outstand-slide\.is-divi-slide-image-stacked > \.wp-block-image \{[^}]*margin-top: 10%;[^}]*width: 100%;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{[^@]*is-divi-slide-with-image > \.wp-block-image \{\s*display: none;[^@]*max-height: 300px;/', $css );
+	}
+
+	/**
+	 * The covers of a `core-cover` slider show one below the other, have no
+	 * minimum height of their own and share the height of the tallest one.
+	 *
+	 * @return void
+	 */
+	public function test_cover_slider_covers_share_the_tallest_height(): void {
+		$css = $this->read_kit( 'css/blocks/carousel.css' );
+
+		$this->assertMatchesRegularExpression( '/\n\.is-divi-slider \{\s*display: grid;\s*grid-auto-rows: 1fr;/', $css );
+		$this->assertMatchesRegularExpression( '/\n\.is-divi-slider > \.wp-block-cover \{\s*min-height: 0;\s*\}/', $css );
+		$this->assertStringNotContainsString( 'visibility: hidden', $css );
+		$this->assertSame( 'is-divi-slider', CoreCover::CLASS_NAMES );
 	}
 
 	/**
@@ -664,6 +867,39 @@ class ThemeKitTest extends TestCase {
 
 		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-accordion-header__toggle,\s*\.wp-block-accordion-heading__toggle:has\(> \.wp-block-accordion-heading__toggle-icon:last-child\) \{\s*padding-inline-end: 50px;\s*position: relative;/', $css );
 		$this->assertMatchesRegularExpression( '/\.wp-block-outstand-accordion-icon,\s*\.wp-block-accordion-heading__toggle > \.wp-block-accordion-heading__toggle-icon:last-child \{[^}]*inset-inline-end: 0;\s*position: absolute;/', $css );
+	}
+
+	/**
+	 * A Navigation block with the current link color classes gets the
+	 * custom property that the stylesheet reads for the links of the
+	 * current menu item. Other blocks stay as they are.
+	 *
+	 * @return void
+	 */
+	public function test_menus_set_the_current_link_color(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$menus = $this->module( 'Menus' );
+		$nav   = '<nav class="wp-block-navigation" style="font-size:18px"><ul><li class="current-menu-item"><a href="#">Lorem</a></li></ul></nav>';
+		$block = fn( string $class_name ): array => [
+			'blockName' => 'core/navigation',
+			'attrs'     => [ 'className' => $class_name ],
+		];
+
+		$this->assertStringStartsWith( '<nav class="wp-block-navigation" style="font-size:18px;--divi-current-link-color:#112233;">', $menus->set_current_link_color( $nav, $block( 'has-divi-current-link-color divi-current-link-color-112233' ) ) );
+		$this->assertStringStartsWith( '<nav class="wp-block-navigation" style="font-size:18px;--divi-current-link-color:var(--wp--preset--color--accent);">', $menus->set_current_link_color( $nav, $block( 'lorem has-divi-current-link-color divi-current-link-color-preset-accent' ) ) );
+		$this->assertStringStartsWith( '<nav style="--divi-current-link-color:#11223380;">', $menus->set_current_link_color( '<nav></nav>', $block( 'has-divi-current-link-color divi-current-link-color-11223380' ) ) );
+		$this->assertSame( $nav, $menus->set_current_link_color( $nav, $block( 'divi-current-link-color-112233' ) ) );
+		$this->assertSame( $nav, $menus->set_current_link_color( $nav, $block( 'has-divi-current-link-color divi-current-link-color-12345' ) ) );
+		$this->assertSame( $nav, $menus->set_current_link_color( $nav, [ 'blockName' => 'core/navigation' ] ) );
+
+		$css = $this->read_kit( 'css/blocks/navigation.css' );
+
+		$this->assertMatchesRegularExpression( '/\.wp-block-navigation\.has-divi-current-link-color \.current-menu-item a \{\s*color: var\(--divi-current-link-color\);/', $css );
 	}
 
 	/**

@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Map;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\Presets;
 use S3S\WP\DiviMigration\Targets\FormData;
@@ -242,6 +243,120 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A slide without its own image switch takes the slider's, so the
+	 * slider's `off` hides the slide's background image. A slide that sets
+	 * the switch to `on` keeps its image.
+	 *
+	 * @return void
+	 */
+	public function test_slide_takes_the_slider_image_switch(): void {
+		$slides = $this->slides( '[et_pb_slider background_enable_image="off"][et_pb_slide heading="Lorem" background_image="https://example.com/lorem-slide.png"]Lorem[/et_pb_slide][et_pb_slide heading="Ipsum" background_enable_image="on" background_image="https://example.com/ipsum-slide.png"]Ipsum[/et_pb_slide][/et_pb_slider]' );
+
+		$this->assertCount( 2, $slides );
+		$this->assertStringNotContainsString( 'lorem-slide.png', (string) wp_json_encode( $slides[0] ) );
+		$this->assertStringContainsString( 'ipsum-slide.png', (string) wp_json_encode( $slides[1] ) );
+	}
+
+	/**
+	 * A slide takes each background setting of the slider when its own value
+	 * is empty or the slide's default. A slide's own value that is not the
+	 * default wins, and the slider's default value does not pass.
+	 *
+	 * @return void
+	 */
+	public function test_slide_takes_the_slider_background(): void {
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( '[et_pb_slider background_color="#112233" background_image="https://example.com/lorem-slider.png" background_position="top_left" use_background_color_gradient="on"][et_pb_slide heading="Lorem" background_position="center"]Lorem[/et_pb_slide][et_pb_slide heading="Ipsum" background_color="#445566" background_image="https://example.com/ipsum-slide.png" background_position="bottom_right"]Ipsum[/et_pb_slide][/et_pb_slider]' );
+		$slides    = array_merge( $this->find( $specs, 'outstand/slide' ), $this->find( $specs, 'core/cover' ) );
+
+		$this->assertCount( 2, $slides );
+
+		$first  = (string) wp_json_encode( $slides[0] );
+		$second = (string) wp_json_encode( $slides[1] );
+
+		$this->assertStringContainsString( 'lorem-slider.png', $first );
+		$this->assertStringContainsString( '"focalPoint":{"x":0,"y":0}', $first );
+		$this->assertStringContainsString( 'ipsum-slide.png', $second );
+		$this->assertStringNotContainsString( 'lorem-slider.png', $second );
+		$this->assertStringContainsString( '"focalPoint":{"x":1,"y":1}', $second );
+		$this->assertArrayHasKey( 'not converted: background gradient', $converter->report()['et_pb_slide'] );
+
+		$colors = $this->specs( '[et_pb_slider background_color="#112233"][et_pb_slide heading="Lorem"]Lorem[/et_pb_slide][et_pb_slide heading="Ipsum" background_color="#445566"]Ipsum[/et_pb_slide][/et_pb_slider]' );
+		$colors = array_merge( $this->find( $colors, 'outstand/slide' ), $this->find( $colors, 'core/cover' ) );
+
+		$this->assertStringContainsString( wp_json_encode( $this->color( '#112233' ) ), (string) wp_json_encode( $colors[0] ) );
+		$this->assertStringContainsString( wp_json_encode( $this->color( '#445566' ) ), (string) wp_json_encode( $colors[1] ) );
+		$this->assertStringNotContainsString( wp_json_encode( $this->color( '#112233' ) ), (string) wp_json_encode( $colors[1] ) );
+	}
+
+	/**
+	 * A slide without a background color setting, on a slider without one,
+	 * gets the theme's accent color. An empty setting or a color switch that
+	 * is off gives no color. The slide's color compares with the accent
+	 * color with case.
+	 *
+	 * @return void
+	 */
+	public function test_slide_without_color_takes_the_accent_color(): void {
+		$cover = fn( string $content ) => (string) wp_json_encode( $this->find( $this->specs( $content ), 'core/cover' ) );
+
+		$this->assertStringContainsString( wp_json_encode( $this->color( '#7ebec5' ) ), $cover( '[et_pb_slider][et_pb_slide heading="Lorem"]Lorem[/et_pb_slide][/et_pb_slider]' ) );
+		$this->assertStringNotContainsString( 'OverlayColor', $cover( '[et_pb_slider][et_pb_slide heading="Lorem" background_color=""]Lorem[/et_pb_slide][/et_pb_slider]' ) );
+		$this->assertStringNotContainsString( 'OverlayColor', $cover( '[et_pb_slider][et_pb_slide heading="Lorem" background_enable_color="off"]Lorem[/et_pb_slide][/et_pb_slider]' ) );
+
+		update_option( 'et_divi', [ 'accent_color' => '#445566' ] );
+
+		$this->assertStringContainsString( wp_json_encode( $this->color( '#445566' ) ), $cover( '[et_pb_slider][et_pb_slide heading="Lorem"]Lorem[/et_pb_slide][/et_pb_slider]' ) );
+
+		update_option( 'et_divi', [ 'accent_color' => '#AABBCC' ] );
+
+		$slides = $this->find( $this->specs( '[et_pb_slider background_color="#112233"][et_pb_slide heading="Lorem" background_color="#AABBCC"]Lorem[/et_pb_slide][et_pb_slide heading="Ipsum" background_color="#aabbcc"]Ipsum[/et_pb_slide][/et_pb_slider]' ), 'core/cover' );
+
+		$this->assertStringContainsString( wp_json_encode( $this->color( '#112233' ) ), (string) wp_json_encode( $slides[0] ) );
+		$this->assertStringContainsString( wp_json_encode( $this->color( '#aabbcc' ) ), (string) wp_json_encode( $slides[1] ) );
+		$this->assertStringNotContainsString( wp_json_encode( $this->color( '#112233' ) ), (string) wp_json_encode( $slides[1] ) );
+	}
+
+	/**
+	 * With the `outstand-carousel` target, a slide keeps its tablet, phone
+	 * and hover backgrounds and its parallax, and takes the slider's when it
+	 * has none. The `core-cover` target keeps the desktop background only.
+	 *
+	 * @return void
+	 */
+	public function test_slide_responsive_and_hover_background(): void {
+		$content = '[et_pb_slider background_color_tablet="#223344" background_last_edited="on|tablet" parallax="on" background_image="https://example.com/lorem.png"][et_pb_slide heading="Lorem"]Lorem[/et_pb_slide][et_pb_slide heading="Ipsum" background_color="#445566" background_color_tablet="#556677" background_color_phone="#667788" background_last_edited="on|phone" background__hover_enabled="on|hover" background_color__hover="#778899" background_image_tablet="https://example.com/ipsum-tablet.png"]Ipsum[/et_pb_slide][/et_pb_slider]';
+		$map     = Map::from_array( [ 'targets' => [ 'carousel' => 'outstand-carousel' ] ] );
+
+		$this->assertInstanceOf( Map::class, $map );
+
+		$converter = Converter::create( $map );
+		$slides    = $this->find( $converter->convert_content( $content ), 'outstand/slide' );
+		$first     = $slides[0]['attributes']['style'];
+		$second    = $slides[1]['attributes']['style'];
+
+		$this->assertSame( $this->color( '#7ebec5' ), $first['color']['background'] );
+		$this->assertSame( $this->color( '#223344' ), $first['@tablet']['color']['background'] );
+		$this->assertSame( $this->color( '#223344' ), $first['@mobile']['color']['background'] );
+		$this->assertSame( 'fixed', $first['background']['backgroundAttachment'] );
+
+		$this->assertSame( $this->color( '#445566' ), $second['color']['background'] );
+		$this->assertSame( $this->color( '#556677' ), $second['@tablet']['color']['background'] );
+		$this->assertSame( $this->color( '#667788' ), $second['@mobile']['color']['background'] );
+		$this->assertSame( 'https://example.com/ipsum-tablet.png', $second['@tablet']['background']['backgroundImage']['url'] );
+		$this->assertSame( $this->color( '#778899' ), $second[':hover']['color']['background'] );
+		$this->assertArrayNotHasKey( 'not converted: parallax', $converter->report()['et_pb_slide'] ?? [] );
+
+		$converter = Converter::create();
+		$covers    = $this->find( $converter->convert_content( $content ), 'core/cover' );
+
+		$this->assertCount( 2, $covers );
+		$this->assertArrayNotHasKey( '@tablet', $covers[1]['attributes']['style'] );
+		$this->assertArrayNotHasKey( ':hover', $covers[1]['attributes']['style'] );
+		$this->assertArrayHasKey( 'not converted: parallax', $converter->report()['et_pb_slide'] );
+	}
+
+	/**
 	 * A call to action without a background color gets the theme's accent
 	 * color, and Divi's default accent color without the setting.
 	 *
@@ -443,16 +558,19 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Full-width posts are 60px apart, and 42px on tablets and phones. Post
+	 * Full-width posts are 60px apart, and 42px on tablets and phones. The
+	 * list has a class for the kit's 42px from 981px to 1100px. Post
 	 * titles lose their bottom padding on phones.
 	 *
 	 * @return void
 	 */
 	public function test_blog_fullwidth_gap(): void {
 		$specs    = $this->specs( '[et_pb_blog][/et_pb_blog]' );
-		$template = $this->find( $specs, 'core/post-template' )[0]['attributes']['style'];
+		$block    = $this->find( $specs, 'core/post-template' )[0]['attributes'];
+		$template = $block['style'];
 		$title    = $this->find( $specs, 'core/post-title' )[0]['attributes']['style'];
 
+		$this->assertSame( 'is-divi-post-list', $block['className'] );
 		$this->assertSame( '60px', $template['spacing']['blockGap'] );
 		$this->assertSame( '42px', $template['@tablet']['spacing']['blockGap'] );
 		$this->assertSame( '42px', $template['@mobile']['spacing']['blockGap'] );
@@ -1418,7 +1536,8 @@ class RulesTest extends WP_UnitTestCase {
 
 	/**
 	 * A slide's text sits in a text group with Divi's slide text size,
-	 * weight, color and line height.
+	 * weight, color and line height. With Divi's default body size, the
+	 * text is 13px on tablets.
 	 *
 	 * @return void
 	 */
@@ -1439,7 +1558,8 @@ class RulesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'is-style-text', $default['attributes']['className'] );
 		$this->assertSame( $presets->font_size( '14px' ), $default['attributes']['style']['typography']['fontSize'] );
-		$this->assertArrayNotHasKey( '@tablet', $default['attributes']['style'] );
+		$this->assertSame( $presets->font_size( '13px' ), $default['attributes']['style']['@tablet']['typography']['fontSize'] );
+		$this->assertArrayNotHasKey( 'fontSize', $default['attributes']['style']['@mobile']['typography'] ?? [] );
 		$this->assertSame( '400', $default['attributes']['style']['typography']['fontWeight'] );
 		$this->assertSame( $presets->color( '#333333' ), $default['attributes']['style']['color']['text'] );
 
@@ -1456,6 +1576,172 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( $presets->font_size( '14px' ), $own['typography']['fontSize'] );
 		$this->assertArrayNotHasKey( 'fontSize', $own['@tablet']['typography'] ?? [] );
 		$this->assertArrayNotHasKey( 'fontSize', $own['@mobile']['typography'] ?? [] );
+	}
+
+	/**
+	 * A slide title gets classes for Divi's title sizes: its column group and,
+	 * in a column of 2/3 or less, the compact size from 981px to 1100px.
+	 *
+	 * @return void
+	 */
+	public function test_slide_title_classes(): void {
+		$slider = '[et_pb_slider][et_pb_slide heading="Lorem"]Ipsum[/et_pb_slide][/et_pb_slider]';
+		$title  = function ( string $content ): string {
+			$headings = $this->find( $this->slides( $content )[0]['innerBlocks'], 'core/heading' );
+
+			return $headings[0]['attributes']['className'] ?? '';
+		};
+		$nest   = fn( string ...$types ): string => array_reduce(
+			array_reverse( $types ),
+			fn( string $inner, string $type ): string => '[et_pb_row_inner][et_pb_column_inner type="' . $type . '"]' . $inner . '[/et_pb_column_inner][et_pb_column_inner type="' . $type . '"]Ipsum[/et_pb_column_inner][/et_pb_row_inner]',
+			$slider
+		);
+		$in     = fn( string $outer, string ...$inner ): string => '[et_pb_section][et_pb_row][et_pb_column type="' . $outer . '"]' . $nest( ...$inner ) . '[/et_pb_column][et_pb_column type="' . $outer . '"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]';
+
+		$this->assertSame( 'is-divi-slide-title', $title( $slider ) );
+		$this->assertSame( 'is-divi-slide-title', $title( $in( '4_4' ) ) );
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-compact', $title( $in( '2_3' ) ) );
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-medium is-divi-slide-title-compact', $title( $in( '1_2' ) ) );
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-small is-divi-slide-title-compact', $title( $in( '1_3' ) ) );
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-medium', $title( $in( '3_4', '3_8' ) ) );
+		$this->assertSame( 'is-divi-slide-title', $title( $in( '3_8' ) ) );
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-small is-divi-slide-title-compact', $title( $in( '1_2', '1_4' ) ) );
+	}
+
+	/**
+	 * A column alone in its row, or in an inner row, counts for the
+	 * column-based slide rules, as in Divi.
+	 *
+	 * @return void
+	 */
+	public function test_slide_title_classes_in_a_column_alone_in_its_row(): void {
+		$slider = '[et_pb_slider][et_pb_slide heading="Lorem"]Ipsum[/et_pb_slide][/et_pb_slider]';
+		$title  = function ( string $content ): string {
+			$headings = $this->find( $this->slides( $content )[0]['innerBlocks'], 'core/heading' );
+
+			return $headings[0]['attributes']['className'] ?? '';
+		};
+
+		$alone  = '[et_pb_section][et_pb_row][et_pb_column type="1_2"]' . $slider . '[/et_pb_column][/et_pb_row][/et_pb_section]';
+		$nested = '[et_pb_section][et_pb_row][et_pb_column type="3_4"][et_pb_row_inner][et_pb_column_inner type="3_8"]' . $slider . '[/et_pb_column_inner][/et_pb_row_inner][/et_pb_column][et_pb_column type="1_4"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]';
+
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-medium is-divi-slide-title-compact', $title( $alone ) );
+		$this->assertSame( 'is-divi-slide-title is-divi-slide-title-medium', $title( $nested ) );
+	}
+
+	/**
+	 * A slide with an image keeps the top and bottom padding of Divi's text
+	 * box on a group around its text, before the image, so a stacked image
+	 * sits above the padding. Its button has Divi's 20px above it.
+	 *
+	 * @return void
+	 */
+	public function test_slide_image_text_box_padding(): void {
+		$image  = 'image="https://example.com/lorem.jpg" heading="Lorem" button_text="Ipsum" button_link="https://example.com/"';
+		$slide  = $this->slides( '[et_pb_slider][et_pb_slide ' . $image . ']<p>Dolor</p>[/et_pb_slide][/et_pb_slider]' )[0];
+		$custom = $this->slides( '[et_pb_slider][et_pb_slide ' . $image . ' custom_padding="40px|0px|10%|0px" custom_padding_tablet="20px||" custom_padding_last_edited="on|tablet"]<p>Dolor</p>[/et_pb_slide][/et_pb_slider]' )[0];
+		$plain  = $this->slides( '[et_pb_slider][et_pb_slide heading="Lorem" button_text="Ipsum"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
+
+		$padding = $slide['attributes']['style']['spacing']['padding'];
+
+		$this->assertSame( '0px', $padding['top'] );
+		$this->assertSame( '0px', $padding['bottom'] );
+		$this->assertSame( '6%', $padding['left'] );
+		$this->assertSame( [ 'core/group', 'core/image' ], array_column( $slide['innerBlocks'], 'name' ) );
+
+		$text = $slide['innerBlocks'][0];
+
+		$this->assertSame( 'is-divi-slide-text', $text['attributes']['className'] );
+		$this->assertSame( '16%', $text['attributes']['style']['spacing']['padding']['top'] );
+		$this->assertSame( '16%', $text['attributes']['style']['spacing']['padding']['bottom'] );
+		$this->assertSame( [ 'core/heading', 'core/group', 'core/buttons' ], array_column( $text['innerBlocks'], 'name' ) );
+
+		$custom_text = $custom['innerBlocks'][0]['attributes']['style'];
+
+		$this->assertSame( '40px', $custom_text['spacing']['padding']['top'] );
+		$this->assertSame( '10%', $custom_text['spacing']['padding']['bottom'] );
+		$this->assertSame( '20px', $custom_text['@tablet']['spacing']['padding']['top'] );
+
+		$this->assertSame( '14.08%', $plain['attributes']['style']['spacing']['padding']['top'] );
+		$this->assertNotContains( 'is-divi-slide-text', array_column( array_column( $plain['innerBlocks'], 'attributes' ), 'className' ) );
+
+		$buttons = $this->find( $plain['innerBlocks'], 'core/buttons' )[0];
+
+		$this->assertSame( '20px', $buttons['attributes']['style']['spacing']['margin']['top'] );
+		$this->assertSame( '20px', $this->find( $text['innerBlocks'], 'core/buttons' )[0]['attributes']['style']['spacing']['margin']['top'] );
+	}
+
+	/**
+	 * A slide title links to the button URL, as in Divi, unless the URL is
+	 * empty or `#`.
+	 *
+	 * @return void
+	 */
+	public function test_slide_title_link(): void {
+		$heading = function ( string $link ): string {
+			$content  = '[et_pb_slider][et_pb_slide heading="Lorem ipsum" button_link="' . $link . '"]Ipsum[/et_pb_slide][/et_pb_slider]';
+			$headings = $this->find( $this->slides( $content )[0]['innerBlocks'], 'core/heading' );
+
+			return $headings[0]['attributes']['content'] ?? '';
+		};
+
+		$this->assertSame( '<a href="https://example.com/lorem">Lorem ipsum</a>', $heading( 'https://example.com/lorem' ) );
+		$this->assertStringNotContainsString( '<a', $heading( '#' ) );
+		$this->assertStringNotContainsString( '<a', $heading( '' ) );
+	}
+
+	/**
+	 * A slide with an image gets the classes of Divi's image layout, and
+	 * its text is left-aligned on desktops and tablets and centered on
+	 * phones. In a narrow column, the image sits above centered text.
+	 *
+	 * @return void
+	 */
+	public function test_slide_image_layout(): void {
+		$image  = 'image="https://example.com/lorem.jpg" heading="Lorem" button_text="Ipsum" button_link="https://example.com/"';
+		$wide   = $this->slides( '[et_pb_slider show_image_video_mobile="on"][et_pb_slide ' . $image . ' alignment="bottom"]<p>Dolor</p>[/et_pb_slide][/et_pb_slider]' )[0];
+		$narrow = $this->slides( '[et_pb_section][et_pb_row][et_pb_column type="1_2"][et_pb_slider][et_pb_slide ' . $image . ']<p>Dolor</p>[/et_pb_slide][/et_pb_slider][/et_pb_column][et_pb_column type="1_2"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+		$plain  = $this->slides( '[et_pb_slider][et_pb_slide heading="Lorem"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
+		$own    = $this->slides( '[et_pb_slider][et_pb_slide ' . $image . ' text_orientation="right"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
+
+		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-bottom is-divi-slide-image-on-phone', $wide['attributes']['className'] );
+		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-stacked', $narrow['attributes']['className'] );
+		$this->assertArrayNotHasKey( 'className', $plain['attributes'] );
+
+		$heading = $this->find( $wide['innerBlocks'], 'core/heading' )[0]['attributes']['style'];
+		$buttons = $this->find( $wide['innerBlocks'], 'core/buttons' )[0]['attributes'];
+
+		$this->assertSame( 'left', $heading['typography']['textAlign'] );
+		$this->assertSame( 'center', $heading['@mobile']['typography']['textAlign'] );
+		$this->assertArrayNotHasKey( '@tablet', $heading );
+		$this->assertSame( 'left', $buttons['layout']['justifyContent'] );
+		$this->assertSame( 'center', $buttons['style']['@mobile']['layout']['justifyContent'] );
+		$this->assertStringContainsString( '"textAlign":"left"', wp_json_encode( $this->find( $wide['innerBlocks'], 'core/group' )[0] ) );
+
+		$this->assertSame( 'center', $this->find( $narrow['innerBlocks'], 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );
+		$this->assertSame( 'center', $this->find( $plain['innerBlocks'], 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );
+
+		$own_heading = $this->find( $own['innerBlocks'], 'core/heading' )[0]['attributes']['style'];
+
+		$this->assertSame( 'right', $own_heading['typography']['textAlign'] );
+		$this->assertArrayNotHasKey( '@mobile', $own_heading );
+	}
+
+	/**
+	 * Slide text stays 14px on tablets in a half or narrower column.
+	 *
+	 * @return void
+	 */
+	public function test_slide_text_size_in_narrow_columns(): void {
+		$slider  = '[et_pb_slider][et_pb_slide heading="Lorem"]Lorem[/et_pb_slide][/et_pb_slider]';
+		$half    = $this->slide_text( '[et_pb_section][et_pb_row][et_pb_column type="1_2"]' . $slider . '[/et_pb_column][et_pb_column type="1_2"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )['attributes']['style'];
+		$nested  = $this->slide_text( '[et_pb_section][et_pb_row][et_pb_column type="3_4"][et_pb_row_inner][et_pb_column_inner type="3_8"]' . $slider . '[/et_pb_column_inner][et_pb_column_inner type="3_8"]Ipsum[/et_pb_column_inner][/et_pb_row_inner][/et_pb_column][et_pb_column type="1_4"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )['attributes']['style'];
+		$two     = $this->slide_text( '[et_pb_section][et_pb_row][et_pb_column type="2_3"]' . $slider . '[/et_pb_column][et_pb_column type="1_3"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )['attributes']['style'];
+		$presets = Converter::create()->presets;
+
+		$this->assertArrayNotHasKey( '@tablet', $half );
+		$this->assertArrayNotHasKey( '@tablet', $nested );
+		$this->assertSame( $presets->font_size( '13px' ), $two['@tablet']['typography']['fontSize'] );
 	}
 
 	/**

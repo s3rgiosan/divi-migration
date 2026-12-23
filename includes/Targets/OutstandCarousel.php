@@ -57,34 +57,13 @@ class OutstandCarousel implements CarouselTarget {
 
 	/**
 	 * Returns the spec for one slide: a vertical flex container with the
-	 * slide's background and content.
+	 * slide's background styles, per viewport and on hover, and content.
 	 *
 	 * @param Slide $slide Slide.
 	 * @return array
 	 */
 	private function slide( Slide $slide ): array {
-		$style = $slide->style;
-
-		if ( '' !== ( $slide->background['color'] ?? '' ) ) {
-			$style['color']['background'] = $slide->background['color'];
-		}
-
-		if ( '' !== ( $slide->background['image'] ?? '' ) ) {
-			$style['background'] = array_filter(
-				[
-					'backgroundImage'    => array_filter(
-						[
-							'url'    => $slide->background['image'],
-							'id'     => $slide->background['id'] ?? 0,
-							'source' => 'file',
-						]
-					),
-					'backgroundPosition' => $slide->background['position'] ?? '',
-					'backgroundSize'     => $slide->background['size'] ?? 'cover',
-					'backgroundRepeat'   => $slide->background['repeat'] ?? '',
-				]
-			);
-		}
+		$style = array_replace_recursive( $slide->style, $slide->background_style );
 
 		$attributes = array_merge(
 			$slide->attributes,

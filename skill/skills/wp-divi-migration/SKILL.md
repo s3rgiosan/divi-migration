@@ -97,7 +97,7 @@ The Divi site stays untouched as the "before" reference. Work happens on a copy 
 
 Every item must pass before the first full `convert` on a site, and again before a run that follows a change to the converter or the theme kit. Each item links to the file that holds the detail:
 
-- [ ] `wp divi-migration analyze --coverage` has run on the site. Every `ignored` or `no-rule` row with uses has a decision (a rule, a map entry or an accepted loss), recorded in the tracker (`references/converter.md`, "Commands").
+- [ ] `wp divi-migration analyze --coverage` has run on the site. Every `ignored` or `no-rule` row with uses has a decision: a rule, a map entry, or an accepted loss in the map's `accepted` list, which the run reads (`references/converter.md`, "Migration map"). The report shows an accepted row as `accepted`. Copy the decision to the tracker too.
 - [ ] The module gallery check (`references/gallery.md`) shows no unexplained differences.
 - [ ] The site theme is built on the theme kit (`references/theme-kit.md`).
 - [ ] The test routes cover every module and setting family the site uses: one real post per family, classic posts included (`wp divi-migration routes`, `references/parity.md`).

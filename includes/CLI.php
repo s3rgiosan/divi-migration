@@ -75,8 +75,10 @@ class CLI extends BaseModule {
 	 * they stand alone.
 	 * `uses` counts the values that change how the page looks, and
 	 * `uses_all` counts every value: a value equal to Divi's default, or one
-	 * that its switch turns off, makes no change. The settings to decide come
-	 * first, and the rows without such a value (`default-only`) come last.
+	 * that its switch turns off, makes no change. A global module counts as
+	 * Divi renders it, with its Library item's settings and content. The
+	 * settings to decide come first, and the rows without such a value
+	 * (`default-only`) come last.
 	 *
 	 * ## OPTIONS
 	 *
@@ -90,7 +92,7 @@ class CLI extends BaseModule {
 	 * : List each setting the content uses, with how the converter handles it.
 	 *
 	 * [--map=<file>]
-	 * : Migration map JSON file. Works only with `--coverage`: the modules that the map skips or replaces, and the shortcodes that it replaces, say so.
+	 * : Migration map JSON file. Works only with `--coverage`: the modules that the map skips or replaces, and the shortcodes that it replaces, say so, and an `ignored` or `no-rule` row that its `accepted` list covers is `accepted`.
 	 *
 	 * [--format=<format>]
 	 * : Output format.
@@ -123,8 +125,8 @@ class CLI extends BaseModule {
 		if ( $has_coverage ) {
 			$map       = $this->map( $assoc_args );
 			$converter = Converter::create( $map );
-			$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets() );
 			$presets   = ModulePresets::from_options();
+			$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets(), $presets );
 		}
 
 		foreach ( $ids as $index => $id ) {
@@ -152,6 +154,12 @@ class CLI extends BaseModule {
 		}
 
 		$this->report_versions( $builds, 'table' === $assoc_args['format'] );
+
+		$theme_warning = PageLayout::theme_warning( get_stylesheet(), get_template(), get_stylesheet_directory() );
+
+		if ( '' !== $theme_warning ) {
+			WP_CLI::warning( $theme_warning );
+		}
 
 		if ( null !== $coverage ) {
 			$this->report_coverage( $coverage, $assoc_args['format'] );
@@ -250,8 +258,8 @@ class CLI extends BaseModule {
 		$statuses  = [ 'publish', 'draft', 'private', 'future', 'pending' ];
 		$map       = $this->map( $assoc_args );
 		$converter = Converter::create( $map );
-		$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets() );
 		$presets   = ModulePresets::from_options();
+		$coverage  = new Coverage\Report( $converter->rules(), $map, $this->page_defaults(), $converter->targets(), $presets );
 		$parser    = new Parser();
 		$routes    = new Coverage\Routes();
 		$scanned   = array_values( array_unique( array_merge( $types, [ 'et_pb_layout' ], Coverage\TemplateRoutes::LAYOUT_TYPES ) ) );
@@ -589,6 +597,13 @@ class CLI extends BaseModule {
 	 * template, and the page settings that are not converted. See
 	 * PageLayout.
 	 *
+	 * With the map's `excerpts` set to `divi`, a converted post or page with
+	 * an empty excerpt gets Divi's automatic archive excerpt: the first 270
+	 * characters of its text without the last word, then "...". A dry run
+	 * writes no excerpt. The `notes` column names a manual excerpt that is
+	 * kept, and a post that gets no excerpt, and a line after the table
+	 * counts them. `reset` removes the excerpts. See Excerpt.
+	 *
 	 * A post that fails gets the status `failed: <reason>`, and the other
 	 * posts still convert. The command exits with code 1 when a post fails.
 	 *
@@ -725,6 +740,12 @@ class CLI extends BaseModule {
 		WP_CLI\Utils\format_items( $assoc_args['format'], $rows, [ 'ID', 'post_type', 'title', 'status', 'fallback', 'missing', 'notes' ] );
 
 		$this->warn_no_block_editor( $rows );
+
+		if ( 'divi' === ( $map->settings['excerpts'] ?? 'keep' ) && 'table' === $assoc_args['format'] ) {
+			$outcomes = array_count_values( array_filter( array_column( $rows, 'excerpt' ) ) );
+
+			WP_CLI::log( sprintf( 'Excerpts: %d %s, %d manual excerpts kept, %d not written.', $outcomes['written'] ?? 0, $dry_run ? 'to write' : 'written', $outcomes['kept'] ?? 0, $outcomes['not written'] ?? 0 ) );
+		}
 
 		$summary = sprintf( '%s %d posts, skipped %d, failed %d.', $dry_run ? 'Would convert' : 'Converted', $counts['converted'], $counts['skipped'], $counts['failed'] );
 
@@ -1110,7 +1131,8 @@ class CLI extends BaseModule {
 	 * The content saves without the kses and custom CSS filters, as it was
 	 * before the conversion. Each post keeps its status, its dates and its
 	 * modified date. The backup is deleted only when the saved content equals
-	 * it. The post gets back its builder setting and its page template.
+	 * it. The post gets back its builder setting and its page template, and
+	 * loses the excerpt that the conversion wrote, unless it was changed.
 	 *
 	 * A post whose content changed after its conversion is skipped, unless
 	 * `--force` is passed. A post that is not found or fails to restore gets a
@@ -1214,7 +1236,9 @@ class CLI extends BaseModule {
 	 * and 13: the new theme of step 5 loads, Classic Editor (step 6) and, for
 	 * step 13, Bloom (step 11) do not, and the pages read the template of step
 	 * 7. The plugins of step 3 load only with `--preview-plugins`, and the log
-	 * names them when they do not. See Cutover\Preview.
+	 * names them when they do not. See Cutover\Preview. The run ends with an
+	 * option check and a table check, and its last line says whether either
+	 * found a change.
 	 *
 	 * A real run asks for the site URL before it changes anything. The log
 	 * directory holds the log, the database export, the converter reports and
@@ -1246,7 +1270,7 @@ class CLI extends BaseModule {
 	 * : Skip step 12 (image regeneration).
 	 *
 	 * [--preview-plugins]
-	 * : With `--dry-run`, also load the plugins of step 3 in the preview processes. A plugin can install itself when it loads and write to the database. Use it on a copy, or on production only when the plugins do not install on load. The option check at the end names each option that changed.
+	 * : With `--dry-run`, also load the plugins of step 3 in the preview processes. A plugin can install itself when it loads and write to the database. Use it on a copy, or on production only when the plugins do not install on load. The option check and the table check at the end name each option that changed and each table that was added or removed.
 	 *
 	 * [--log-dir=<dir>]
 	 * : Log directory. Default: $HOME/divi-cutover-<home host>.
@@ -1756,8 +1780,9 @@ class CLI extends BaseModule {
 	 */
 	private function post_markup( WP_Post $post, Converter $converter, Serializer\Serializer $serializer, bool $classic ): string {
 		if ( $classic ) {
-			// Classic content gets its paragraphs on display, from wpautop().
-			return $serializer->serialize( [ Spec::raw( wpautop( Content::source( $post ) ) ) ] );
+			// Classic content gets its paragraphs on display, from wpautop(). Then
+			// shortcode_unautop() takes the paragraph from a shortcode on its own line.
+			return $serializer->serialize( [ Spec::raw( shortcode_unautop( wpautop( Content::source( $post ) ) ) ) ] );
 		}
 
 		return $serializer->serialize( $converter->convert_post( $post ) );
@@ -1822,7 +1847,12 @@ class CLI extends BaseModule {
 			} elseif ( $dry_run ) {
 				$row['status'] = 'converted';
 
-				array_push( $notes, ...PageLayout::plan( $post )['notes'] );
+				array_push( $notes, ...PageLayout::plan( $post, $map )['notes'] );
+
+				$excerpt        = $this->excerpt( $post, $map, true );
+				$row['excerpt'] = $excerpt['outcome'];
+
+				array_push( $notes, ...$excerpt['notes'] );
 			} else {
 				$converter          = Converter::create( $map );
 				$converter->dry_run = false;
@@ -1846,11 +1876,16 @@ class CLI extends BaseModule {
 				}
 
 				if ( 'converted' === $saved['status'] ) {
-					$layout = PageLayout::plan( $post );
+					$layout = PageLayout::plan( $post, $map );
 
 					PageLayout::apply( $post, $layout['template'] );
 
 					array_push( $notes, ...$layout['notes'] );
+
+					$excerpt        = $this->excerpt( $post, $map, false );
+					$row['excerpt'] = $excerpt['outcome'];
+
+					array_push( $notes, ...$excerpt['notes'] );
 				}
 			}
 
@@ -1860,6 +1895,42 @@ class CLI extends BaseModule {
 		}
 
 		return $row;
+	}
+
+	/**
+	 * Writes Divi's archive excerpt into a converted post's empty excerpt,
+	 * when the map's `excerpts` is `divi`. A dry run writes nothing.
+	 *
+	 * @param WP_Post $post    Post.
+	 * @param Map     $map     Migration map.
+	 * @param bool    $dry_run Whether to report without saving.
+	 * @return array{outcome: string, notes: string[]} Outcome (see Excerpt::plan()) and report notes.
+	 */
+	private function excerpt( WP_Post $post, Map $map, bool $dry_run ): array {
+		$result = [
+			'outcome' => '',
+			'notes'   => [],
+		];
+
+		if ( 'divi' !== ( $map->settings['excerpts'] ?? 'keep' ) ) {
+			return $result;
+		}
+
+		$current = get_post( $post->ID );
+		$plan    = Excerpt::plan( $current instanceof WP_Post ? $current : $post );
+
+		$result['outcome'] = $plan['outcome'];
+
+		if ( '' !== $plan['note'] ) {
+			$result['notes'][] = $plan['note'];
+		}
+
+		if ( 'written' === $plan['outcome'] && ! $dry_run && ! Excerpt::write( $post, $plan['excerpt'] ) ) {
+			$result['outcome'] = 'not written';
+			$result['notes'][] = 'excerpt not written: the save failed';
+		}
+
+		return $result;
 	}
 
 	/**

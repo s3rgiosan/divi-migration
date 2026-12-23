@@ -10,8 +10,9 @@ use S3S\WP\DiviMigration\Styles\StyleSet;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Converts a code module into a Custom HTML block, or a Shortcode block when
- * the code is a single shortcode.
+ * Converts a code module into a Custom HTML block, or a Shortcode block in a
+ * Group when the code is a single shortcode. An empty code module becomes an
+ * empty Group.
  *
  * Shortcodes inside HTML still render, since WordPress runs shortcodes on the
  * post content after rendering its blocks. The quotes in the text of the HTML
@@ -23,20 +24,34 @@ class Code extends Module implements Covered {
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
-		$code = trim( $node->content );
-
-		if ( '' === $code ) {
-			return [];
-		}
-
+		$code  = trim( $node->content );
 		$style = new StyleSet();
 		$this->design( $node, $style, $converter->presets, [], $converter );
 
-		$specs = 1 === preg_match( '/^\[[^\[\]]+\](?:[^\[]*\[\/[^\]]+\])?$/s', $code )
+		// Divi prints an empty code module as an element too, so the module before it keeps the space below it.
+		if ( '' === $code ) {
+			$wrapped = $this->wrap( $node, [], $style, $this->common_attributes( $node ) );
+
+			return [] !== $wrapped ? $wrapped : [ Spec::block( 'core/group', [ 'layout' => [ 'type' => 'default' ] ] ) ];
+		}
+
+		$shortcode = 1 === preg_match( '/^\[[^\[\]]+\](?:[^\[]*\[\/[^\]]+\])?$/s', $code );
+		$specs     = $shortcode
 			? [ Spec::block( 'core/shortcode', [ 'text' => $code ] ) ]
 			: [ Spec::block( 'core/html', [ 'content' => self::straight_quotes( $code ) ] ) ];
+		$wrapped   = $this->wrap( $node, $specs, $style, $this->common_attributes( $node ) );
 
-		return $this->wrap( $node, $specs, $style, $this->common_attributes( $node ) );
+		/*
+		 * Divi prints a code module in its own element, also when its
+		 * shortcode prints nothing. A Shortcode block has no element of its
+		 * own, so a Group holds it: the module before it keeps the space below
+		 * it, and the module stays one element when the shortcode prints many.
+		 */
+		if ( $shortcode && 'core/group' !== $wrapped[0]['name'] ) {
+			return [ Spec::block( 'core/group', [ 'layout' => [ 'type' => 'default' ] ], $specs ) ];
+		}
+
+		return $wrapped;
 	}
 
 	/**

@@ -64,6 +64,29 @@ npm run gallery -- --source=<URL> --source-wp="wp --path=<WordPress path>" --the
 
 The 27 gallery pages at the three default widths take about a minute and a half on a local site.
 
+## Run it for a site
+
+The gate item "module gallery check" runs `run.js` in one-site mode against the site's converted theme. It needs:
+
+- A checkout of the plugin at the version that runs on the site (`tests/` is not in the release ZIP), with `npm install` and `npx playwright install chromium` done on the machine that runs the command. The probe drives a real browser, so that machine needs Chromium and its system libraries (`npx playwright install --with-deps chromium` on Debian or Ubuntu).
+- A copy of the site (never production) where the Divi theme or the child theme is active, the plugin is active, and the block theme built on the theme kit is installed. The copy must also register the `project` post type and `project_category` taxonomy (see "Site requirement" above).
+- The URL the browser reaches and a WP-CLI command that runs on that copy, such as `ddev wp` from the project folder or `wp --path=<WordPress path>`.
+
+Run it from the plugin checkout:
+
+```bash
+wp theme activate <divi or child theme>     # skip when it is active already
+npm run gallery -- --source=<site URL> --source-wp="wp --path=<WordPress path>" \
+  --theme=<block theme slug> --map=<map path on the site> --out=./capture/gallery
+wp divi-migration gallery remove
+```
+
+The first command makes Divi the active theme, as the run requires. The run seeds, captures with Divi, activates the block theme, converts the gallery pages with the site map, captures again, diffs, then restores the Divi pages and the theme it found. It prints the time of each step. The default widths take about a minute and a half for the 27 pages on a local site; the seed, convert and theme steps add to that.
+
+Outputs, in `--out`: `source.json`, `target.json`, `convert.csv`, `diff.md` and `diff.json`. Exit code 0 means the captures match, 1 means they differ, 2 means a step failed. Read `diff.md` with "Reading the diff" below. The gate passes when each remaining difference has a decision: a rule fix, a theme kit entry, or an accepted loss in the map's `accepted` list or the tracker.
+
+Run `gallery remove` before the copy goes live: the gallery pages and media are not site content.
+
 ## Procedure
 
 Use the two copies of the parity loop (`parity.md`, "Setup"): the Divi copy (source) and the copy where the block theme is active and content converts (target). Run the plugin version under test on both.
@@ -119,7 +142,7 @@ In zsh, `$(...)` does not split words: write `${=IDS}` for a variable that holds
 
 The probe loads each page from `<URL>/?pagename=dm-gallery/<page>`, which works with any permalink structure. It stops animations and transitions, shows Divi's scroll-triggered elements, scrolls through the page so lazy images load, and waits for the fonts and the images before it measures. It prints one line per page and width with the number of cases found and the markers not found.
 
-For each case and width, the probe records the first visible element with the marker class (its `root`): its box (`x`, `width`, `height`) and a fixed list of computed properties (display, colors, background image file, font family, size, weight and style, line height, letter spacing, text transform and decoration, text alignment, padding, margin, border widths, styles, colors and radii, box shadow, opacity). It records the same for the first five visible elements of each role inside the root: `heading` (h1 to h6), `text` (p), `link` (a, button, submit input), `image` (img, with its file name), `item` (li), `field` (form fields) and `media` (video, iframe). The root itself is the first part of its role when it has one: Divi prints a button's class on its link, and the block on the Buttons wrapper. Parts match by role and order, because Divi's wrappers and the block markup differ. The vertical position is not recorded: headers and page titles differ between the themes.
+For each case and width, the probe records the first visible element with the marker class (its `root`): its box (`x`, `width`, `height`) and a fixed list of computed properties (display, colors, background image file, font family, size, weight and style, line height, letter spacing, text transform and decoration, text alignment, padding, margin, border widths, styles, colors and radii, box shadow, opacity). It records the same for the first five visible elements of each role inside the root (eight for `text`): `heading` (h1 to h6), `text` (p, figcaption, and text outside elements), `link` (a, button, submit input), `image` (img, with its file name), `item` (li), `field` (form fields) and `media` (video, iframe). The root itself is the first part of its role when it has one: Divi prints a button's class on its link, and the block on the Buttons wrapper. Text outside elements, such as the text next to the image in Divi's caption box, is a `#text` part: a browser puts it in an anonymous block box, so the part has the content box of its container, no padding, margin, border or background, and the container's inherited styles. Parts match by role and text first: a part pairs with the first part of its role on the other side with the same text (or a text that starts with it, from 10 characters). The other parts match by role and order, because Divi's wrappers and the block markup differ. The vertical position is not recorded: headers and page titles differ between the themes.
 
 ## Reading the diff
 
@@ -134,10 +157,10 @@ dmg-contact-form-default (contact-form)
   1440  case         found yes -> no
 ```
 
-- `root` is the case's element. `heading#1 h2` is the first visible heading in it, an `h2` on the source.
-- A part's `x` is measured from its root, so a case that moves as a whole reports the move once. A part's difference that the root has with the same values (an inherited font family or color) is reported on the root only.
+- `root` is the case's element. `heading#1 h2` is the first visible heading in it, an `h2` on the source. `text#3 p (target text#2 figcaption)` names both parts when their labels or tags differ.
+- A part's `x` is measured from its root, so a case that moves as a whole reports the move once. A part's difference that the root has with the same values, within the tolerance (an inherited font family, color or line height), is reported on the root only.
 - `found yes -> no` on `case`: the target has no element with the marker. The module converted into a block without the class, or into a fallback. Without a form plugin, the contact form becomes a hidden placeholder and reports this.
-- `found` on a part: one side has more elements of that role. The parts after it compare against different elements, so read the `text` values in the Markdown report before you trust their differences.
+- `found` on a part: the part has no partner on the other side, by text or by order. The value shows the part's text, or `(no text)` for an empty heading, paragraph, link or list item. Parts without text (empty paragraphs, images) pair in their order, so a missing one can shift the later ones of its role.
 - `visible yes -> no`: the element shows on the source and is hidden on the target at this width. Compare Divi's `disabled_on` setting with the block's viewport visibility.
 - `tag h2 -> h3`: a heading level changed.
 - `src`: the image file differs. Size suffixes (`-300x200`, `-scaled`) are ignored.

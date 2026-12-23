@@ -239,7 +239,8 @@ class Content {
 	 * status and dates (see keep_dates_and_status()).
 	 *
 	 * The backup is deleted only when the saved content equals it. The
-	 * original builder meta and page template come back too.
+	 * original builder meta and page template come back too, and the
+	 * excerpt that the conversion wrote is removed.
 	 *
 	 * Call it with the kses and custom CSS filters removed, so the content
 	 * saves as it was. The save also runs without core's
@@ -292,6 +293,7 @@ class Content {
 
 		self::restore_builder_meta( $post, $backup );
 		PageLayout::restore( $post );
+		Excerpt::restore( $post );
 
 		return true;
 	}

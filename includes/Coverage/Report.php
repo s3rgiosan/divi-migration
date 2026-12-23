@@ -4,8 +4,11 @@ namespace S3S\WP\DiviMigration\Coverage;
 
 use S3S\WP\DiviMigration\Content;
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\GlobalModule;
 use S3S\WP\DiviMigration\Map;
+use S3S\WP\DiviMigration\ModulePresets;
 use S3S\WP\DiviMigration\Parser\Node;
+use S3S\WP\DiviMigration\Parser\Parser;
 use S3S\WP\DiviMigration\Rules;
 use S3S\WP\DiviMigration\Shortcodes\Census;
 use S3S\WP\DiviMigration\Shortcodes\WooCommerce;
@@ -28,7 +31,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * `uses` counts the values that change how the page looks (see `Effect`),
  * and `uses_all` counts every value. A row whose values all have no effect
- * is `default-only`: it keeps its status and comes last.
+ * is `default-only`: it keeps its status and comes last. A global module
+ * counts as Divi renders it, with its Library item's settings and content
+ * (see `GlobalModule::resolve()`).
  */
 class Report {
 
@@ -36,6 +41,11 @@ class Report {
 	 * Status of a module that no rule converts.
 	 */
 	const NO_RULE = 'no-rule';
+
+	/**
+	 * Status of an `ignored` or `no-rule` row that the map's `accepted` list covers.
+	 */
+	const ACCEPTED = 'accepted';
 
 	/**
 	 * Status of a bracketed name that is not a registered shortcode: the
@@ -71,6 +81,7 @@ class Report {
 		self::NO_RULE             => 0,
 		Declaration::PARTIAL      => 1,
 		Declaration::NOTED        => 2,
+		self::ACCEPTED            => 2,
 		Declaration::HANDLED      => 3,
 		Declaration::IGNORED_META => 4,
 		self::TEXT                => 5,
@@ -132,6 +143,14 @@ class Report {
 	private array $page = [];
 
 	/**
+	 * Library items whose global module is being added, keyed by ID, so a
+	 * module that uses its own item is added once.
+	 *
+	 * @var array<int, true>
+	 */
+	private array $resolving = [];
+
+	/**
 	 * Uses of each shortcode found in the modules' text that is not a Divi
 	 * module, with the tags of the modules that hold it and of those where
 	 * it wraps modules, keyed by tag.
@@ -152,8 +171,9 @@ class Report {
 	 * @param Map                       $map           Migration map, for the modules it skips or replaces and the shortcodes it replaces.
 	 * @param array<string, string>     $page_defaults Page setting defaults of the site, keyed by meta key (see `Effect::page()`).
 	 * @param Targets|null              $targets       Target registry of the converter, or null.
+	 * @param ModulePresets             $presets       Divi's Global Presets, for the modules of the Library items that global modules bring in.
 	 */
-	public function __construct( array $rules, private Map $map = new Map(), private array $page_defaults = [], ?Targets $targets = null ) {
+	public function __construct( array $rules, private Map $map = new Map(), private array $page_defaults = [], ?Targets $targets = null, private ModulePresets $presets = new ModulePresets() ) {
 		foreach ( $rules as $tag => $rule ) {
 			if ( null !== $targets && $rule instanceof Rules\Targeted ) {
 				$rule = $rule->for_targets( $targets );
@@ -203,7 +223,10 @@ class Report {
 	 * Adds the modules of a post's parsed content, and the other shortcodes
 	 * in their text. A module that the map skips or replaces counts with its
 	 * own settings, but convert does not read the modules and text inside
-	 * it, so they are not added.
+	 * it, so they are not added. A global module counts as Divi renders it:
+	 * the Library item's settings replace the page's own values, and the
+	 * Library item's modules and text replace the page's when the item
+	 * syncs its content.
 	 *
 	 * @param int  $id   Post ID.
 	 * @param Node $node Parsed content.
@@ -212,29 +235,73 @@ class Report {
 	public function add_content( int $id, Node $node ): void {
 		$this->add_shortcodes( $id, $node );
 
+		// The settings that a Library item leaves out of the sync belong to the item's module, at the top.
+		$unsynced = 'root' === $node->tag ? Effect::unsynced( $id ) : [];
+
 		foreach ( $node->children as $child ) {
-			$this->modules[ $child->tag ] = self::tally( $this->modules[ $child->tag ] ?? null, $id, true );
+			$layout_id = (int) $child->attr( 'global_module' );
+			$rendered  = $layout_id > 0 && ! isset( $this->resolving[ $layout_id ] ) ? GlobalModule::resolve( $child, new Parser() ) : null;
 
-			foreach ( $child->attrs as $name => $value ) {
-				$value = is_scalar( $value ) ? (string) $value : '';
-
-				if ( '' === $value ) {
-					continue;
-				}
-
-				[ $family, $variant ] = Declaration::split( (string) $name );
-
-				$this->settings[ $child->tag ][ $family ][ $variant ] = self::tally( $this->settings[ $child->tag ][ $family ][ $variant ] ?? null, $id, Effect::module( (string) $name, $value, $child->attrs ) );
-			}
-
-			$action = $this->map->module( $child->tag );
-
-			if ( null !== $action ) {
+			if ( null === $rendered ) {
+				$this->add_module( $id, $child, $unsynced, $node );
 				continue;
 			}
 
-			$this->add_content( $id, $child );
+			// The Library item's modules get their presets as the page's modules do.
+			$this->presets->apply( $rendered );
+
+			// The page's global modules keep their `global_module` row.
+			$rendered->attrs['global_module'] = (string) $layout_id;
+
+			$this->resolving[ $layout_id ] = true;
+
+			try {
+				$this->add_module( $id, $rendered, $unsynced, $node );
+			} finally {
+				unset( $this->resolving[ $layout_id ] );
+			}
 		}
+	}
+
+	/**
+	 * Adds one module with its settings, then the modules and text inside it.
+	 *
+	 * A slide's settings count with the background settings it takes from
+	 * its slider, as the converter merges them.
+	 *
+	 * @param int      $id       Post ID.
+	 * @param Node     $module   Module node.
+	 * @param string[] $unsynced Settings that the post, a Library item, leaves out of the sync.
+	 * @param Node     $holder   Node that holds the module.
+	 * @return void
+	 */
+	private function add_module( int $id, Node $module, array $unsynced, Node $holder ): void {
+		$this->modules[ $module->tag ] = self::tally( $this->modules[ $module->tag ] ?? null, $id, true );
+
+		$children = array_map( fn( Node $child ) => $child->attrs, $module->children );
+		$context  = $module->attrs;
+
+		if ( 'et_pb_slide' === $module->tag && in_array( $holder->tag, Effect::SLIDER_PARENTS, true ) ) {
+			$context = array_merge( $context, Rules\Slider::inherited_background( $module, $holder ) );
+		}
+
+		foreach ( $module->attrs as $name => $value ) {
+			$value = is_scalar( $value ) ? (string) $value : '';
+
+			if ( '' === $value ) {
+				continue;
+			}
+
+			[ $family, $variant ] = Declaration::split( (string) $name );
+
+			$this->settings[ $module->tag ][ $family ][ $variant ] = self::tally( $this->settings[ $module->tag ][ $family ][ $variant ] ?? null, $id, Effect::module( (string) $name, $value, $context, $module->tag, $unsynced, $children ) );
+		}
+
+		if ( null !== $this->map->module( $module->tag ) ) {
+			return;
+		}
+
+		$this->add_content( $id, $module );
 	}
 
 	/**
@@ -436,6 +503,16 @@ class Report {
 
 			$rows[] = self::row( self::PAGE, $key, '', $declared['status'], $entry, $note );
 		}
+
+		foreach ( $rows as &$row ) {
+			$reason = in_array( $row['status'], [ Declaration::IGNORED, self::NO_RULE ], true ) ? $this->map->accepted( $row['module'], $row['family'], $row['variant'] ) : null;
+
+			if ( null !== $reason ) {
+				$row['status'] = self::ACCEPTED;
+				$row['note']   = implode( '; ', array_filter( [ "accepted: {$reason}", $row['note'] ] ) );
+			}
+		}
+		unset( $row );
 
 		usort(
 			$rows,

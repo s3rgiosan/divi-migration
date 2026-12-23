@@ -17,8 +17,9 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Converts a row (or inner row) into a Columns block, or into a Group when
- * the row has a single column. A row with text outside its columns becomes
- * a Group that holds the text and the Columns block.
+ * the row has a single full-width column. A narrower column alone in its
+ * row keeps its width in a Columns block. A row with text outside its
+ * columns becomes a Group that holds the text and the Columns block.
  *
  * Column widths follow Divi's grid: a k/n column spans k of n equal units
  * and the k - 1 gutters between them, so its width is f × (100% + gap) - gap.
@@ -75,7 +76,10 @@ class Row extends Module implements Covered {
 
 		$column_count = count( $columns );
 
-		if ( 1 === $column_count && ! $this->has_design( $columns[0] ) ) {
+		// A narrower column alone in its row keeps its width, so it goes in a Columns block like the columns of a full row.
+		$is_full_width = 1 === $column_count && 1.0 === (float) ( self::FRACTIONS[ $columns[0]->attr( 'type', '4_4' ) ] ?? 1 );
+
+		if ( $is_full_width && ! $this->has_design( $columns[0] ) ) {
 			// The group stands for the column too, so it keeps the column's class, ID, label and visibility.
 			$column_attributes   = $this->common_attributes( $columns[0] );
 			$class_name          = trim( ( $attributes['className'] ?? '' ) . ' ' . ( $column_attributes['className'] ?? '' ) );
@@ -86,9 +90,15 @@ class Row extends Module implements Covered {
 				$attributes['className'] = $class_name;
 			}
 
-			$gap   = self::gutter_gap( $node, $converter );
-			$text  = self::outside_text( $node, $converter );
-			$inner = $converter->with_module_gap( self::module_gap( $gap, 100 ), fn() => $converter->convert_children( $columns[0] ) );
+			$gap  = self::gutter_gap( $node, $converter );
+			$text = self::outside_text( $node, $converter );
+
+			// Divi styles a module by the type of each column around it, also of a column alone in its row.
+			$inner = $converter->with_module_gap(
+				self::module_gap( $gap, 100 ),
+				fn() => $converter->with_column_type( $columns[0]->attr( 'type' ), fn() => $converter->convert_children( $columns[0] ) )
+			);
+
 			$sized = $this->sized( $node, $attributes, $converter->settings );
 			$size  = $sized['layout']['contentSize'] ?? '';
 
@@ -150,7 +160,8 @@ class Row extends Module implements Covered {
 			->handled( [ 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*' ] )
 			->handled( Migrations::ROW_WIDTH_FIELDS, Declaration::DESKTOP, 'old custom width, read as width and maximum width' )
 			->handled( [ 'make_equal' ] )
-			->meta( [ 'column_structure' ], 'the type of each column holds its width' );
+			->meta( [ 'column_structure' ], 'the type of each column holds its width' )
+			->meta( [ 'title_text' ], 'not a row setting; Divi does not read it' );
 
 		return [ $tag => $declared ];
 	}

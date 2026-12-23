@@ -341,15 +341,728 @@ class RawHandlerTest extends TestCase {
 
 	/**
 	 * A `[caption]` shortcode inside a paragraph becomes an Image block, even
-	 * with text next to the image.
+	 * with text next to the image. The box closes the paragraph, so empty
+	 * paragraphs come before and after it.
 	 *
 	 * @return void
 	 */
 	public function test_caption_in_paragraph_becomes_image(): void {
 		$blocks = $this->raw_blocks( '<p>[caption id="attachment_100" align="alignnone" width="300"]<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" /> Lorem ipsum.[/caption]</p>' );
 
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringContainsString( 'Lorem ipsum.</figcaption>', $blocks[1]['innerHTML'] );
+		$this->assertSame( '<p></p>', trim( $blocks[0]['innerHTML'] ) );
+		$this->assertSame( '<p></p>', trim( $blocks[2]['innerHTML'] ) );
+	}
+
+	/**
+	 * Returns the cases for the caption box: the `[caption]` shortcode and
+	 * the classes of the Image block.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_box(): array {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+
+		return [
+			'width and caption'      => [ '[caption id="attachment_100" align="aligncenter" width="300"]' . $image . ' Lorem ipsum.[/caption]', true ],
+			'linked, styled caption' => [ '[caption id="attachment_100" align="alignleft" width="300"]<a href="https://example.com/">' . $image . '</a> <span style="color: #112233;">Lorem</span>[/caption]', true ],
+			'no width'               => [ '[caption id="attachment_100" align="aligncenter"]' . $image . ' Lorem ipsum.[/caption]', false ],
+			'zero width'             => [ '[caption id="attachment_100" align="aligncenter" width="0"]' . $image . ' Lorem ipsum.[/caption]', false ],
+			'no caption'             => [ '[caption id="attachment_100" align="aligncenter" width="300"]' . $image . '[/caption]', false ],
+			'linked, no caption'     => [ '[caption id="attachment_100" align="aligncenter" width="300"]<a href="https://example.com/">' . $image . '</a> [/caption]', false ],
+		];
+	}
+
+	/**
+	 * A `[caption]` shortcode with a width and a caption gets the
+	 * `wp-caption` class, as WordPress draws a box around it. Without a width
+	 * or a caption, WordPress shows only the image.
+	 *
+	 * @dataProvider data_caption_box
+	 *
+	 * @param string $shortcode Shortcode.
+	 * @param bool   $box       Whether the Image block gets the class.
+	 * @return void
+	 */
+	public function test_caption_box_gets_class( string $shortcode, bool $box ): void {
+		$blocks  = $this->raw_blocks( $shortcode );
+		$classes = explode( ' ', (string) ( $blocks[0]['attrs']['className'] ?? '' ) );
+
+		$this->assertSame( 'core/image', $blocks[0]['blockName'] );
+		$this->assertSame( $box, in_array( 'wp-caption', $classes, true ) );
+		$this->assertSame( $box, 1 === preg_match( '/^<figure class="[^"]*\bwp-caption\b/', trim( $blocks[0]['innerHTML'] ) ) );
+	}
+
+	/**
+	 * The caption box is the shortcode width plus 10px, with 8px padding and
+	 * a 1px border, so the Image block gets the shortcode width less 8px.
+	 * Without the box, the image keeps its own size.
+	 *
+	 * @dataProvider data_caption_box
+	 *
+	 * @param string $shortcode Shortcode.
+	 * @param bool   $box       Whether WordPress draws the box.
+	 * @return void
+	 */
+	public function test_caption_box_sets_image_width( string $shortcode, bool $box ): void {
+		$blocks = $this->raw_blocks( $shortcode );
+
+		$this->assertSame( $box ? '292px' : null, $blocks[0]['attrs']['width'] ?? null );
+		$this->assertSame( $box, str_contains( $blocks[0]['innerHTML'], 'style="width:292px;height:auto"' ) );
+	}
+
+	/**
+	 * The classes of a caption's image or link stay on that element. The
+	 * figure gets only the Image block's own classes and `wp-caption`.
+	 *
+	 * @return void
+	 */
+	public function test_caption_image_classes_stay_on_image(): void {
+		$image  = '<img class="wp-image-100 size-full" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+		$bare   = $this->raw_blocks( '[caption id="attachment_100" align="alignnone" width="300"]' . $image . ' Lorem ipsum.[/caption]' );
+		$linked = $this->raw_blocks( '[caption id="attachment_100" align="alignnone" width="300"]<a class="lorem-link" href="https://example.com/">' . $image . '</a> Lorem ipsum.[/caption]' );
+
+		$this->assertSame( 'wp-caption', $bare[0]['attrs']['className'] );
+		$this->assertStringContainsString( '<figure class="wp-block-image alignnone is-resized wp-caption"><img src="https://example.com/lorem.jpg" alt="" class="wp-image-100"', $bare[0]['innerHTML'] );
+
+		$this->assertSame( 'wp-caption', $linked[0]['attrs']['className'] );
+		$this->assertStringContainsString( '<figure class="wp-block-image alignnone is-resized wp-caption"><a class="lorem-link" href="https://example.com/">', $linked[0]['innerHTML'] );
+	}
+
+	/**
+	 * Returns the cases for the `caption` attribute of the `[caption]`
+	 * shortcode: the shortcode and the caption of the Image block.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_attribute(): array {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+
+		return [
+			'attribute only'            => [ '[caption id="attachment_100" width="300" caption="Lorem ipsum."]' . $image . '[/caption]', 'Lorem ipsum.' ],
+			'attribute with HTML'       => [ '[caption id="attachment_100" width="300" caption="<strong>Lorem</strong> <script>ipsum</script>"]' . $image . '[/caption]', '<strong>Lorem</strong> ipsum' ],
+			'empty attribute'           => [ '[caption id="attachment_100" width="300" caption=""]' . $image . '[/caption]', null ],
+			'content without attribute' => [ '[caption id="attachment_100" width="300"]' . $image . ' Dolor sit.[/caption]', 'Dolor sit.' ],
+		];
+	}
+
+	/**
+	 * The `caption` attribute of the `[caption]` shortcode, when set, is the
+	 * caption, as WordPress shows it. Without it, the text after the image is
+	 * the caption.
+	 *
+	 * @dataProvider data_caption_attribute
+	 *
+	 * @param string      $shortcode Shortcode.
+	 * @param string|null $caption   Caption of the Image block, or null for none.
+	 * @return void
+	 */
+	public function test_caption_attribute_sets_caption( string $shortcode, ?string $caption ): void {
+		$blocks = $this->raw_blocks( $shortcode );
+
 		$this->assertSame( [ 'core/image' ], array_column( $blocks, 'blockName' ) );
-		$this->assertStringContainsString( 'Lorem ipsum.</figcaption>', $blocks[0]['innerHTML'] );
+
+		if ( null === $caption ) {
+			$this->assertStringNotContainsString( '<figcaption', $blocks[0]['innerHTML'] );
+			$this->assertStringNotContainsString( 'wp-caption', $blocks[0]['innerHTML'] );
+
+			return;
+		}
+
+		$this->assertStringContainsString( '<figcaption class="wp-element-caption">' . $caption . '</figcaption>', $blocks[0]['innerHTML'] );
+		$this->assertStringContainsString( 'wp-caption', (string) ( $blocks[0]['attrs']['className'] ?? '' ) );
+	}
+
+	/**
+	 * With a `caption` attribute and the caption box, WordPress prints the
+	 * whole shortcode content in the box, then the caption. The box becomes
+	 * a Group with the box classes, the content in its order, with the text
+	 * next to the image in `wp-caption-inline` paragraphs, and the caption
+	 * as a `wp-caption-text` paragraph.
+	 *
+	 * @return void
+	 */
+	public function test_caption_attribute_keeps_content_in_box(): void {
+		$image  = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+		$blocks = $this->raw_blocks( '[caption id="attachment_100" align="alignleft" width="300" caption="Lorem caption." class="lorem-box"]Ipsum <a href="https://example.com/">' . $image . '</a> Dolor sit.[/caption]' );
+
+		$this->assertSame( [ 'core/group' ], array_column( $blocks, 'blockName' ) );
+		$this->assertSame( 'wp-caption alignleft lorem-box', $blocks[0]['attrs']['className'] );
+
+		$inner = array_values( array_filter( $blocks[0]['innerBlocks'], fn( array $block ) => null !== $block['blockName'] ) );
+
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph', 'core/paragraph' ], array_column( $inner, 'blockName' ) );
+		$this->assertSame( '<p class="wp-caption-inline">Ipsum</p>', trim( $inner[0]['innerHTML'] ) );
+		$this->assertSame(
+			[
+				'id'    => 100,
+				'width' => '292px',
+			],
+			$inner[1]['attrs']
+		);
+		$this->assertStringNotContainsString( '<figcaption', $inner[1]['innerHTML'] );
+		$this->assertStringContainsString( '<a href="https://example.com/"><img src="https://example.com/lorem.jpg" alt="" class="wp-image-100" style="width:292px;height:auto"/></a>', $inner[1]['innerHTML'] );
+		$this->assertSame( '<p class="wp-caption-inline">Dolor sit.</p>', trim( $inner[2]['innerHTML'] ) );
+		$this->assertSame( 'wp-caption-text', $inner[3]['attrs']['className'] );
+		$this->assertSame( '<p class="wp-caption-text">Lorem caption.</p>', trim( $inner[3]['innerHTML'] ) );
+	}
+
+	/**
+	 * With a `caption` attribute and no caption box, WordPress prints the
+	 * whole shortcode content, so the text after the image follows it.
+	 *
+	 * @return void
+	 */
+	public function test_caption_attribute_without_box_keeps_content(): void {
+		$image  = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+		$blocks = $this->raw_blocks( '<p>[caption id="attachment_100" align="aligncenter" width="300" caption=""]' . $image . ' Dolor sit.[/caption]</p>' );
+
+		$this->assertSame( [ 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringNotContainsString( 'wp-caption', $blocks[0]['innerHTML'] );
+		$this->assertSame( '<p>Dolor sit.</p>', trim( $blocks[1]['innerHTML'] ) );
+	}
+
+	/**
+	 * Returns the parsed blocks and the converter notes for HTML.
+	 *
+	 * @param string $html HTML.
+	 * @return array{0: array[], 1: string[]}
+	 */
+	private function raw_blocks_and_notes( string $html ): array {
+		$serializer = Converter::create()->serializer();
+		$markup     = $serializer->serialize( [ Spec::raw( $html ) ] );
+		$blocks     = array_values( array_filter( parse_blocks( $markup ), fn( array $block ) => null !== $block['blockName'] ) );
+
+		return [ $blocks, $serializer->notes ];
+	}
+
+	/**
+	 * Returns the inner blocks of a block, without the whitespace between
+	 * them.
+	 *
+	 * @param array $block Parsed block.
+	 * @return array[]
+	 */
+	private function inner( array $block ): array {
+		return array_values( array_filter( $block['innerBlocks'], fn( array $inner ) => null !== $inner['blockName'] ) );
+	}
+
+	/**
+	 * Returns the cases for a `[caption]` shortcode without the caption
+	 * box because it has no width: the shortcode, and whether the caption
+	 * shows on Divi.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_without_width(): array {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+
+		return [
+			'no width'              => [ '[caption id="attachment_100" align="aligncenter"]' . $image . ' Lorem ipsum.[/caption]' ],
+			'zero width'            => [ '[caption id="attachment_100" align="aligncenter" width="0"]' . $image . ' Lorem ipsum.[/caption]' ],
+			'attribute, zero width' => [ '[caption id="attachment_100" align="aligncenter" width="0" caption="Lorem ipsum."]' . $image . '[/caption]' ],
+		];
+	}
+
+	/**
+	 * Without a width, WordPress prints the image with no caption element
+	 * and does not show the caption. The caption text stays as a paragraph
+	 * after the image, with a note.
+	 *
+	 * @dataProvider data_caption_without_width
+	 *
+	 * @param string $shortcode Shortcode.
+	 * @return void
+	 */
+	public function test_caption_without_width_keeps_text_as_paragraph( string $shortcode ): void {
+		[ $blocks, $notes ] = $this->raw_blocks_and_notes( '<p>' . $shortcode . '</p>' );
+
+		$this->assertSame( [ 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringNotContainsString( '<figcaption', $blocks[0]['innerHTML'] );
+		$this->assertStringNotContainsString( 'wp-caption', $blocks[0]['innerHTML'] );
+		$this->assertSame( '<p>Lorem ipsum.</p>', trim( $blocks[1]['innerHTML'] ) );
+		$this->assertContains( 'not shown on Divi: caption of a caption shortcode without a width', $notes );
+	}
+
+	/**
+	 * Without a `caption` attribute, WordPress does not show the text
+	 * before the image. The text stays as blocks before the image, with a
+	 * note, also when it shares a paragraph with the image. The text after
+	 * the image in that paragraph is the caption.
+	 *
+	 * @return void
+	 */
+	public function test_caption_keeps_text_before_image(): void {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+
+		foreach ( [ 'Dolor ' . $image . ' Lorem ipsum.', '<span>Dolor ' . $image . ' Lorem ipsum.</span>', '<strong>Dolor <a href="https://example.com/">' . $image . '</a> Lorem ipsum.</strong>' ] as $content ) {
+			[ $blocks, $notes ] = $this->raw_blocks_and_notes( '[caption id="attachment_100" align="alignnone" width="300"]' . $content . '[/caption]' );
+
+			$this->assertSame( [ 'core/paragraph', 'core/image' ], array_column( $blocks, 'blockName' ), $content );
+			$this->assertStringContainsString( 'Dolor', $blocks[0]['innerHTML'], $content );
+			$this->assertStringNotContainsString( 'Lorem', $blocks[0]['innerHTML'], $content );
+			$this->assertMatchesRegularExpression( '#<figcaption class="wp-element-caption">(<span>|<strong>)? ?Lorem ipsum\.(</span>|</strong>)?</figcaption>#', $blocks[1]['innerHTML'], $content );
+			$this->assertStringNotContainsString( 'Dolor', $blocks[1]['innerHTML'], $content );
+			$this->assertContains( 'not shown on Divi: text before the caption image', $notes, $content );
+		}
+	}
+
+	/**
+	 * Without text before the image, the converter adds no note.
+	 *
+	 * @return void
+	 */
+	public function test_caption_without_text_before_image_adds_no_note(): void {
+		[ $blocks, $notes ] = $this->raw_blocks_and_notes( '[caption id="attachment_100" width="300"]<span><img src="https://example.com/lorem.jpg" alt="" /> Lorem ipsum.</span>[/caption]' );
+
+		$this->assertSame( [ 'core/image' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringContainsString( '<figcaption class="wp-element-caption">Lorem ipsum.</figcaption>', $blocks[0]['innerHTML'] );
+		$this->assertNotContains( 'not shown on Divi: text before the caption image', $notes );
+	}
+
+	/**
+	 * With a `caption` attribute, text in the same paragraph as the image
+	 * stays on its side of the image, in the caption box and without it.
+	 *
+	 * @return void
+	 */
+	public function test_caption_attribute_splits_image_paragraph(): void {
+		$content = '<span>Dolor <a href="https://example.com/"><img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" /></a> sit amet.</span>';
+
+		[ $boxed ] = $this->raw_blocks_and_notes( '[caption id="attachment_100" width="300" caption="Lorem caption."]' . $content . '[/caption]' );
+		$inner     = $this->inner( $boxed[0] );
+
+		$this->assertSame( [ 'core/group' ], array_column( $boxed, 'blockName' ) );
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph', 'core/paragraph' ], array_column( $inner, 'blockName' ) );
+		$this->assertSame( '<p class="wp-caption-inline"><span>Dolor </span></p>', trim( $inner[0]['innerHTML'] ) );
+		$this->assertStringContainsString( '<a href="https://example.com/"><img', $inner[1]['innerHTML'] );
+		$this->assertSame( '<p class="wp-caption-inline"><span> sit amet.</span></p>', trim( $inner[2]['innerHTML'] ) );
+		$this->assertSame( '<p class="wp-caption-text">Lorem caption.</p>', trim( $inner[3]['innerHTML'] ) );
+
+		[ $plain ] = $this->raw_blocks_and_notes( '<p>[caption id="attachment_100" width="300" caption=""]' . $content . '[/caption]</p>' );
+
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph' ], array_column( $plain, 'blockName' ) );
+		$this->assertSame( '<p><span>Dolor </span></p>', trim( $plain[0]['innerHTML'] ) );
+		$this->assertSame( '<p><span> sit amet.</span></p>', trim( $plain[2]['innerHTML'] ) );
+	}
+
+	/**
+	 * Returns the cases for a `[caption]` shortcode with block elements in
+	 * it: the HTML, as stored or after `wpautop()`, and the text of each
+	 * block, with `IMAGE` for the Image block.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_with_block_elements(): array {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+
+		return [
+			'paragraph in the shortcode'  => [ '[caption id="attachment_100" width="300"]<p>' . $image . ' Lorem ipsum.</p>[/caption]', [ 'IMAGE' ] ],
+			'after wpautop'               => [ wpautop( '[caption id="attachment_100" width="300"]<p>' . $image . ' Lorem ipsum.</p>[/caption]' ), [ '', 'IMAGE', '' ] ],
+			'next to text, after wpautop' => [ wpautop( "Dolor sit.\n\n[caption id=\"attachment_100\" width=\"300\"]<p>" . $image . " Lorem ipsum.</p>[/caption]\n\nAmet." ), [ 'Dolor sit.', '', 'IMAGE', '', 'Amet.' ] ],
+		];
+	}
+
+	/**
+	 * A `[caption]` shortcode with block elements in it, also over several
+	 * paragraphs after `wpautop()`, converts to one Image block with the
+	 * caption box, as WordPress renders it. No shortcode text stays. In a
+	 * paragraph, the box has an empty paragraph before and after it, and
+	 * the cut elements add no other empty paragraph.
+	 *
+	 * @dataProvider data_caption_with_block_elements
+	 *
+	 * @param string   $html     HTML.
+	 * @param string[] $expected Text of each block, with `IMAGE` for the Image block.
+	 * @return void
+	 */
+	public function test_caption_with_block_elements_becomes_image( string $html, array $expected ): void {
+		$blocks = $this->raw_blocks( $html );
+		$images = array_values( array_filter( $blocks, fn( array $block ) => 'core/image' === $block['blockName'] ) );
+		$markup = implode( '', array_column( $blocks, 'innerHTML' ) );
+
+		$this->assertCount( 1, $images );
+		$this->assertSame( 'wp-caption', $images[0]['attrs']['className'] );
+		$this->assertStringContainsString( '<figcaption class="wp-element-caption">Lorem ipsum.</figcaption>', $images[0]['innerHTML'] );
+		$this->assertStringNotContainsString( '[caption', $markup );
+		$this->assertStringNotContainsString( '[/caption]', $markup );
+		$this->assertSame( $expected, array_map( fn( array $block ) => 'core/image' === $block['blockName'] ? 'IMAGE' : wp_strip_all_tags( $block['innerHTML'], true ), $blocks ) );
+	}
+
+	/**
+	 * Text next to a `[caption]` shortcode over several paragraphs stays
+	 * in its own paragraphs, in its order.
+	 *
+	 * @return void
+	 */
+	public function test_caption_over_paragraphs_keeps_text_around(): void {
+		$blocks = $this->raw_blocks( wpautop( "Dolor sit.\n\n[caption id=\"attachment_100\" width=\"300\"]<p><img src=\"https://example.com/lorem.jpg\" alt=\"\" /> Lorem ipsum.</p>[/caption]\n\nAmet." ) );
+
+		$this->assertSame( [ 'core/paragraph', 'core/paragraph', 'core/image', 'core/paragraph', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertSame( '<p>Dolor sit.</p>', trim( $blocks[0]['innerHTML'] ) );
+		$this->assertSame( '<p></p>', trim( $blocks[1]['innerHTML'] ) );
+		$this->assertSame( '<p></p>', trim( $blocks[3]['innerHTML'] ) );
+		$this->assertSame( '<p>Amet.</p>', trim( $blocks[4]['innerHTML'] ) );
+	}
+
+	/**
+	 * Block elements before the image in a `[caption]` shortcode without a
+	 * `caption` attribute: the text stays before the caption box, with a
+	 * note, and no empty paragraph from the cut element.
+	 *
+	 * @return void
+	 */
+	public function test_caption_block_elements_before_image(): void {
+		[ $blocks, $notes ] = $this->raw_blocks_and_notes( '[caption id="attachment_100" width="300"]<p>Dolor</p><p><img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" /></p><p>Lorem</p><p>Ipsum</p>[/caption]' );
+
+		$this->assertSame( [ 'core/paragraph', 'core/group' ], array_column( $blocks, 'blockName' ) );
+		$this->assertSame( '<p>Dolor</p>', trim( $blocks[0]['innerHTML'] ) );
+		$this->assertContains( 'not shown on Divi: text before the caption image', $notes );
+	}
+
+	/**
+	 * Returns the cases for the caption box compared with the HTML
+	 * WordPress prints: the shortcode as stored, and whether `wpautop()`
+	 * runs on it first.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_box_as_rendered(): array {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+		$open  = '[caption id="attachment_100" align="aligncenter" width="300"]';
+		$attr  = '[caption id="attachment_100" align="aligncenter" width="300" caption="Lorem caption."]';
+
+		return [
+			'one line'                       => [ $open . $image . ' Lorem ipsum.[/caption]', true ],
+			'paragraph inside, as stored'    => [ $open . '<p>' . $image . ' Lorem ipsum.</p>[/caption]', false ],
+			'paragraph inside, wpautop'      => [ $open . '<p>' . $image . ' Lorem ipsum.</p>[/caption]', true ],
+			'blank line, wpautop'            => [ $open . $image . "\n\nLorem ipsum.[/caption]", true ],
+			'three paragraphs, wpautop'      => [ $open . $image . " Lorem.\n\nIpsum.\n\nDolor.[/caption]", true ],
+			'paragraphs after the image'     => [ $open . '<p>' . $image . '</p><p>Lorem</p><p>Ipsum</p>[/caption]', false ],
+			'attribute, blank line, wpautop' => [ $attr . $image . "\n\nIpsum dolor.[/caption]", true ],
+			'attribute, text around image'   => [ $attr . 'Ipsum ' . $image . ' dolor.[/caption]', true ],
+			'attribute, paragraphs'          => [ $attr . '<p>Dolor</p><p>' . $image . '</p><p>Lorem</p><p>Ipsum</p>[/caption]', false ],
+		];
+	}
+
+	/**
+	 * The caption box holds what a browser builds from the HTML WordPress
+	 * prints for the shortcode without HTML5 captions, as Divi does: the
+	 * image, the text next to it, the caption paragraph and the other
+	 * paragraphs, in their order, with the same text.
+	 *
+	 * @dataProvider data_caption_box_as_rendered
+	 *
+	 * @param string $stored  Shortcode as stored.
+	 * @param bool   $autop   Whether `wpautop()` runs on it first.
+	 * @return void
+	 */
+	public function test_caption_box_matches_rendered_html( string $stored, bool $autop ): void {
+		$html    = $autop ? wpautop( $stored ) : $stored;
+		$support = get_theme_support( 'html5' );
+
+		remove_theme_support( 'html5' );
+
+		try {
+			$rendered = do_shortcode( $html );
+		} finally {
+			if ( is_array( $support ) ) {
+				add_theme_support( 'html5', ...$support );
+			}
+		}
+
+		$this->assertSame( $this->rendered_caption_box( $rendered ), $this->block_caption_box( $this->raw_blocks( $html ) ), $rendered );
+	}
+
+	/**
+	 * Returns the cases for the blocks around a caption box compared with
+	 * the HTML WordPress prints: the HTML that the shortcodes render in.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_box_in_text_as_rendered(): array {
+		$box    = '[caption id="attachment_100" align="aligncenter" width="300"]<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" /> Lorem caption.[/caption]';
+		$spread = '[caption id="attachment_100" align="aligncenter" width="300"]<p><img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" /> Lorem caption.</p>[/caption]';
+
+		return [
+			'box alone in a paragraph'             => [ wpautop( $box ) ],
+			'box between text paragraphs'          => [ wpautop( "Lorem ipsum.\n\n" . $box . "\n\nDolor sit." ) ],
+			'box at the end of a text line'        => [ wpautop( "Lorem ipsum.\n\nDolor " . $box . "\n\nSit amet." ) ],
+			'box with paragraphs inside'           => [ wpautop( "Lorem ipsum.\n\n" . $spread . "\n\nDolor sit." ) ],
+			'box alone, not in a paragraph'        => [ shortcode_unautop( wpautop( $box ) ) ],
+			'box between text, not in a paragraph' => [ shortcode_unautop( wpautop( "Lorem ipsum.\n\n" . $box . "\n\nDolor sit." ) ) ],
+		];
+	}
+
+	/**
+	 * The blocks around a caption box are the nodes a browser builds from
+	 * the HTML WordPress prints without HTML5 captions, as Divi does. A box
+	 * in a paragraph closes it, and the `</p>` after the box makes a new
+	 * empty paragraph. A box that is not in a paragraph gets no empty
+	 * paragraph.
+	 *
+	 * @dataProvider data_caption_box_in_text_as_rendered
+	 *
+	 * @param string $html HTML that the shortcodes render in.
+	 * @return void
+	 */
+	public function test_caption_box_in_text_matches_rendered_html( string $html ): void {
+		$support = get_theme_support( 'html5' );
+
+		remove_theme_support( 'html5' );
+
+		try {
+			$rendered = do_shortcode( $html );
+		} finally {
+			if ( is_array( $support ) ) {
+				add_theme_support( 'html5', ...$support );
+			}
+		}
+
+		$norm   = fn( string $text ) => trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+		$blocks = array_map(
+			function ( array $block ) use ( $norm ) {
+				if ( in_array( 'wp-caption', explode( ' ', (string) ( $block['attrs']['className'] ?? '' ) ), true ) ) {
+					return 'BOX';
+				}
+
+				return 'core/paragraph' === $block['blockName'] ? 'P:' . $norm( wp_strip_all_tags( $block['innerHTML'] ) ) : $block['blockName'];
+			},
+			$this->raw_blocks( $html )
+		);
+
+		$this->assertSame( $this->rendered_top_level( $rendered ), $blocks, $rendered );
+	}
+
+	/**
+	 * When the map drops empty paragraphs, a caption box in a paragraph
+	 * gets no empty paragraphs.
+	 *
+	 * @return void
+	 */
+	public function test_caption_box_in_paragraph_without_empty_paragraphs(): void {
+		$html   = '<p>Lorem ipsum.</p><p>[caption id="attachment_100" align="aligncenter" width="300"]<img src="https://example.com/lorem.jpg" alt="" width="300" height="200" /> Lorem caption.[/caption]</p><p>Dolor sit.</p>';
+		$markup = ( new Serializer( new RawHandler( drop_empty: true ) ) )->serialize( [ Spec::raw( $html ) ] );
+		$blocks = array_values( array_filter( parse_blocks( $markup ), fn( array $block ) => null !== $block['blockName'] ) );
+
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringNotContainsString( '<p></p>', $markup );
+	}
+
+	/**
+	 * Returns the top-level nodes that a browser builds from HTML: `BOX` for
+	 * a caption box, `P:<text>` for a paragraph, `TEXT:<text>` for text
+	 * outside elements, and the tag name of other elements.
+	 *
+	 * @param string $html HTML.
+	 * @return string[]
+	 */
+	private function rendered_top_level( string $html ): array {
+		$processor = \WP_HTML_Processor::create_fragment( $html );
+		$items     = [];
+		$current   = null;
+		$norm      = fn( string $text ) => trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+
+		// Top-level elements of a body fragment open at depth 3. A closer reports the depth after it.
+		while ( $processor->next_token() ) {
+			$depth = $processor->get_current_depth();
+			$name  = $processor->get_token_name();
+
+			if ( null === $current && '#text' === $name && 3 === $depth ) {
+				$text = $norm( $processor->get_modifiable_text() );
+
+				if ( '' !== $text ) {
+					$items[] = 'TEXT:' . $text;
+				}
+			} elseif ( null === $current && 3 === $depth && ! $processor->is_tag_closer() && '#' !== $name[0] ) {
+				$current = [
+					'name' => 'DIV' === $name && $processor->has_class( 'wp-caption' ) ? 'BOX' : $name,
+					'text' => '',
+				];
+			} elseif ( null !== $current && '#text' === $name ) {
+				$current['text'] .= $processor->get_modifiable_text();
+			} elseif ( null !== $current && 2 === $depth && $processor->is_tag_closer() ) {
+				$items[] = 'P' === $current['name'] ? 'P:' . $norm( $current['text'] ) : $current['name'];
+				$current = null;
+			}
+		}
+
+		$this->assertNull( $processor->get_last_error() );
+
+		return $items;
+	}
+
+	/**
+	 * Returns the nodes of the caption box that a browser builds from HTML:
+	 * `IMG`, `TEXT:<text>` for text outside paragraphs, and `P:<text>` or
+	 * `P.wp-caption-text:<text>` for paragraphs. A paragraph that holds the
+	 * image gives its text before the image as text, the image, and its
+	 * text after the image as a paragraph.
+	 *
+	 * @param string $html HTML.
+	 * @return string[]
+	 */
+	private function rendered_caption_box( string $html ): array {
+		$processor = \WP_HTML_Processor::create_fragment( $html );
+		$box       = null;
+		$items     = [];
+		$run       = '';
+		$paragraph = null;
+		$norm      = fn( string $text ) => trim( (string) preg_replace( '/\s+/', ' ', $text ) );
+
+		$flush = function () use ( &$items, &$run, $norm ) {
+			if ( '' !== $norm( $run ) ) {
+				$items[] = 'TEXT:' . $norm( $run );
+			}
+
+			$run = '';
+		};
+
+		while ( $processor->next_token() ) {
+			$depth  = $processor->get_current_depth();
+			$name   = $processor->get_token_name();
+			$closer = $processor->is_tag_closer();
+
+			if ( null === $box ) {
+				$box = 'DIV' === $name && ! $closer && $processor->has_class( 'wp-caption' ) ? $depth : null;
+				continue;
+			}
+
+			if ( $depth < $box ) {
+				break;
+			}
+
+			if ( 'P' === $name && ! $closer && $box + 1 === $depth ) {
+				$flush();
+				$paragraph = [
+					'caption' => (bool) $processor->has_class( 'wp-caption-text' ),
+					'before'  => '',
+					'after'   => '',
+					'image'   => false,
+				];
+			} elseif ( 'P' === $name && $closer && $box === $depth ) {
+				if ( $paragraph['caption'] ) {
+					$items[] = 'P.wp-caption-text:' . $norm( $paragraph['before'] );
+				} elseif ( $paragraph['image'] ) {
+					if ( '' !== $norm( $paragraph['before'] ) ) {
+						$items[] = 'TEXT:' . $norm( $paragraph['before'] );
+					}
+
+					array_push( $items, 'IMG', 'P:' . $norm( $paragraph['after'] ) );
+				} else {
+					$items[] = 'P:' . $norm( $paragraph['before'] );
+				}
+
+				$paragraph = null;
+			} elseif ( 'IMG' === $name ) {
+				if ( null !== $paragraph ) {
+					$paragraph['image'] = true;
+				} else {
+					$flush();
+					$items[] = 'IMG';
+				}
+			} elseif ( '#text' === $name ) {
+				$text = $processor->get_modifiable_text();
+
+				if ( null === $paragraph ) {
+					$run .= $text;
+				} else {
+					$paragraph[ $paragraph['image'] ? 'after' : 'before' ] .= $text;
+				}
+			}
+		}
+
+		$flush();
+
+		// An empty last paragraph after the caption, or after no paragraph, has no space and changes no other paragraph.
+		$paragraphs = array_values( array_filter( $items, fn( string $item ) => str_starts_with( $item, 'P' ) ) );
+		$count      = count( $paragraphs );
+
+		if ( 'P:' === end( $items ) && ( 1 === $count || str_starts_with( $paragraphs[ $count - 2 ], 'P.wp-caption-text:' ) ) ) {
+			array_pop( $items );
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Returns the nodes of the converted caption box, in the form of
+	 * `rendered_caption_box()`.
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @return string[]
+	 */
+	private function block_caption_box( array $blocks ): array {
+		$norm = fn( string $html ) => trim( (string) preg_replace( '/\s+/', ' ', wp_strip_all_tags( $html ) ) );
+
+		foreach ( $blocks as $block ) {
+			$classes = explode( ' ', (string) ( $block['attrs']['className'] ?? '' ) );
+
+			if ( ! in_array( 'wp-caption', $classes, true ) ) {
+				continue;
+			}
+
+			if ( 'core/image' === $block['blockName'] ) {
+				preg_match( '#<figcaption[^>]*>(.*)</figcaption>#s', $block['innerHTML'], $caption );
+
+				return [ 'IMG', 'P.wp-caption-text:' . $norm( $caption[1] ?? '' ) ];
+			}
+
+			$items = [];
+
+			foreach ( $this->inner( $block ) as $inner ) {
+				$class = (string) ( $inner['attrs']['className'] ?? '' );
+
+				if ( 'core/image' === $inner['blockName'] ) {
+					$items[] = 'IMG';
+				} elseif ( 'wp-caption-inline' === $class ) {
+					$items[] = 'TEXT:' . $norm( $inner['innerHTML'] );
+				} elseif ( 'wp-caption-text' === $class ) {
+					$items[] = 'P.wp-caption-text:' . $norm( $inner['innerHTML'] );
+				} else {
+					$items[] = 'P:' . $norm( $inner['innerHTML'] );
+				}
+			}
+
+			return $items;
+		}
+
+		return [];
+	}
+
+	/**
+	 * Returns the cases for the `class` attribute of the `[caption]`
+	 * shortcode: the shortcode and the class name of the Image block.
+	 *
+	 * @return array[]
+	 */
+	public static function data_caption_class(): array {
+		$image = '<img class="wp-image-100" src="https://example.com/lorem.jpg" alt="" width="300" height="200" />';
+
+		return [
+			'box'      => [ '[caption id="attachment_100" width="300" class=" lorem-box  ipsum-box "]' . $image . ' Lorem ipsum.[/caption]', 'wp-caption lorem-box ipsum-box' ],
+			'no box'   => [ '[caption id="attachment_100" class="lorem-box"]' . $image . ' Lorem ipsum.[/caption]', null ],
+			'no class' => [ '[caption id="attachment_100" width="300"]' . $image . ' Lorem ipsum.[/caption]', 'wp-caption' ],
+		];
+	}
+
+	/**
+	 * The `class` attribute of the `[caption]` shortcode goes to the caption
+	 * box, as WordPress prints it. Without the box, WordPress prints no
+	 * container for the classes.
+	 *
+	 * @dataProvider data_caption_class
+	 *
+	 * @param string      $shortcode  Shortcode.
+	 * @param string|null $class_name Class name of the Image block, or null for none.
+	 * @return void
+	 */
+	public function test_caption_class_goes_to_box( string $shortcode, ?string $class_name ): void {
+		$blocks = $this->raw_blocks( $shortcode );
+
+		$this->assertSame( 'core/image', $blocks[0]['blockName'] );
+		$this->assertSame( $class_name, $blocks[0]['attrs']['className'] ?? null );
 	}
 
 	/**
@@ -660,40 +1373,40 @@ class RawHandlerTest extends TestCase {
 	 * @return array[]
 	 */
 	public static function data_captions_in_text(): array {
-		$start  = '<p>[caption align="alignleft"]<img src="https://example.com/a.jpg" alt="" />Lorem[/caption] Ipsum.</p>';
-		$end    = '<p>Lorem [caption]<img src="https://example.com/a.jpg" alt="" />Ipsum[/caption]</p>';
-		$inside = '<p>Lorem [caption align="aligncenter"]<img src="https://example.com/a.jpg" alt="" />Ipsum[/caption] dolor.</p>';
+		$start  = '<p>[caption align="alignleft" width="300"]<img src="https://example.com/a.jpg" alt="" />Lorem[/caption] Ipsum.</p>';
+		$end    = '<p>Lorem [caption width="300"]<img src="https://example.com/a.jpg" alt="" />Ipsum[/caption]</p>';
+		$inside = '<p>Lorem [caption align="aligncenter" width="300"]<img src="https://example.com/a.jpg" alt="" />Ipsum[/caption] dolor.</p>';
 
 		return [
 			'aligned at line start, 7.1'   => [
 				'7.1',
 				$start,
-				'[{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Lorem","align":"left"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":{"content":" Ipsum."},"innerBlocks":[]},{"name":"core\/paragraph","attributes":[],"innerBlocks":[]}]',
+				'[{"name":"core\/paragraph","attributes":[],"innerBlocks":[]},{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Lorem","align":"left","className":"wp-caption","width":"292px"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":{"content":" Ipsum."},"innerBlocks":[]},{"name":"core\/paragraph","attributes":[],"innerBlocks":[]}]',
 			],
 			'aligned at line start, 7.2'   => [
 				'7.2',
 				$start,
-				'[{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Lorem","align":"left"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":{"content":" Ipsum."},"innerBlocks":[]}]',
+				'[{"name":"core\/paragraph","attributes":[],"innerBlocks":[]},{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Lorem","align":"left","className":"wp-caption","width":"292px"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":{"content":" Ipsum."},"innerBlocks":[]}]',
 			],
 			'not aligned at line end, 7.1' => [
 				'7.1',
 				$end,
-				'[{"name":"core\/paragraph","attributes":{"content":"Lorem "},"innerBlocks":[]},{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Ipsum","align":"none"},"innerBlocks":[]}]',
+				'[{"name":"core\/paragraph","attributes":{"content":"Lorem "},"innerBlocks":[]},{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Ipsum","align":"none","className":"wp-caption","width":"292px"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":[],"innerBlocks":[]}]',
 			],
 			'not aligned at line end, 7.2' => [
 				'7.2',
 				$end,
-				'[{"name":"core\/paragraph","attributes":{"content":"Lorem [caption]<img src=\"https:\/\/example.com\/a.jpg\" alt=\"\">Ipsum[\/caption]"},"innerBlocks":[]}]',
+				'[{"name":"core\/paragraph","attributes":{"content":"Lorem [caption width=\"300\"]<img src=\"https:\/\/example.com\/a.jpg\" alt=\"\">Ipsum[\/caption]"},"innerBlocks":[]}]',
 			],
 			'inside a line, 7.1'           => [
 				'7.1',
 				$inside,
-				'[{"name":"core\/paragraph","attributes":{"content":"Lorem "},"innerBlocks":[]},{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Ipsum","align":"center"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":{"content":" dolor."},"innerBlocks":[]},{"name":"core\/paragraph","attributes":[],"innerBlocks":[]}]',
+				'[{"name":"core\/paragraph","attributes":{"content":"Lorem "},"innerBlocks":[]},{"name":"core\/image","attributes":{"url":"https:\/\/example.com\/a.jpg","caption":"Ipsum","align":"center","className":"wp-caption","width":"292px"},"innerBlocks":[]},{"name":"core\/paragraph","attributes":{"content":" dolor."},"innerBlocks":[]},{"name":"core\/paragraph","attributes":[],"innerBlocks":[]}]',
 			],
 			'inside a line, 7.2'           => [
 				'7.2',
 				$inside,
-				'[{"name":"core\/paragraph","attributes":{"content":"Lorem [caption align=\"aligncenter\"]<img src=\"https:\/\/example.com\/a.jpg\" alt=\"\">Ipsum[\/caption] dolor."},"innerBlocks":[]}]',
+				'[{"name":"core\/paragraph","attributes":{"content":"Lorem [caption align=\"aligncenter\" width=\"300\"]<img src=\"https:\/\/example.com\/a.jpg\" alt=\"\">Ipsum[\/caption] dolor."},"innerBlocks":[]}]',
 			],
 		];
 	}
@@ -703,7 +1416,9 @@ class RawHandlerTest extends TestCase {
 	 * handler. In WordPress 7.1, a shortcode that wraps HTML always becomes
 	 * a block. In WordPress 7.2, a shortcode at only the start or the end of
 	 * a line becomes a block only when it is aligned, and a shortcode inside
-	 * a line stays in the text.
+	 * a line stays in the text. A caption box that starts its paragraph gets
+	 * an empty paragraph before it, and one that ends its paragraph gets an
+	 * empty paragraph after it.
 	 *
 	 * @dataProvider data_captions_in_text
 	 *

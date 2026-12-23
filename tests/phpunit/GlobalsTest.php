@@ -35,7 +35,7 @@ class GlobalsTest extends TestCase {
 
 		$this->set_post_fields( $layout, [ 'post_content' => sprintf( '[et_pb_code global_module="%d"]<script>console.log("Lorem");</script>[/et_pb_code]', $layout ) ] );
 
-		$id = $this->insert_post( $this->divi_page( sprintf( '[et_pb_code global_module="%d"]Stale page copy.[/et_pb_code]', $layout ) ) );
+		$id = $this->insert_post( $this->divi_page( sprintf( '[et_pb_code global_module="%d" saved_tabs="all"]Stale page copy.[/et_pb_code]', $layout ) ) );
 
 		return [ $layout, $id ];
 	}
@@ -48,7 +48,7 @@ class GlobalsTest extends TestCase {
 	 * @return string
 	 */
 	private function page( int $layout, string $attrs = '' ): string {
-		return $this->divi_page( sprintf( '[et_pb_text global_module="%d"%s]<p>Stale page copy.</p>[/et_pb_text]', $layout, $attrs ) );
+		return $this->divi_page( sprintf( '[et_pb_text global_module="%d" saved_tabs="all"%s]<p>Stale page copy.</p>[/et_pb_text]', $layout, $attrs ) );
 	}
 
 	/**

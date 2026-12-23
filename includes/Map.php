@@ -30,6 +30,13 @@ use WP_Error;
  *   WooCommerce's classic templates. `blocks` replaces the cart and checkout
  *   shortcodes with the Cart and Checkout blocks, and `theme-kit` writes no
  *   WooCommerce templates.
+ * - `excerpts`: `keep` (default) leaves each post's excerpt as it is. `divi` makes
+ *   `convert` write Divi's automatic archive excerpt into the empty excerpt of
+ *   each post and page (see Excerpt).
+ * - `pageTemplates`: per kind (`page`, `single`) and Divi page layout
+ *   (`et_right_sidebar`, `et_left_sidebar`, `et_no_sidebar`, `et_full_width_page`,
+ *   or `none` for a post without a layout), the kit template slug that
+ *   `convert` sets, or `default` for the theme's own template.
  * - `colors`: palette slug per Divi color (`"#336699": "accent"`), for colors the
  *   theme palette does not hold exactly.
  * - `fonts`: font family slug per Divi font name (`"Open Sans": "body"`).
@@ -40,6 +47,11 @@ use WP_Error;
  *   `attrs` object the shortcode's attributes must match (`{ "attrs":
  *   { "optin_id": "optin_4" }, "markup": "…" }`). An entry with `"skip": true`
  *   drops the shortcodes it matches.
+ * - `accepted`: the coverage rows whose loss the owner accepted: a list of
+ *   `{ "module": "et_pb_section", "family": "inner_shadow", "variant":
+ *   "desktop", "reason": "…" }`. `variant` is optional (all variants) and
+ *   `family` may be `*` (every family of the module). Matching `ignored` and
+ *   `no-rule` rows of `analyze --coverage` get the status `accepted`.
  * - `classes`: per class, set of classes (`"big-button bigpink"`) or pattern
  *   (`"/^p\\d+$/"`), the classes that replace it (`"is-style-big"`, `""` to drop
  *   it), or block attributes to merge with an optional `className` (see
@@ -50,17 +62,18 @@ final class Map {
 	/**
 	 * Keys the map accepts.
 	 */
-	const KEYS = [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'woocommerce', 'colors', 'fonts', 'modules', 'shortcodes', 'classes' ];
+	const KEYS = [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'woocommerce', 'excerpts', 'pageTemplates', 'colors', 'fonts', 'modules', 'shortcodes', 'classes', 'accepted' ];
 
 	/**
 	 * Constructor.
 	 *
-	 * @param array<string, mixed>        $settings Settings: `gutter`, `classNames`, `imageSizes`, `sidebarPart`, `targets`, `menus`, `emptyParagraphs`, `globals`, `woocommerce`.
+	 * @param array<string, mixed>        $settings Settings: `gutter`, `classNames`, `imageSizes`, `sidebarPart`, `targets`, `menus`, `emptyParagraphs`, `globals`, `woocommerce`, `excerpts`, `pageTemplates`.
 	 * @param array<string, string>       $colors   Palette slugs keyed by lowercase color.
 	 * @param array<string, string>       $fonts    Font family slugs keyed by lowercase font name.
 	 * @param array<string, string|array> $modules    Module actions keyed by shortcode tag.
 	 * @param array<string, string|array> $shortcodes Shortcode replacements keyed by tag.
 	 * @param array<string, string|array> $classes    Class replacements keyed by class, class set or pattern.
+	 * @param array                       $accepted Accepted coverage losses: module, family, variant and reason. An empty variant matches every variant.
 	 */
 	public function __construct(
 		public array $settings = [],
@@ -69,6 +82,7 @@ final class Map {
 		public array $modules = [],
 		public array $shortcodes = [],
 		public array $classes = [],
+		public array $accepted = [],
 	) {}
 
 	/**
@@ -105,7 +119,7 @@ final class Map {
 			return new WP_Error( 's3s_divi_migration_map', sprintf( 'Unknown map keys: %s.', implode( ', ', $unknown ) ) );
 		}
 
-		foreach ( [ 'classNames', 'imageSizes', 'targets', 'colors', 'fonts', 'modules', 'shortcodes', 'classes' ] as $key ) {
+		foreach ( [ 'classNames', 'imageSizes', 'targets', 'pageTemplates', 'colors', 'fonts', 'modules', 'shortcodes', 'classes' ] as $key ) {
 			if ( isset( $data[ $key ] ) && ! is_array( $data[ $key ] ) ) {
 				return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key %s must be an object.', $key ) );
 			}
@@ -153,8 +167,18 @@ final class Map {
 			return new WP_Error( 's3s_divi_migration_map', 'The map key woocommerce must be classic or blocks.' );
 		}
 
+		if ( isset( $data['excerpts'] ) && ! in_array( $data['excerpts'], [ 'keep', 'divi' ], true ) ) {
+			return new WP_Error( 's3s_divi_migration_map', 'The map key excerpts must be keep or divi.' );
+		}
+
 		if ( isset( $data['menus'] ) && ! in_array( $data['menus'], [ 'classic', 'navigation' ], true ) ) {
 			return new WP_Error( 's3s_divi_migration_map', 'The map key menus must be classic or navigation.' );
+		}
+
+		$page_templates = self::validate_page_templates( $data['pageTemplates'] ?? [] );
+
+		if ( is_wp_error( $page_templates ) ) {
+			return $page_templates;
 		}
 
 		foreach ( $data['modules'] ?? [] as $tag => $action ) {
@@ -209,14 +233,55 @@ final class Map {
 			$classes[ $key ] = $value;
 		}
 
+		$accepted = self::validate_accepted( $data['accepted'] ?? [] );
+
+		if ( is_wp_error( $accepted ) ) {
+			return $accepted;
+		}
+
 		return new self(
-			settings: array_intersect_key( $data, array_flip( [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'woocommerce' ] ) ),
+			settings: array_intersect_key( $data, array_flip( [ 'gutter', 'classNames', 'imageSizes', 'sidebarPart', 'targets', 'menus', 'emptyParagraphs', 'globals', 'woocommerce', 'excerpts', 'pageTemplates' ] ) ),
 			colors: array_change_key_case( $data['colors'] ?? [] ),
 			fonts: array_change_key_case( $data['fonts'] ?? [] ),
 			modules: $data['modules'] ?? [],
 			shortcodes: $data['shortcodes'] ?? [],
 			classes: $classes,
+			accepted: $accepted,
 		);
+	}
+
+	/**
+	 * Checks the `pageTemplates` value.
+	 *
+	 * @param array $page_templates Template per kind and layout.
+	 * @return true|WP_Error
+	 */
+	private static function validate_page_templates( array $page_templates ): true|WP_Error {
+		$layouts = [ PageLayout::RIGHT, PageLayout::LEFT, PageLayout::NONE, PageLayout::FULL, PageLayout::NO_LAYOUT ];
+
+		foreach ( $page_templates as $kind => $entries ) {
+			if ( ! isset( PageLayout::TEMPLATES[ $kind ] ) ) {
+				return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key pageTemplates names an unknown kind: %s. Use page or single.', $kind ) );
+			}
+
+			if ( ! is_array( $entries ) ) {
+				return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key pageTemplates needs an object for %s.', $kind ) );
+			}
+
+			$allowed = [ PageLayout::THEME_TEMPLATE, ...array_values( PageLayout::TEMPLATES[ $kind ] ) ];
+
+			foreach ( $entries as $layout => $template ) {
+				if ( ! in_array( $layout, $layouts, true ) ) {
+					return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key pageTemplates names an unknown layout for %s: %s. Use %s.', $kind, $layout, implode( ', ', $layouts ) ) );
+				}
+
+				if ( ! in_array( $template, $allowed, true ) ) {
+					return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key pageTemplates needs one of %s for %s %s.', implode( ', ', $allowed ), $kind, $layout ) );
+				}
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -234,6 +299,71 @@ final class Map {
 		}
 
 		return is_array( $action ) && is_string( $action['markup'] ?? null ) ? $action['markup'] : null;
+	}
+
+	/**
+	 * Checks the map's `accepted` list and normalizes its entries.
+	 *
+	 * @param mixed $entries List of `module`, `family`, optional `variant` and `reason`.
+	 * @return array<int, array{module: string, family: string, variant: string, reason: string}>|WP_Error
+	 */
+	private static function validate_accepted( mixed $entries ): array|WP_Error {
+		if ( ! is_array( $entries ) || ! array_is_list( $entries ) ) {
+			return new WP_Error( 's3s_divi_migration_map', 'The map key accepted must be a list of entries.' );
+		}
+
+		$accepted = [];
+
+		foreach ( $entries as $index => $entry ) {
+			if ( ! is_array( $entry ) || array_is_list( $entry ) ) {
+				return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key accepted needs an object at position %d.', $index ) );
+			}
+
+			$unknown = array_diff( array_keys( $entry ), [ 'module', 'family', 'variant', 'reason' ] );
+
+			if ( [] !== $unknown ) {
+				return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key accepted has unknown keys at position %d: %s.', $index, implode( ', ', $unknown ) ) );
+			}
+
+			foreach ( [ 'module', 'family', 'reason' ] as $field ) {
+				if ( ! is_string( $entry[ $field ] ?? null ) || '' === trim( $entry[ $field ] ) ) {
+					return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key accepted needs a non-empty string %s at position %d.', $field, $index ) );
+				}
+			}
+
+			$variant = $entry['variant'] ?? '';
+
+			if ( '' !== $variant && ! in_array( $variant, Coverage\Declaration::VARIANTS, true ) ) {
+				return new WP_Error( 's3s_divi_migration_map', sprintf( 'The map key accepted needs a variant from %s at position %d.', implode( ', ', Coverage\Declaration::VARIANTS ), $index ) );
+			}
+
+			$accepted[] = [
+				'module'  => trim( $entry['module'] ),
+				'family'  => trim( $entry['family'] ),
+				'variant' => (string) $variant,
+				'reason'  => trim( $entry['reason'] ),
+			];
+		}
+
+		return $accepted;
+	}
+
+	/**
+	 * Returns the reason of the accepted entry that covers a coverage row.
+	 *
+	 * @param string $module  Module tag.
+	 * @param string $family  Setting family.
+	 * @param string $variant Variant.
+	 * @return string|null Reason, or null when no entry matches.
+	 */
+	public function accepted( string $module, string $family, string $variant ): ?string {
+		foreach ( $this->accepted as $entry ) {
+			if ( $entry['module'] === $module && ( '*' === $entry['family'] || $entry['family'] === $family ) && ( '' === $entry['variant'] || $entry['variant'] === $variant ) ) {
+				return $entry['reason'];
+			}
+		}
+
+		return null;
 	}
 
 	/**

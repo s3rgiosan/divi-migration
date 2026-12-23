@@ -32,3 +32,22 @@
 	right: 0;
 	z-index: 2;
 }
+
+/*
+ * A slider without a carousel block is a group of Cover blocks, one below
+ * the other. A cover has no minimum height of its own, so it is as tall as
+ * its content and padding, and every cover is as tall as the tallest one.
+ */
+.is-divi-slider {
+	display: grid;
+	grid-auto-rows: 1fr;
+	row-gap: var(--wp--style--block-gap, 24px);
+}
+
+.is-divi-slider > * {
+	margin-block: 0;
+}
+
+.is-divi-slider > .wp-block-cover {
+	min-height: 0;
+}

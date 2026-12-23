@@ -41,6 +41,19 @@ class Menu extends Module implements Covered {
 	];
 
 	/**
+	 * Class of a Navigation block whose current menu item links have their
+	 * own color. The theme kit reads the color from the class that starts
+	 * with `CURRENT_LINK_PREFIX`.
+	 */
+	const CURRENT_LINK_CLASS = 'has-divi-current-link-color';
+
+	/**
+	 * Prefix of the class that holds the current link color: `preset-` and
+	 * a palette slug, or the hex digits of the color.
+	 */
+	const CURRENT_LINK_PREFIX = 'divi-current-link-color-';
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
@@ -51,7 +64,7 @@ class Menu extends Module implements Covered {
 		$this->note_unconverted( $node, $converter, 'menu logo', [ 'logo' ] );
 
 		$attributes = array_merge(
-			$this->common_attributes( $node ),
+			$this->common_attributes( $node, $this->current_link_classes( $node, $converter ) ),
 			[
 				'overlayMenu' => 'mobile',
 				'layout'      => [
@@ -94,7 +107,7 @@ class Menu extends Module implements Covered {
 		return [
 			$tag => $this->common_coverage()
 				->merge( $this->design_coverage(), $this->typography_coverage( 'menu' ) )
-				->handled( [ 'menu_id' ] )
+				->handled( [ 'menu_id', 'active_link_color' ] )
 				->partial( [ 'menu_style' ], Declaration::DESKTOP, 'left_aligned, centered and inline_centered_logo only' )
 				->noted( [ 'logo' ], 'menu logo' ),
 		];
@@ -143,6 +156,73 @@ class Menu extends Module implements Covered {
 		$attributes['style'] = $style_attribute;
 
 		return $attributes;
+	}
+
+	/**
+	 * Returns the classes that give the current menu item links Divi's
+	 * active link color (`active_link_color`), or an empty string.
+	 *
+	 * The Navigation block has no setting for this color, and a class is
+	 * kept for every author, so the color goes into a class: a palette color
+	 * as its slug, and any other color as hex digits. The theme kit turns
+	 * the class into the color of the links in `.current-menu-item`.
+	 *
+	 * @param Node      $node      Menu node.
+	 * @param Converter $converter Converter, for the presets and the notes.
+	 * @return string
+	 */
+	private function current_link_classes( Node $node, Converter $converter ): string {
+		$color = trim( $node->attr( 'active_link_color' ) );
+
+		if ( '' === $color ) {
+			return '';
+		}
+
+		$preset = $converter->presets->color( $color );
+		$slug   = str_starts_with( $preset, Css::PRESET_PREFIX ) ? substr( $preset, strlen( Css::PRESET_PREFIX ) ) : '';
+		$value  = 1 === preg_match( '/^[a-z0-9-]+$/D', $slug ) ? 'preset-' . $slug : self::hex( $color );
+
+		if ( '' === $value ) {
+			$converter->note( $node->tag, 'not converted: active link color ' . $color );
+			return '';
+		}
+
+		return self::CURRENT_LINK_CLASS . ' ' . self::CURRENT_LINK_PREFIX . $value;
+	}
+
+	/**
+	 * Returns the hex digits of a hex, `rgb()` or `rgba()` color, or of
+	 * `transparent`, without the `#`, or an empty string for any other value.
+	 * A color with alpha below 1 gets eight digits.
+	 *
+	 * @param string $color CSS color.
+	 * @return string
+	 */
+	private static function hex( string $color ): string {
+		$color = strtolower( $color );
+
+		if ( 1 === preg_match( '/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/D', $color, $hex ) ) {
+			return $hex[1];
+		}
+
+		if ( 'transparent' === $color ) {
+			return '00000000';
+		}
+
+		if ( 1 !== preg_match( '/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(\d*\.?\d+)\s*)?\)$/D', $color, $rgb ) ) {
+			return '';
+		}
+
+		$channels = array_map( 'intval', array_slice( $rgb, 1, 3 ) );
+
+		if ( max( $channels ) > 255 ) {
+			return '';
+		}
+
+		$alpha  = isset( $rgb[4] ) ? min( 1.0, (float) $rgb[4] ) : 1.0;
+		$digits = vsprintf( '%02x%02x%02x', $channels );
+
+		return $alpha < 1 ? $digits . sprintf( '%02x', (int) round( $alpha * 255 ) ) : $digits;
 	}
 
 	/**

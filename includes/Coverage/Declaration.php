@@ -166,10 +166,11 @@ class Declaration {
 	 *
 	 * @param string[] $families Setting families.
 	 * @param string   $note     Why they are not read.
+	 * @param string[] $variants Variants that are not read.
 	 * @return static
 	 */
-	public function ignored( array $families, string $note ): static {
-		return $this->set( self::IGNORED, $families, self::RESPONSIVE, $note );
+	public function ignored( array $families, string $note, array $variants = self::RESPONSIVE ): static {
+		return $this->set( self::IGNORED, $families, $variants, $note );
 	}
 
 	/**

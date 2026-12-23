@@ -66,9 +66,16 @@ class Blog extends Module implements Covered {
 	const FULLWIDTH_GAP = '60px';
 
 	/**
-	 * Divi's space between full-width posts at 980px and below.
+	 * Divi's space between full-width posts at 1100px and below.
 	 */
 	const FULLWIDTH_GAP_MOBILE = '42px';
+
+	/**
+	 * Class of a full-width post list. The theme kit gives it the 42px
+	 * space from 981px to 1100px, which the viewport style keys cannot
+	 * express.
+	 */
+	const FULLWIDTH_CLASS = 'is-divi-post-list';
 
 	/**
 	 * Divi's space between grid columns.
@@ -276,15 +283,18 @@ class Blog extends Module implements Covered {
 
 		$template = Spec::block(
 			'core/post-template',
-			[
-				'layout' => $is_grid
-					? [
-						'type'        => 'grid',
-						'columnCount' => self::grid_columns( $converter->column_types() ),
-					]
-					: [ 'type' => 'default' ],
-				'style'  => $is_grid ? self::grid_style( $converter ) : self::fullwidth_gap(),
-			],
+			array_merge(
+				$is_grid ? [] : [ 'className' => self::FULLWIDTH_CLASS ],
+				[
+					'layout' => $is_grid
+						? [
+							'type'        => 'grid',
+							'columnCount' => self::grid_columns( $converter->column_types() ),
+						]
+						: [ 'type' => 'default' ],
+					'style'  => $is_grid ? self::grid_style( $converter ) : self::fullwidth_gap(),
+				]
+			),
 			[
 				Spec::block(
 					'core/group',
@@ -422,7 +432,7 @@ class Blog extends Module implements Covered {
 
 	/**
 	 * Returns the gap between full-width posts: Divi's 60px, and 42px at
-	 * 980px and below.
+	 * 980px and below. The kit sets 42px from 981px to 1100px.
 	 *
 	 * @return array
 	 */

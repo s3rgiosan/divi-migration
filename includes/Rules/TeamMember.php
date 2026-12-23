@@ -42,6 +42,12 @@ class TeamMember extends Module implements Covered {
 	const SIDE_BY_SIDE_COLUMNS = [ '4_4', '2_3', '3_4' ];
 
 	/**
+	 * Column types in which Divi stacks the image above the text, also when
+	 * a wider column sits inside them.
+	 */
+	const STACKED_COLUMNS = [ '1_2', '3_5', '3_8', '1_3', '2_5', '1_4', '1_5', '1_6' ];
+
+	/**
 	 * Divi's position color.
 	 */
 	const POSITION_COLOR = '#aaaaaa';
@@ -168,7 +174,8 @@ class TeamMember extends Module implements Covered {
 
 	/**
 	 * Whether the module sits in a column in which Divi puts the image beside
-	 * the text. A module outside a column has the full width.
+	 * the text, and in no column that stacks them. A module outside a column
+	 * has the full width.
 	 *
 	 * @param Converter $converter Converter.
 	 * @return bool
@@ -176,7 +183,7 @@ class TeamMember extends Module implements Covered {
 	private function is_side_by_side( Converter $converter ): bool {
 		$types = $converter->column_types();
 
-		return [] === $types || in_array( end( $types ), self::SIDE_BY_SIDE_COLUMNS, true );
+		return [] === $types || ( in_array( end( $types ), self::SIDE_BY_SIDE_COLUMNS, true ) && [] === array_intersect( $types, self::STACKED_COLUMNS ) );
 	}
 
 	/**
