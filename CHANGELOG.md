@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-23
+
+### Fixed
+
+- A Divi video with a YouTube `/embed/<id>?list=<list>` source keeps the playlist: it converts to `https://www.youtube.com/watch?v=<id>&list=<list>`, with the start time when the source has one. It dropped the playlist before. When a playlist is present, YouTube's oEmbed response can omit the start time, so the player can start at the beginning. Props [@trailwww-cell](https://github.com/trailwww-cell) ([#23](https://github.com/s3rgiosan/divi-migration/pull/23)).
+
 ## [1.9.2] - 2026-12-23
 
 ### Changed
@@ -366,7 +372,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.2...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.3...HEAD
+[1.9.3]: https://github.com/s3rgiosan/divi-migration/compare/1.9.2...1.9.3
 [1.9.2]: https://github.com/s3rgiosan/divi-migration/compare/1.9.1...1.9.2
 [1.9.1]: https://github.com/s3rgiosan/divi-migration/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/s3rgiosan/divi-migration/compare/1.8.1...1.9.0
