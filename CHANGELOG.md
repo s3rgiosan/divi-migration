@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-23
+
 ### Fixed
 
 - A `[caption]` shortcode inside a table cell or a list item stays there in every supported WordPress version, also on its own line, so the table or list stays whole. On WordPress 7.1, and on its own line on 7.2, it split the table or list.
@@ -353,7 +355,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.9.1...HEAD
+[1.9.1]: https://github.com/s3rgiosan/divi-migration/compare/1.9.0...1.9.1
 [1.9.0]: https://github.com/s3rgiosan/divi-migration/compare/1.8.1...1.9.0
 [1.8.1]: https://github.com/s3rgiosan/divi-migration/compare/1.8.0...1.8.1
 [1.8.0]: https://github.com/s3rgiosan/divi-migration/compare/1.7.0...1.8.0
