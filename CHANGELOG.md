@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-24
+
 ### Fixed
 
 - A `[gallery]` shortcode leaves out attachments that are not images, such as PDFs, and images in the trash, as WordPress does.
@@ -421,7 +423,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.10.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.10.2...HEAD
+[1.10.2]: https://github.com/s3rgiosan/divi-migration/compare/1.10.1...1.10.2
 [1.10.1]: https://github.com/s3rgiosan/divi-migration/compare/1.10.0...1.10.1
 [1.10.0]: https://github.com/s3rgiosan/divi-migration/compare/1.9.3...1.10.0
 [1.9.3]: https://github.com/s3rgiosan/divi-migration/compare/1.9.2...1.9.3
