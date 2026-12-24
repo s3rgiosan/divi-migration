@@ -214,6 +214,26 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * An image with a width in percent keeps it as the block width, with an
+	 * automatic height.
+	 *
+	 * @return void
+	 */
+	public function test_image_keeps_percent_width(): void {
+		$plain  = $this->raw_blocks( '<p><img class="aligncenter" src="https://example.com/lorem.jpg" alt="" width="80%" /></p>' )[0];
+		$height = $this->raw_blocks( '<p><img src="https://example.com/lorem.jpg" alt="" width="62.5%" height="300" /></p>' )[0];
+
+		$this->assertSame( '80%', $plain['attrs']['width'] );
+		$this->assertSame( 'auto', $plain['attrs']['height'] );
+		$this->assertStringContainsString( 'style="width:80%;height:auto"', $plain['innerHTML'] );
+		$this->assertStringContainsString( 'is-resized', $plain['innerHTML'] );
+
+		$this->assertSame( '62.5%', $height['attrs']['width'] );
+		$this->assertSame( 'auto', $height['attrs']['height'] );
+		$this->assertArrayNotHasKey( 'aspectRatio', $height['attrs'] );
+	}
+
+	/**
 	 * A paragraph that holds only an image, alone or in a link, gives an
 	 * Image block and no empty Paragraph block. A paragraph with text next
 	 * to an aligned image keeps its text.
@@ -1118,6 +1138,51 @@ class RawHandlerTest extends TestCase {
 			$this->assertStringContainsString( 'href="' . $url . '"', $image['innerHTML'] );
 			$this->assertStringContainsString( 'class="wp-image-' . $ids[ $index ] . '"', $image['innerHTML'] );
 		}
+	}
+
+	/**
+	 * A `[gallery]` shortcode leaves out the IDs that have no attachment, as
+	 * WordPress does when it prints the shortcode.
+	 *
+	 * @return void
+	 */
+	public function test_gallery_shortcode_skips_missing_attachments(): void {
+		$first   = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$missing = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$last    = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+
+		wp_delete_attachment( $missing, true );
+
+		$blocks = $this->blocks( sprintf( '[gallery ids="%d,%d,%d"]', $first, $missing, $last ) );
+		$images = $blocks[0]['innerBlocks'];
+
+		$this->assertSame( [ $first, $last ], array_column( array_column( $images, 'attrs' ), 'id' ) );
+	}
+
+	/**
+	 * A `[gallery]` shortcode with no size shows thumbnails at their own
+	 * size, the shortcode's default. Another size stays as it is.
+	 *
+	 * @return void
+	 */
+	public function test_gallery_shortcode_without_size_shows_thumbnails(): void {
+		$id        = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$thumbnail = (string) wp_get_attachment_image_url( $id, 'thumbnail' );
+		$medium    = (string) wp_get_attachment_image_url( $id, 'medium' );
+
+		$default = $this->blocks( sprintf( '[gallery ids="%d"]', $id ) )[0];
+		$sized   = $this->blocks( sprintf( '[gallery ids="%d" size="medium"]', $id ) )[0];
+
+		$this->assertNotSame( $medium, $thumbnail );
+		$this->assertSame( 'thumbnail', $default['attrs']['sizeSlug'] );
+		$this->assertFalse( $default['attrs']['imageCrop'] );
+		$this->assertStringNotContainsString( 'is-cropped', $default['innerHTML'] );
+		$this->assertStringContainsString( 'src="' . $thumbnail . '"', $default['innerBlocks'][0]['innerHTML'] );
+		$this->assertStringContainsString( 'size-thumbnail', $default['innerBlocks'][0]['innerHTML'] );
+
+		$this->assertSame( 'medium', $sized['attrs']['sizeSlug'] );
+		$this->assertStringContainsString( 'is-cropped', $sized['innerHTML'] );
+		$this->assertStringContainsString( 'src="' . $medium . '"', $sized['innerBlocks'][0]['innerHTML'] );
 	}
 
 	/**

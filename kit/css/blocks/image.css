@@ -1,13 +1,13 @@
 /*
  * An image module has no line box below the image. Images in text and in
- * post content, and captions, keep the text line height.
+ * post content, and images with a caption, keep the text line height.
  */
 .wp-block-image {
 	line-height: 0;
 }
 
 :is(.is-style-text, .wp-block-post-content) > .wp-block-image,
-.wp-block-image figcaption {
+.wp-block-image:has(> figcaption) {
 	line-height: inherit;
 }
 
@@ -29,6 +29,34 @@
 }
 
 :is(.is-style-text, .wp-block-post-content) > .wp-block-image.alignright:not(:has(figcaption)) {
+	margin-left: 15px;
+}
+
+/*
+ * An image width in percent is a percent of the content width. A link or an
+ * aligned figure would shrink to the image, and the percent with it. So the
+ * link is inline, a centred figure is as wide as the content, and a floated
+ * figure has no box of its own: its image floats, with 15px at the inner side.
+ */
+.wp-block-image:not(:has(figcaption)) > a:has(> img[style*="%;height:auto"]) {
+	display: inline;
+}
+
+.wp-block-image.aligncenter:not(:has(figcaption)):has(> img[style*="%;height:auto"], > a > img[style*="%;height:auto"]) {
+	display: block;
+}
+
+.wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(> img[style*="%;height:auto"], > a > img[style*="%;height:auto"]) {
+	display: contents;
+}
+
+.wp-block-image.alignleft:not(:has(figcaption)) img[style*="%;height:auto"] {
+	float: left;
+	margin-right: 15px;
+}
+
+.wp-block-image.alignright:not(:has(figcaption)) img[style*="%;height:auto"] {
+	float: right;
 	margin-left: 15px;
 }
 

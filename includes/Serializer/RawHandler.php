@@ -719,8 +719,9 @@ final class RawHandler {
 		$link    = $this->first( $figure, 'a' );
 		$classes = $figure->getAttribute( 'class' ) . ' ' . $image->getAttribute( 'class' );
 
-		$width  = $this->pixels( $image->getAttribute( 'width' ) );
-		$height = $this->pixels( $image->getAttribute( 'height' ) );
+		$percent = $this->percent( $image->getAttribute( 'width' ) );
+		$width   = $percent ?? $this->pixels( $image->getAttribute( 'width' ) );
+		$height  = null === $percent ? $this->pixels( $image->getAttribute( 'height' ) ) : null;
 
 		// The link attributes come from the first link that sits directly in a figure.
 		$figure_link   = ( new DOMXPath( $figure->ownerDocument ) )->query( 'descendant-or-self::figure/a', $figure )->item( 0 );
@@ -2256,7 +2257,10 @@ final class RawHandler {
 
 	/**
 	 * Returns the Gallery spec for a `[gallery]` shortcode, with an Image
-	 * block per attachment.
+	 * block per attachment. As when WordPress prints the shortcode, IDs with
+	 * no attachment are left out, and a shortcode with no size shows
+	 * thumbnails at their own size. When no attachment exists, the images
+	 * keep only their IDs, as in the editor.
 	 *
 	 * @param array $attrs Shortcode attributes.
 	 * @return array
@@ -2266,9 +2270,15 @@ final class RawHandler {
 		$link_to  = self::GALLERY_LINKS[ $attrs['link'] ?? '' ] ?? 'none';
 		$images   = [];
 		$ids      = array_filter( array_map( 'trim', explode( ',', (string) $attrs['ids'] ) ), fn( $id ) => 1 === preg_match( '/^-?\d/', $id ) );
-		$size_url = '' !== $size ? $size : 'large';
+		$existing = array_filter( $ids, fn( $id ) => 'attachment' === get_post_type( (int) $id ) );
 
-		foreach ( $ids as $id ) {
+		$is_default_size = '' === $size && [] !== $existing;
+
+		if ( $is_default_size ) {
+			$size = 'thumbnail';
+		}
+
+		foreach ( [] !== $existing ? $existing : $ids as $id ) {
 			$images[] = Spec::block(
 				'core/image',
 				array_merge(
@@ -2276,19 +2286,22 @@ final class RawHandler {
 						'id'       => (int) $id,
 						'sizeSlug' => '' !== $size ? $size : null,
 					],
-					$this->gallery_image( (int) $id, $size_url, $link_to )
+					$this->gallery_image( (int) $id, $size, $link_to )
 				)
 			);
 		}
 
 		return Spec::block(
 			'core/gallery',
-			[
-				'columns'     => (int) ( $attrs['columns'] ?? 3 ),
-				'linkTo'      => $link_to,
-				'randomOrder' => 'rand' === ( $attrs['orderby'] ?? '' ),
-				'sizeSlug'    => '' !== $size ? $size : null,
-			],
+			array_merge(
+				[
+					'columns'     => (int) ( $attrs['columns'] ?? 3 ),
+					'linkTo'      => $link_to,
+					'randomOrder' => 'rand' === ( $attrs['orderby'] ?? '' ),
+					'sizeSlug'    => '' !== $size ? $size : null,
+				],
+				$is_default_size ? [ 'imageCrop' => false ] : []
+			),
 			$images
 		);
 	}
@@ -3051,6 +3064,18 @@ final class RawHandler {
 		$is_number = 1 === preg_match( '/^\d+$/', $value );
 
 		return $is_number ? $value . 'px' : null;
+	}
+
+	/**
+	 * Returns a width attribute in percent, or null for another value.
+	 *
+	 * @param string $value Attribute value.
+	 * @return string|null
+	 */
+	private function percent( string $value ): ?string {
+		$is_percent = 1 === preg_match( '/^\d+(?:\.\d+)?%$/', $value );
+
+		return $is_percent && (float) $value > 0 ? $value : null;
 	}
 
 	/**
