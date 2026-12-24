@@ -461,7 +461,7 @@ class RawHandlerTest extends TestCase {
 
 		return [
 			'attribute only'            => [ '[caption id="attachment_100" width="300" caption="Lorem ipsum."]' . $image . '[/caption]', 'Lorem ipsum.' ],
-			'attribute with HTML'       => [ '[caption id="attachment_100" width="300" caption="<strong>Lorem</strong> <script>ipsum</script>"]' . $image . '[/caption]', '<strong>Lorem</strong> ipsum' ],
+			'attribute with HTML'       => [ '[caption id="attachment_100" width="300" caption="<strong>Lorem</strong> <blink>ipsum</blink><script></script>"]' . $image . '[/caption]', '<strong>Lorem</strong> ipsum' ],
 			'empty attribute'           => [ '[caption id="attachment_100" width="300" caption=""]' . $image . '[/caption]', null ],
 			'content without attribute' => [ '[caption id="attachment_100" width="300"]' . $image . ' Dolor sit.[/caption]', 'Dolor sit.' ],
 		];

@@ -764,7 +764,8 @@ class ThemeKitTest extends TestCase {
 			]
 		);
 
-		$this->assertStringContainsString( '>' . $excerpt . ' </p>', $markup );
+		// WordPress 7.1 prints a space after the excerpt, and WordPress 7.2 does not.
+		$this->assertMatchesRegularExpression( '~>' . preg_quote( $excerpt, '~' ) . ' ?</p>~', $markup );
 
 		remove_filter( 'render_block_data', [ $excerpts, 'start_excerpt' ] );
 		remove_filter( 'render_block_core/post-excerpt', [ $excerpts, 'stop_excerpt' ] );
