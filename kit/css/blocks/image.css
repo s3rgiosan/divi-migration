@@ -1,13 +1,13 @@
 /*
  * An image module has no line box below the image. Images in text and in
- * post content, and captions, keep the text line height.
+ * post content, and images with a caption, keep the text line height.
  */
 .wp-block-image {
 	line-height: 0;
 }
 
 :is(.is-style-text, .wp-block-post-content) > .wp-block-image,
-.wp-block-image figcaption {
+.wp-block-image:has(> figcaption) {
 	line-height: inherit;
 }
 

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An image in classic content with a width in percent keeps it as the block width.
 - A `[gallery]` shortcode leaves out IDs that have no attachment, when at least one attachment exists. A shortcode with no size gets thumbnails at their own size, WordPress's default for it.
+- Theme kit: a caption below an image outside text, such as in a gallery, keeps the text line height, so its lines do not overlap.
 
 ## [1.10.0] - 2026-12-23
 

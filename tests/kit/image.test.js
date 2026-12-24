@@ -59,3 +59,34 @@ test( 'a caption in the box has the line height of the text around it, in pixels
 		await browser.close();
 	}
 } );
+
+test( 'a caption outside text has the line height of the text around it, and an image without one has no line box', async ( t ) => {
+	let browser;
+
+	try {
+		browser = await chromium.launch();
+	} catch ( error ) {
+		t.skip( `Chromium does not start: ${ error.message.split( '\n' )[ 0 ] }` );
+		return;
+	}
+
+	try {
+		const page = await browser.newPage();
+
+		await page.setContent( `<style>body { margin: 0; } .wp-block-image { margin: 0; } .wp-block-image img { vertical-align: bottom; }</style><style>${ CSS }</style>
+			<div style="font-size: 20px; line-height: 30px">
+				<figure class="wp-block-gallery has-nested-images"><figure class="wp-block-image"><a href="#">${ IMAGE }</a><figcaption>Lorem<br>ipsum</figcaption></figure></figure>
+				<figure class="wp-block-image">${ IMAGE }<figcaption>Lorem<br>ipsum</figcaption></figure>
+				<figure class="wp-block-image">${ IMAGE }</figure>
+			</div>` );
+
+		const heights = await page.evaluate( () => ( {
+			captions: [ ...document.querySelectorAll( 'figcaption' ) ].map( ( element ) => element.getBoundingClientRect().height ),
+			images: [ ...document.querySelectorAll( '.wp-block-image' ) ].map( ( element ) => element.getBoundingClientRect().height ),
+		} ) );
+
+		assert.deepEqual( heights, { captions: [ 60, 60 ], images: [ 160, 160, 100 ] } );
+	} finally {
+		await browser.close();
+	}
+} );
