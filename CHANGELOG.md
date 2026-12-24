@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A `[gallery]` shortcode leaves out attachments that are not images, such as PDFs, and images in the trash, as WordPress does.
+
 ## [1.10.1] - 2026-12-24
 
 ### Fixed

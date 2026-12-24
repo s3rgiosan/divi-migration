@@ -2257,10 +2257,11 @@ final class RawHandler {
 
 	/**
 	 * Returns the Gallery spec for a `[gallery]` shortcode, with an Image
-	 * block per attachment. As when WordPress prints the shortcode, IDs with
-	 * no attachment are left out, and a shortcode with no size shows
-	 * thumbnails at their own size. When no attachment exists, the images
-	 * keep only their IDs, as in the editor.
+	 * block per image. As when WordPress prints the shortcode, IDs with no
+	 * attachment, files that are not images and images in the trash are left
+	 * out, and a shortcode with no size shows thumbnails at their own size.
+	 * When no attachment exists, the images keep only their IDs, as in the
+	 * editor.
 	 *
 	 * @param array $attrs Shortcode attributes.
 	 * @return array
@@ -2271,6 +2272,7 @@ final class RawHandler {
 		$images   = [];
 		$ids      = array_filter( array_map( 'trim', explode( ',', (string) $attrs['ids'] ) ), fn( $id ) => 1 === preg_match( '/^-?\d/', $id ) );
 		$existing = array_filter( $ids, fn( $id ) => 'attachment' === get_post_type( (int) $id ) );
+		$shown    = [] !== $existing ? array_filter( $existing, fn( $id ) => $this->is_gallery_image( (int) $id ) ) : $ids;
 
 		$is_default_size = '' === $size && [] !== $existing;
 
@@ -2278,7 +2280,7 @@ final class RawHandler {
 			$size = 'thumbnail';
 		}
 
-		foreach ( [] !== $existing ? $existing : $ids as $id ) {
+		foreach ( $shown as $id ) {
 			$images[] = Spec::block(
 				'core/image',
 				array_merge(
@@ -2304,6 +2306,21 @@ final class RawHandler {
 			),
 			$images
 		);
+	}
+
+	/**
+	 * Whether WordPress shows an attachment in a `[gallery]` shortcode: an
+	 * image with the status of an attachment in use.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return bool
+	 */
+	private function is_gallery_image( int $id ): bool {
+		$attachment = get_post( $id );
+
+		return $attachment instanceof WP_Post
+			&& 'inherit' === $attachment->post_status
+			&& str_starts_with( $attachment->post_mime_type, 'image/' );
 	}
 
 	/**

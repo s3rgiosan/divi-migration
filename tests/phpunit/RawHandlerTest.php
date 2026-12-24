@@ -1160,6 +1160,40 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A `[gallery]` shortcode leaves out files that are not images and images
+	 * in the trash, also when no image is left.
+	 *
+	 * @return void
+	 */
+	public function test_gallery_shortcode_skips_files_that_are_not_shown(): void {
+		$image   = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$trashed = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$pdf     = self::factory()->attachment->create_object(
+			[
+				'file'           => 'lorem.pdf',
+				'post_mime_type' => 'application/pdf',
+			]
+		);
+
+		wp_update_post(
+			[
+				'ID'          => $trashed,
+				'post_status' => 'trash',
+			]
+		);
+
+		$this->assertSame( 'trash', get_post( $trashed )->post_status );
+
+		$mixed = $this->blocks( sprintf( '[gallery ids="%d,%d,%d"]', $pdf, $image, $trashed ) )[0];
+		$files = $this->blocks( sprintf( '[gallery ids="%d"]', $pdf ) )[0];
+
+		$this->assertSame( [ $image ], array_column( array_column( $mixed['innerBlocks'], 'attrs' ), 'id' ) );
+		$this->assertSame( 'core/gallery', $files['blockName'] );
+		$this->assertSame( [], $files['innerBlocks'] );
+		$this->assertStringNotContainsString( '.pdf', $files['innerHTML'] );
+	}
+
+	/**
 	 * A `[gallery]` shortcode with no size shows thumbnails at their own
 	 * size, the shortcode's default. Another size stays as it is.
 	 *
