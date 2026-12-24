@@ -6,10 +6,16 @@ on:
 
 jobs:
   phpunit:
+    name: phpunit (WordPress ${{ matrix.wordpress }})
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['7.1', '7.2']
+
     env:
-      WP_VERSION: '7.1'
+      WP_VERSION: ${{ matrix.wordpress }}
       WP_CORE_DIR: /tmp/wordpress
       WP_PHPUNIT__TESTS_CONFIG: /tmp/wp-tests-config.php
 
