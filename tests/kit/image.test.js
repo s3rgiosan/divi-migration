@@ -90,3 +90,54 @@ test( 'a caption outside text has the line height of the text around it, and an 
 		await browser.close();
 	}
 } );
+
+test( 'a width in percent is a percent of the content width, with any alignment and with a link', async ( t ) => {
+	let browser;
+
+	try {
+		browser = await chromium.launch();
+	} catch ( error ) {
+		t.skip( `Chromium does not start: ${ error.message.split( '\n' )[ 0 ] }` );
+		return;
+	}
+
+	// The rules of the core Image block and of the flow layout that set the size and the position of an aligned image.
+	const core = `body, figure, p { margin: 0; }
+		.wp-block-image > a { display: inline-block; }
+		.wp-block-image img { height: auto; max-width: 100%; vertical-align: bottom; }
+		.wp-block-image:is(.alignleft, .alignright, .aligncenter) { display: table; }
+		.wp-block-image.aligncenter { text-align: center; }
+		.is-layout-flow > .alignleft { float: left; margin-inline-end: 2em; }
+		.is-layout-flow > .alignright { float: right; margin-inline-start: 2em; }
+		.is-layout-flow > .aligncenter { margin-left: auto !important; margin-right: auto !important; }`;
+
+	// Left edge of a 400px image in the 800px column.
+	const lefts = { alignnone: 0, alignleft: 0, aligncenter: 200, alignright: 400 };
+
+	try {
+		const page = await browser.newPage();
+
+		for ( const size of [ 300, 1600 ] ) {
+			const source = `data:image/svg+xml,${ encodeURIComponent( `<svg xmlns="http://www.w3.org/2000/svg" width="${ size }" height="${ size / 2 }"/>` ) }`;
+			const image = `<img src="${ source }" alt="" style="width:50%;height:auto">`;
+
+			for ( const [ align, left ] of Object.entries( lefts ) ) {
+				for ( const content of [ image, `<a href="#">${ image }</a>` ] ) {
+					await page.setContent( `<style>${ core }</style><style>${ CSS }</style>
+						<div class="wp-block-post-content is-layout-flow" style="width: 800px"><figure class="wp-block-image ${ align } is-resized">${ content }</figure><p>Lorem</p></div>` );
+					await page.waitForFunction( () => document.querySelector( 'img' ).complete );
+
+					const box = await page.evaluate( () => {
+						const { left: x, width, bottom } = document.querySelector( 'img' ).getBoundingClientRect();
+
+						return { left: x, width, beside: document.querySelector( 'p' ).getBoundingClientRect().top < bottom };
+					} );
+
+					assert.deepEqual( box, { left, width: 400, beside: [ 'alignleft', 'alignright' ].includes( align ) }, `${ size }px ${ align } ${ content === image ? 'image' : 'linked image' }` );
+				}
+			}
+		}
+	} finally {
+		await browser.close();
+	}
+} );

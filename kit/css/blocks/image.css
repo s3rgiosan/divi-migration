@@ -33,6 +33,34 @@
 }
 
 /*
+ * An image width in percent is a percent of the content width. A link or an
+ * aligned figure would shrink to the image, and the percent with it. So the
+ * link is inline, a centred figure is as wide as the content, and a floated
+ * figure has no box of its own: its image floats, with 15px at the inner side.
+ */
+.wp-block-image:not(:has(figcaption)) > a:has(> img[style*="%;height:auto"]) {
+	display: inline;
+}
+
+.wp-block-image.aligncenter:not(:has(figcaption)):has(> img[style*="%;height:auto"], > a > img[style*="%;height:auto"]) {
+	display: block;
+}
+
+.wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(> img[style*="%;height:auto"], > a > img[style*="%;height:auto"]) {
+	display: contents;
+}
+
+.wp-block-image.alignleft:not(:has(figcaption)) img[style*="%;height:auto"] {
+	float: left;
+	margin-right: 15px;
+}
+
+.wp-block-image.alignright:not(:has(figcaption)) img[style*="%;height:auto"] {
+	float: right;
+	margin-left: 15px;
+}
+
+/*
  * A captioned image with a width sits in a grey box with a border. The box
  * takes the image width, up to 96% of the content width: the converter sets
  * the image 8px narrower than the shortcode width, so the box is the
