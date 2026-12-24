@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An image in classic content with a width in percent keeps it as the block width.
+- A `[gallery]` shortcode leaves out IDs that have no attachment, when at least one attachment exists. A shortcode with no size gets thumbnails at their own size, WordPress's default for it.
+
 ## [1.10.0] - 2026-12-23
 
 ### Added
