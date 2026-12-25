@@ -243,6 +243,26 @@ class RoutesTest extends TestCase {
 	}
 
 	/**
+	 * An image aligned left or right in a paragraph with text is a feature of
+	 * its own. An image alone in its paragraph, a centred image and a
+	 * captioned image are not.
+	 *
+	 * @return void
+	 */
+	public function test_floated_image_in_text_is_a_feature(): void {
+		$image = '<a href="https://example.com/"><img class="%s size-medium" src="https://example.com/a.jpg" alt="Lorem" /></a>';
+		$left  = sprintf( $image, 'alignleft' );
+		$right = sprintf( $image, 'wp-image-1 alignright' );
+
+		$this->assertSame( [ 'images', 'floated images' ], Routes::features( "Lorem.\n\n{$left}Ipsum dolor.\n\nSit amet." ) );
+		$this->assertSame( [ 'images', 'floated images' ], Routes::features( '<p>Lorem ' . $right . '</p>' ) );
+		$this->assertSame( [ 'images' ], Routes::features( "Lorem.\n\n{$left}\n\nIpsum." ) );
+		$this->assertSame( [ 'images' ], Routes::features( '<p>Lorem.</p><p>' . $left . '&nbsp;</p><p>Ipsum.</p>' ) );
+		$this->assertSame( [ 'images' ], Routes::features( 'Lorem ' . sprintf( $image, 'aligncenter' ) ) );
+		$this->assertSame( [ 'images', 'captions' ], Routes::features( '[caption align="alignleft" width="300"]' . $left . ' Lorem[/caption]' ) );
+	}
+
+	/**
 	 * The `routes` command picks published builder and classic posts, and
 	 * lists the families of a draft as a gap.
 	 *

@@ -257,6 +257,80 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * An image in a paragraph inside a `<div>` keeps its paragraph in the
+	 * Custom HTML block, so the space around it stays the paragraph's.
+	 *
+	 * @return void
+	 */
+	public function test_image_paragraph_in_div_keeps_its_paragraph(): void {
+		$image  = '<a href="https://example.com/a.jpg"><img class="aligncenter size-large" src="https://example.com/a.jpg" alt=""></a>';
+		$blocks = $this->blocks( "<div>\n\n{$image}\n<div>{$image}</div>\nLorem ipsum.\n\n</div>" );
+
+		$this->assertSame( [ 'core/html' ], array_column( $blocks, 'blockName' ) );
+		$this->assertStringContainsString( '<p>' . $image, $blocks[0]['innerHTML'] );
+		$this->assertStringContainsString( '<div>' . $image . '</div>', $blocks[0]['innerHTML'] );
+		$this->assertStringNotContainsString( '<figure', $blocks[0]['innerHTML'] );
+	}
+
+	/**
+	 * An image alone in a `<div>` becomes an Image block with no space below
+	 * it, as a `<div>` has none, and leaves no empty `<div>`.
+	 *
+	 * @return void
+	 */
+	public function test_image_alone_in_div_has_no_space_below(): void {
+		$image  = '<img class="aligncenter wp-image-7" src="https://example.com/a.jpg" alt="">';
+		$blocks = $this->blocks( "<p>Lorem.</p>\n<div style=\"text-align: center;\">{$image}</div>\n<p>Ipsum.</p>\n<p>{$image}</p>\n<p>Dolor.</p>" );
+
+		$this->assertSame( [ 'core/paragraph', 'core/image', 'core/paragraph', 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ) );
+		$this->assertSame( [ 'spacing' => [ 'margin' => [ 'bottom' => '0' ] ] ], $blocks[1]['attrs']['style'] );
+		$this->assertStringContainsString( 'style="margin-bottom:0"', $blocks[1]['innerHTML'] );
+		$this->assertArrayNotHasKey( 'style', $blocks[3]['attrs'] );
+	}
+
+	/**
+	 * A caption box splits the `<div>` around it. The last paragraph of the
+	 * `<div>` keeps no space below it; the paragraphs before and after it
+	 * keep theirs.
+	 *
+	 * @return void
+	 */
+	public function test_caption_in_div_keeps_last_paragraph_without_space(): void {
+		$caption = '[caption id="attachment_7" align="alignleft" width="300"]<img src="https://example.com/a.jpg" alt="" width="300" height="200" /> Lorem[/caption]';
+		$blocks  = $this->blocks( "<div>\n\n{$caption}\n\nIpsum.\n\nDolor.\n\n</div>\nSit amet.\n\nConsectetur." );
+		$texts   = [];
+
+		foreach ( $blocks as $block ) {
+			if ( 'core/paragraph' === $block['blockName'] ) {
+				$texts[ trim( wp_strip_all_tags( $block['innerHTML'] ) ) ] = $block['attrs']['style'] ?? null;
+			}
+		}
+
+		$this->assertSame(
+			[
+				'Ipsum.'       => null,
+				'Dolor.'       => [ 'spacing' => [ 'padding' => [ 'bottom' => '0' ] ] ],
+				'Sit amet.'    => null,
+				'Consectetur.' => null,
+			],
+			array_diff_key( $texts, [ '' => null ] )
+		);
+	}
+
+	/**
+	 * A caption box in a `<div>` whose last element is not a paragraph, and a
+	 * caption box after a closed `<div>`, set no paragraph space.
+	 *
+	 * @return void
+	 */
+	public function test_caption_without_last_paragraph_in_div_sets_no_space(): void {
+		$caption = '[caption id="attachment_7" align="alignleft" width="300"]<img src="https://example.com/a.jpg" alt="" width="300" height="200" /> Lorem[/caption]';
+
+		$this->assertStringNotContainsString( 'padding', $this->markup( "<div>\n\n{$caption}\n\nIpsum.\n<div>Dolor.</div>\n</div>\nSit amet." ) );
+		$this->assertStringNotContainsString( 'padding', $this->markup( "<div>Lorem.</div>\n\n{$caption}\n\nIpsum.\n\n<div>Dolor.</div>\nSit amet." ) );
+	}
+
+	/**
 	 * An image in a heading stays inline in the heading, with no figure.
 	 *
 	 * @return void

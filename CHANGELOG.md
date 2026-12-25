@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `routes` has a classic feature for an image aligned left or right in a paragraph with text (`floated images`), so the test routes include a post with this shape.
+- Theme kit: `img.alignleft` and `img.alignright` inside text float, with 15px at the inner side. A floated Image block keeps the full text width on narrow screens, and a quote after it keeps its own 20px. An image with no link that is not centred or floated sits on the text baseline.
+
+### Changed
+
+- Theme kit: slider dots have Divi's position, at the top of a text line that ends 20px above the bottom, and on phones 7px above 5% of the slider height. Dots that are not active have half opacity.
+
+### Fixed
+
+- An image in a paragraph inside a `<div>` keeps its paragraph in the Custom HTML block, so it has the paragraph's space around it. An image alone in a top-level `<div>` becomes an Image block with no space below it, and leaves no empty `<div>`.
+- A caption box inside a `<div>` splits the `<div>`. The last paragraph of the `<div>` now keeps no space below it.
+- Theme kit: a paragraph before an image at the end of the text keeps its 1em of space. A captioned image that floats at the start of post content starts level with a quote after it.
+
 ## [1.10.2] - 2026-12-24
 
 ### Fixed
