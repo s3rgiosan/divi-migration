@@ -115,6 +115,12 @@ final class RawHandler {
 	];
 
 	/**
+	 * Attribute that marks a figure with no space below it, while the raw
+	 * handler works on the HTML.
+	 */
+	const NO_SPACE = 'data-divi-migration-no-space';
+
+	/**
 	 * Shortcode tag pattern: a letter, then letters, digits, `_` or `-`.
 	 */
 	const SHORTCODE_TAG = '[a-z][a-z0-9_-]*';
@@ -747,6 +753,7 @@ final class RawHandler {
 			'width'           => null !== $width ? $width : ( null !== $height ? 'auto' : null ),
 			'height'          => null !== $width ? 'auto' : $height,
 			'aspectRatio'     => null !== $width && null !== $height && (int) $height > 0 ? $this->ratio( (int) $width, (int) $height ) : null,
+			'style'           => $figure->hasAttribute( self::NO_SPACE ) ? [ 'spacing' => [ 'margin' => [ 'bottom' => '0' ] ] ] : null,
 		];
 
 		return Spec::block( 'core/image', array_filter( $attributes, fn( $value ) => null !== $value && '' !== $value ) );
@@ -958,7 +965,13 @@ final class RawHandler {
 	 * Wraps an image in a figure when it stands alone in its paragraph or
 	 * div, or is aligned. A link around only the image goes into the figure.
 	 * An image that is already in a figure or in a heading stays there, so
-	 * the heading shows it inline with no figure margin.
+	 * the heading shows it inline with no figure margin. An image in a
+	 * paragraph or div inside another div stays there too: the outer div
+	 * becomes a Custom HTML block, where the paragraph sets the space around
+	 * the image.
+	 *
+	 * An image alone in a top-level div has no space below it, and the
+	 * emptied div goes.
 	 *
 	 * @param DOMElement $image Image element.
 	 * @return void
@@ -988,13 +1001,22 @@ final class RawHandler {
 		$wrapper = $this->closest( $node, [ 'p', 'div' ] );
 
 		if ( $wrapper instanceof DOMElement ) {
+			if ( null !== $wrapper->parentNode && $this->closest( $wrapper->parentNode, [ 'div' ] ) instanceof DOMElement ) {
+				return;
+			}
+
 			$aligned = 1 === preg_match( '/(?:^|\s)align(left|right|center)(?:$|\s)/', $image->getAttribute( 'class' ) );
 
 			$wrapper_text = $this->js_trim( $wrapper->textContent );
 
 			if ( $aligned || '' === $wrapper_text ) {
-				$this->wrap_in_figure( $node, $wrapper );
-				$this->drop_emptied_paragraph( $wrapper );
+				$figure = $this->wrap_in_figure( $node, $wrapper );
+
+				if ( '' === $wrapper_text && 'div' === $this->tag( $wrapper ) && 'body' === $this->tag( $wrapper->parentNode ) ) {
+					$figure->setAttribute( self::NO_SPACE, '' );
+				}
+
+				$this->drop_emptied_wrapper( $wrapper );
 			}
 
 			return;
@@ -1004,21 +1026,29 @@ final class RawHandler {
 	}
 
 	/**
-	 * Removes a paragraph that has no element and no text left after its
-	 * images moved into figures, so it gives no empty Paragraph block.
+	 * Removes a paragraph or a top-level div that has no element and no text
+	 * left after its images moved into figures, so it gives no empty block.
+	 * A div with a class or an ID stays, and so does one whose style takes
+	 * space or clears floats, or one with a non-breaking space, which has the
+	 * height of a line.
 	 *
-	 * @param DOMElement $paragraph Paragraph or div that held the image.
+	 * @param DOMElement $wrapper Paragraph or div that held the image.
 	 * @return void
 	 */
-	private function drop_emptied_paragraph( DOMElement $paragraph ): void {
-		$is_paragraph = 'p' === $this->tag( $paragraph );
-
-		if ( ! $is_paragraph || null === $paragraph->parentNode || null !== $this->first_element( $paragraph ) ) {
+	private function drop_emptied_wrapper( DOMElement $wrapper ): void {
+		if ( null === $wrapper->parentNode || null !== $this->first_element( $wrapper ) ) {
 			return;
 		}
 
-		if ( '' === $this->js_trim( $paragraph->textContent ) ) {
-			$paragraph->parentNode->removeChild( $paragraph );
+		$is_empty = 'p' === $this->tag( $wrapper )
+			? '' === $this->js_trim( $wrapper->textContent )
+			: '' === trim( $wrapper->textContent )
+				&& ! $wrapper->hasAttribute( 'class' )
+				&& ! $wrapper->hasAttribute( 'id' )
+				&& 1 !== preg_match( '/(?:^|;)\s*(?:clear\s*:|(?:margin|padding|border|height|min-height)[a-z-]*\s*:[^;]*[1-9])/i', $wrapper->getAttribute( 'style' ) );
+
+		if ( $is_empty ) {
+			$wrapper->parentNode->removeChild( $wrapper );
 		}
 	}
 
@@ -1027,13 +1057,15 @@ final class RawHandler {
 	 *
 	 * @param DOMNode $node   Node to wrap.
 	 * @param DOMNode $before Node to place the figure before.
-	 * @return void
+	 * @return DOMElement The figure.
 	 */
-	private function wrap_in_figure( DOMNode $node, DOMNode $before ): void {
+	private function wrap_in_figure( DOMNode $node, DOMNode $before ): DOMElement {
 		$figure = $node->ownerDocument->createElement( 'figure' );
 
 		$before->parentNode->insertBefore( $figure, $before );
 		$figure->appendChild( $node );
+
+		return $figure;
 	}
 
 	/**
@@ -1535,8 +1567,58 @@ final class RawHandler {
 		return [
 			...$this->shortcode_pieces( (string) preg_replace( $before_line, '', $before ) ),
 			...$this->caption_specs( $tag, $match, $this->shortcode_spec( $tag, $match ), $before, $after ),
-			...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
+			...$this->shortcode_pieces( $this->end_split_div( $before, (string) preg_replace( $after_line, '', $after ) ) ),
 		];
+	}
+
+	/**
+	 * Keeps the end of a `<div>` that a shortcode splits. The blocks after
+	 * the shortcode have no `<div>` around them, so the last paragraph of the
+	 * `<div>` gets no bottom padding, as in the `<div>`. A padding in the
+	 * paragraph's own style stays.
+	 *
+	 * @param string $before HTML before the shortcode.
+	 * @param string $after  HTML after the shortcode.
+	 * @return string The HTML after the shortcode.
+	 */
+	private function end_split_div( string $before, string $after ): string {
+		if ( preg_match_all( '#<div\b#i', $before ) <= preg_match_all( '#</div\s*>#i', $before ) ) {
+			return $after;
+		}
+
+		preg_match_all( '#<(/?)div\b[^>]*>#i', $after, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+
+		$depth = 0;
+		$end   = null;
+
+		foreach ( $tags as $tag ) {
+			$depth += '/' === $tag[1][0] ? -1 : 1;
+
+			if ( $depth < 0 ) {
+				$end = $tag[0][1];
+				break;
+			}
+		}
+
+		$inside = null === $end ? '' : substr( $after, 0, $end );
+
+		if ( 1 !== preg_match( '#</p\s*>\s*$#iD', $inside ) || 0 === preg_match_all( '#<p\b[^>]*>#i', $inside, $openings, PREG_OFFSET_CAPTURE ) ) {
+			return $after;
+		}
+
+		[ $opening, $offset ] = end( $openings[0] );
+
+		$paragraph = $this->first( $this->load( $opening . '</p>' ), 'p' );
+
+		if ( ! $paragraph instanceof DOMElement ) {
+			return $after;
+		}
+
+		$paragraph->setAttribute( 'style', rtrim( 'padding-bottom:0;' . $paragraph->getAttribute( 'style' ), '; ' ) );
+
+		return substr( $after, 0, $offset )
+			. substr( $this->outer_html( $paragraph ), 0, -strlen( '</p>' ) )
+			. substr( $after, $offset + strlen( $opening ) );
 	}
 
 	/**
@@ -1602,7 +1684,7 @@ final class RawHandler {
 			return [
 				...$this->shortcode_pieces( (string) preg_replace( $before_line, '', $before ) ),
 				...$specs,
-				...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
+				...$this->shortcode_pieces( $this->end_split_div( $before, (string) preg_replace( $after_line, '', $after ) ) ),
 			];
 		}
 
@@ -1617,14 +1699,14 @@ final class RawHandler {
 			return [
 				...$this->shortcode_pieces( substr( $before, 0, $line_offset ) ),
 				...$specs,
-				...$this->shortcode_pieces( substr( $before, $line_offset ) . $after ),
+				...$this->shortcode_pieces( substr( $before, $line_offset ) . $this->end_split_div( $before, $after ) ),
 			];
 		}
 
 		return [
 			...$this->shortcode_pieces( $before ),
 			...$specs,
-			...$this->shortcode_pieces( (string) preg_replace( $after_line, '', $after ) ),
+			...$this->shortcode_pieces( $this->end_split_div( $before, (string) preg_replace( $after_line, '', $after ) ) ),
 		];
 	}
 

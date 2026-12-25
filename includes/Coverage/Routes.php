@@ -2,6 +2,7 @@
 
 namespace S3S\WP\DiviMigration\Coverage;
 
+use S3S\WP\DiviMigration\Serializer\RawHandler;
 use S3S\WP\DiviMigration\Shortcodes\Census;
 
 defined( 'ABSPATH' ) || exit;
@@ -37,7 +38,7 @@ class Routes {
 	 * Classic content features that change how a post renders. Each one is a
 	 * family of its own.
 	 */
-	const FEATURES = [ 'images', 'captions', 'galleries', 'embeds', 'lists', 'tables', 'headings', 'quotes', 'shortcodes' ];
+	const FEATURES = [ 'images', 'floated images', 'captions', 'galleries', 'embeds', 'lists', 'tables', 'headings', 'quotes', 'shortcodes' ];
 
 	/**
 	 * Shortcodes that a feature of their own covers.
@@ -282,6 +283,8 @@ class Routes {
 	 * of `FEATURES`:
 	 *
 	 * - `images`: an `img` element;
+	 * - `floated images`: an image aligned left or right in a paragraph with
+	 *   text;
 	 * - `captions`: a `[caption]` or `[wp_caption]` shortcode;
 	 * - `galleries`: a `[gallery]` shortcode;
 	 * - `embeds`: an `iframe`, an `[embed]` shortcode, or a URL that core
@@ -326,11 +329,40 @@ class Routes {
 			}
 		}
 
+		if ( self::has_floated_image( $content ) ) {
+			$found['floated images'] = true;
+		}
+
 		if ( [] !== array_diff_key( $tags, self::FEATURE_SHORTCODES ) ) {
 			$found['shortcodes'] = true;
 		}
 
 		return array_values( array_filter( self::FEATURES, fn( string $feature ) => isset( $found[ $feature ] ) ) );
+	}
+
+	/**
+	 * Whether a paragraph holds text and an image aligned left or right. A
+	 * paragraph ends at a blank line or at a block element's tag, as in
+	 * `wpautop()`. Captioned images do not count.
+	 *
+	 * @param string $content Post content.
+	 * @return bool
+	 */
+	private static function has_floated_image( string $content ): bool {
+		$content    = (string) preg_replace( '#\[(caption|wp_caption)\b.*?\[/\1\]#is', "\n\n", $content );
+		$paragraphs = (array) preg_split( '#\n\s*\n|</?(?:' . implode( '|', RawHandler::BLOCK_ELEMENTS ) . '|li|td|th)\b[^>]*>#i', $content );
+
+		foreach ( $paragraphs as $paragraph ) {
+			if ( 1 !== preg_match( '/<img\b[^>]*\sclass=["\'][^"\']*\balign(?:left|right)\b/i', $paragraph ) ) {
+				continue;
+			}
+
+			if ( '' !== preg_replace( '/[\s\x{00a0}]|&nbsp;/u', '', wp_strip_all_tags( $paragraph ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

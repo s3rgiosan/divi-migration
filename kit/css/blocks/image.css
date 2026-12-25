@@ -33,6 +33,44 @@
 }
 
 /*
+ * A quote after a floated image keeps its own 20px above it. A captioned
+ * image that floats at the start of post content starts level with the quote
+ * after it.
+ */
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(~ p) + blockquote {
+	margin-top: calc(1em + 20px);
+}
+
+/*
+ * A floated image without a caption keeps the full text width on narrow
+ * screens: its side margin does not make it narrower.
+ */
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)) {
+	max-width: 100%;
+	width: max-content;
+}
+
+/* An aligned image inside text floats, with 15px at its inner side. */
+img.alignleft {
+	float: left;
+	margin-right: 15px;
+}
+
+img.alignright {
+	float: right;
+	margin-left: 15px;
+}
+
+/*
+ * An image with no link that is not centred or floated, and an image with no
+ * link in a caption box, sit on the text baseline.
+ */
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:not(.aligncenter, .alignleft, .alignright) > img,
+figure.wp-block-image.wp-caption > img {
+	vertical-align: baseline;
+}
+
+/*
  * An image width in percent is a percent of the content width. A link or an
  * aligned figure would shrink to the image, and the percent with it. So the
  * link is inline, a centred figure is as wide as the content, and a floated
@@ -94,6 +132,10 @@
 
 :is(figure.wp-block-image, div.wp-block-group).wp-caption.alignright {
 	margin: 0 0 20px 30px;
+}
+
+.wp-block-post-content > :is(figure.wp-block-image, div.wp-block-group).wp-caption:is(.alignleft, .alignright):first-child:has(+ blockquote) {
+	margin-top: 20px;
 }
 
 :is(figure.wp-block-image, div.wp-block-group).wp-caption img {

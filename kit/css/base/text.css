@@ -2,6 +2,9 @@
  * Text spacing inside text modules (the `text` Group style) and post content.
  * Paragraphs have 1em below them, except the last paragraph of each parent.
  * A module link paragraph at the end does not count as the last paragraph.
+ * An image alone in its paragraph is an Image block here, so the paragraph
+ * before it is not the last one. An image alone in a div has no bottom margin
+ * and does not count.
  * Add the theme's own text containers to these selectors.
  */
 :where(.is-style-text, .wp-block-post-content) p {
@@ -11,6 +14,10 @@
 :where(.is-style-text, .wp-block-post-content) p:not(.has-background):last-of-type,
 :where(.is-style-text) p:not(.has-background):has(+ .divi-module-link:last-child) {
 	padding-bottom: 0;
+}
+
+:where(.is-style-text, .wp-block-post-content) > p:not(.has-background):last-of-type:has(~ .wp-block-image:not(.wp-caption, [style*="margin-bottom:0"])) {
+	padding-bottom: 1em;
 }
 
 /*

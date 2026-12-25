@@ -193,7 +193,8 @@ class CLI extends BaseModule {
 	 * family and variant (desktop, tablet, phone, hover, sticky), page
 	 * setting and shortcode, read from posts of every status. Classic content (no Divi modules and
 	 * no blocks) adds one family per post type with classic posts, and one
-	 * per classic feature: `images`, `captions`, `galleries`, `embeds`,
+	 * per classic feature: `images`, `floated images` (an image aligned left
+	 * or right in a paragraph with text), `captions`, `galleries`, `embeds`,
 	 * `lists`, `tables`, `headings`, `quotes` and `shortcodes`.
 	 *
 	 * A route is a published post without a password, of a viewable post
