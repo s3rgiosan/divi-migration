@@ -18,6 +18,7 @@ const image = ( className = '' ) => `<img class="${ className }" src="${ SOURCE 
 const CORE = `body, p, figure { margin: 0; }
 	body { font: 20px/30px sans-serif; }
 	blockquote { margin: 20px 0 30px; }
+	.wp-block-post-content { display: flow-root; }
 	.is-layout-flow > .alignleft { float: left; margin-inline-end: 2em; }
 	.wp-block-image img { max-width: 100%; vertical-align: bottom; }`;
 
@@ -100,7 +101,13 @@ kitTest(
 kitTest(
 	'a captioned image at the start floats level with the quote after it',
 	`<figure class="wp-block-image alignleft wp-caption">${ image() }<figcaption>Lorem</figcaption></figure><blockquote>Ipsum</blockquote><p>Dolor</p>`,
-	async ( page ) => assert.equal( await page.$eval( 'figure', ( element ) => getComputedStyle( element ).marginTop ), '20px' )
+	async ( page ) => {
+		const [ figure ] = await boxes( page, 'figure' );
+		const [ quote ] = await boxes( page, 'blockquote' );
+
+		assert.equal( figure.top, 20 );
+		assert.equal( quote.top, 20 );
+	}
 );
 
 const slider = '<div class="wp-block-outstand-carousel" style="height: 400px"><div class="wp-block-outstand-carousel-pagination" style="height: 7px"></div></div>';

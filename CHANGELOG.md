@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- An image in a paragraph inside a `<div>` keeps its paragraph in the Custom HTML block, so it has the paragraph's space around it. An image alone in a top-level `<div>` becomes an Image block with no space below it, and leaves no empty `<div>`.
+- An image in a paragraph inside a `<div>` keeps its paragraph in the Custom HTML block, so it has the paragraph's space around it. An image alone in a top-level `<div>` becomes an Image block with no space below it, and leaves no empty `<div>` unless the style of the `<div>` takes space or clears floats.
 - A caption box inside a `<div>` splits the `<div>`. The last paragraph of the `<div>` now keeps no space below it.
 - Theme kit: a paragraph before an image at the end of the text keeps its 1em of space. A captioned image that floats at the start of post content starts level with a quote after it.
 

@@ -289,6 +289,44 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * An empty `<div>` whose style takes space or clears floats stays after
+	 * its image. One whose style takes no space goes.
+	 *
+	 * @return void
+	 */
+	public function test_image_alone_in_div_keeps_space_of_div_style(): void {
+		$image = '<img src="https://example.com/a.jpg" alt="">';
+
+		foreach ( [ 'margin-bottom:40px', 'clear:both', 'color:red; padding: 0 0 10px' ] as $style ) {
+			$blocks = $this->blocks( "<div style=\"{$style}\">{$image}</div>\n<p>Lorem.</p>" );
+
+			$this->assertSame( [ 'core/image', 'core/html', 'core/paragraph' ], array_column( $blocks, 'blockName' ), $style );
+			$this->assertStringContainsString( "<div style=\"{$style}\"></div>", $blocks[1]['innerHTML'] );
+		}
+
+		foreach ( [ 'margin:0 auto', 'line-height:20px' ] as $style ) {
+			$blocks = $this->blocks( "<div style=\"{$style}\">{$image}</div>\n<p>Lorem.</p>" );
+
+			$this->assertSame( [ 'core/image', 'core/paragraph' ], array_column( $blocks, 'blockName' ), $style );
+		}
+	}
+
+	/**
+	 * The last paragraph of a `<div>` that a caption box splits keeps the
+	 * bottom padding of its own style.
+	 *
+	 * @return void
+	 */
+	public function test_caption_in_div_keeps_own_padding_of_last_paragraph(): void {
+		$caption = '[caption id="attachment_7" align="alignleft" width="300"]<img src="https://example.com/a.jpg" alt="" width="300" height="200" /> Lorem[/caption]';
+		$blocks  = $this->blocks( "<div>\n\n{$caption}\n\n<p style=\"padding-bottom: 20px;\">Ipsum.</p>\n\n</div>" );
+		$last    = end( $blocks );
+
+		$this->assertSame( 'core/paragraph', $last['blockName'] );
+		$this->assertSame( [ 'spacing' => [ 'padding' => [ 'bottom' => '20px' ] ] ], $last['attrs']['style'] );
+	}
+
+	/**
 	 * A caption box splits the `<div>` around it. The last paragraph of the
 	 * `<div>` keeps no space below it; the paragraphs before and after it
 	 * keep theirs.

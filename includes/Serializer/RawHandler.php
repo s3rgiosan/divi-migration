@@ -1028,8 +1028,9 @@ final class RawHandler {
 	/**
 	 * Removes a paragraph or a top-level div that has no element and no text
 	 * left after its images moved into figures, so it gives no empty block.
-	 * A div with a class or an ID stays, and so does one with a non-breaking
-	 * space, which has the height of a line.
+	 * A div with a class or an ID stays, and so does one whose style takes
+	 * space or clears floats, or one with a non-breaking space, which has the
+	 * height of a line.
 	 *
 	 * @param DOMElement $wrapper Paragraph or div that held the image.
 	 * @return void
@@ -1041,7 +1042,10 @@ final class RawHandler {
 
 		$is_empty = 'p' === $this->tag( $wrapper )
 			? '' === $this->js_trim( $wrapper->textContent )
-			: '' === trim( $wrapper->textContent ) && ! $wrapper->hasAttribute( 'class' ) && ! $wrapper->hasAttribute( 'id' );
+			: '' === trim( $wrapper->textContent )
+				&& ! $wrapper->hasAttribute( 'class' )
+				&& ! $wrapper->hasAttribute( 'id' )
+				&& 1 !== preg_match( '/(?:^|;)\s*(?:clear\s*:|(?:margin|padding|border|height|min-height)[a-z-]*\s*:[^;]*[1-9])/i', $wrapper->getAttribute( 'style' ) );
 
 		if ( $is_empty ) {
 			$wrapper->parentNode->removeChild( $wrapper );
@@ -1570,7 +1574,8 @@ final class RawHandler {
 	/**
 	 * Keeps the end of a `<div>` that a shortcode splits. The blocks after
 	 * the shortcode have no `<div>` around them, so the last paragraph of the
-	 * `<div>` gets no bottom padding of its own, as in the `<div>`.
+	 * `<div>` gets no bottom padding, as in the `<div>`. A padding in the
+	 * paragraph's own style stays.
 	 *
 	 * @param string $before HTML before the shortcode.
 	 * @param string $after  HTML after the shortcode.
@@ -1609,7 +1614,7 @@ final class RawHandler {
 			return $after;
 		}
 
-		$paragraph->setAttribute( 'style', ltrim( rtrim( $paragraph->getAttribute( 'style' ), '; ' ) . ';padding-bottom:0', ';' ) );
+		$paragraph->setAttribute( 'style', rtrim( 'padding-bottom:0;' . $paragraph->getAttribute( 'style' ), '; ' ) );
 
 		return substr( $after, 0, $offset )
 			. substr( $this->outer_html( $paragraph ), 0, -strlen( '</p>' ) )
