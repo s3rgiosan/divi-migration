@@ -219,7 +219,7 @@ Rules target core blocks. Sliders, accordions and tables can convert into differ
 | Tables in module HTML | Table, [Flexible Table Block](https://wordpress.org/plugins/flexible-table-block/) | `core-table`, `flexible-table` |
 | Contact forms (`et_pb_contact_form`) and Bloom opt-ins (`[et_bloom_inline]`) | [WS Form](https://wordpress.org/plugins/ws-form/) | `ws-form` |
 
-The `ws-form` target creates one WS Form form per source form, with its fields, button text, success message and recipient, and reuses it when the conversion runs again (the `s3s_divi_migration_forms` option keeps the IDs). Bloom opt-ins keep their title, text, image, layout, fonts and colors as blocks around the form, whose block gets the `optin` or `optin-light` block style. WS Form creates forms only for a user who may: run `convert` and `markup` with `--user`. The forms keep their submissions; connect them to the email service list by hand.
+The `ws-form` target creates one WS Form form per source form, with its fields, button text, success message, recipient and the visitor's address as Reply-To, and reuses it when the conversion runs again (the `s3s_divi_migration_forms` option keeps the IDs). Bloom opt-ins keep their title, text, image, layout, fonts and colors as blocks around the form, whose block gets the `optin` or `optin-light` block style. WS Form creates forms only for a user who may: run `convert` and `markup` with `--user`. The forms keep their submissions; connect them to the email service list by hand.
 
 By default (`auto`) the first target whose blocks are registered wins, so a site without the block plugin gets the core target. The conversion report names the target used for each module.
 
