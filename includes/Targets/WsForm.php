@@ -340,23 +340,26 @@ class WsForm implements FormTarget {
 	}
 
 	/**
-	 * Returns the WS Form variable for the value of the form's first email
-	 * field, or an empty string when the form has none.
+	 * Returns the WS Form variable for the value of the form's last required
+	 * email field, or an empty string when the form has none. Divi takes the
+	 * reply address from the same field.
 	 *
 	 * @param object $form_object WS Form form object.
 	 * @return string
 	 */
 	private function reply_to( object $form_object ): string {
+		$reply_to = '';
+
 		foreach ( $form_object->groups as $group ) {
 			foreach ( $group->sections as $section ) {
 				foreach ( $section->fields as $field ) {
-					if ( 'email' === $field->type ) {
-						return '#field(' . (int) $field->id . ')';
+					if ( 'email' === $field->type && ! empty( $field->meta->required ) ) {
+						$reply_to = '#field(' . (int) $field->id . ')';
 					}
 				}
 			}
 		}
 
-		return '';
+		return $reply_to;
 	}
 }

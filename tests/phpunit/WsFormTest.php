@@ -25,12 +25,22 @@ class WsFormTest extends TestCase {
 	}
 
 	/**
-	 * A reply goes to the address in the first email field, as on Divi.
+	 * A reply goes to the address in the last required email field, as on Divi.
 	 *
 	 * @return void
 	 */
-	public function test_email_action_replies_to_the_first_email_field(): void {
-		$this->assertSame( '#field(8)', $this->reply_to( [ 'text', 'email', 'email', 'textarea' ], [] ) );
+	public function test_email_action_replies_to_the_last_required_email_field(): void {
+		$this->assertSame( '#field(9)', $this->reply_to( [ 'text', 'email', 'email', 'textarea' ], [] ) );
+	}
+
+	/**
+	 * An email field that is not required does not supply the reply address.
+	 *
+	 * @return void
+	 */
+	public function test_optional_email_field_is_not_the_reply_address(): void {
+		$this->assertSame( '#field(7)', $this->reply_to( [ 'email', 'email', 'textarea' ], [], [ 1 ] ) );
+		$this->assertSame( '', $this->reply_to( [ 'text', 'email' ], [], [ 1 ] ) );
 	}
 
 	/**
@@ -55,17 +65,19 @@ class WsFormTest extends TestCase {
 	 * Returns the reply address that the target saves. The fields get the IDs
 	 * 7, 8 and so on.
 	 *
-	 * @param string[] $types Field types.
-	 * @param string[] $email Recipients.
+	 * @param string[] $types    Field types.
+	 * @param string[] $email    Recipients.
+	 * @param int[]    $optional Indexes of the fields that are not required.
 	 * @return string
 	 */
-	private function reply_to( array $types, array $email ): string {
+	private function reply_to( array $types, array $email, array $optional = [] ): string {
 		$fields = [];
 
 		foreach ( $types as $index => $type ) {
 			$fields[] = (object) [
 				'id'   => $index + 7,
 				'type' => $type,
+				'meta' => (object) [ 'required' => in_array( $index, $optional, true ) ? '' : 'on' ],
 			];
 		}
 
