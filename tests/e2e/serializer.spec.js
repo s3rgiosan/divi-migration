@@ -13,6 +13,12 @@
  * valid and hold the same blocks, in the same order, as the editor's markup;
  * the block attributes are not compared.
  *
+ * A fixture spec with an `expected` key states its markup. The server markup
+ * must parse into the same blocks and attributes as that markup. The
+ * `[caption]` specs use it, because the plugin follows what WordPress prints
+ * for the shortcode, and the editor's own conversion is different. A caption
+ * that WordPress does not print becomes a paragraph after the image.
+ *
  * Environment:
  * - `WP_BASE_URL`: site URL.
  * - `WP_USERNAME`, `WP_PASSWORD`: an administrator (default `admin` / `password`).
@@ -228,9 +234,17 @@ test( 'server markup matches the block editor', async ( { page } ) => {
 				compared++;
 
 				const actual = parse( server[ index ] );
-				const expected = parse( window.diviMigrationReference( [ spec ] ) );
-				const invalidBlocks = invalid( actual );
-				const styled = keepsStyles( spec );
+				const stated = typeof spec.expected === 'string';
+				const expected = parse(
+					stated
+						? spec.expected
+						: window.diviMigrationReference( [ spec ] )
+				);
+				const invalidBlocks = [
+					...invalid( actual ),
+					...( stated ? invalid( expected ) : [] ),
+				];
+				const styled = ! stated && keepsStyles( spec );
 				const actualList = styled ? names( actual ) : flatten( actual );
 				const expectedList = styled
 					? names( expected )

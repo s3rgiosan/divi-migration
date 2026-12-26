@@ -514,7 +514,7 @@ See [skill/README.md](skill/README.md) to install it.
 
 `npm run test:gallery` runs the unit tests of the gallery tools (`tests/gallery/*.test.js`), and `npm run test:kit` the tests of the theme kit styles (`tests/kit/*.test.js`), with Node's test runner. The browser tests start headless Chromium and skip when it cannot.
 
-`tests/e2e/serializer.spec.js` checks the server markup against the block editor for a set of fabricated block specs: each must parse valid, into the same blocks and attributes as the editor's markup. It runs against an existing site with the plugin active:
+`tests/e2e/serializer.spec.js` checks the server markup against the block editor for a set of fabricated block specs: each must parse valid, into the same blocks and attributes as the editor's markup. A spec with an `expected` key is compared with that markup instead: the `[caption]` specs, which follow what WordPress prints. It runs against an existing site with the plugin active:
 
 ```bash
 npm install && npx playwright install chromium-headless-shell
