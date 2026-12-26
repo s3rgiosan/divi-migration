@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-26
+
+### Fixed
+
+- The end-to-end test passes again for `[caption]` shortcodes. Fixture specs can state their markup in an `expected` key, and the caption specs do. The converter's output does not change.
+
 ## [1.11.0] - 2026-12-25
 
 ### Added
@@ -440,7 +446,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.11.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.11.1...HEAD
+[1.11.1]: https://github.com/s3rgiosan/divi-migration/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/s3rgiosan/divi-migration/compare/1.10.2...1.11.0
 [1.10.2]: https://github.com/s3rgiosan/divi-migration/compare/1.10.1...1.10.2
 [1.10.1]: https://github.com/s3rgiosan/divi-migration/compare/1.10.0...1.10.1
