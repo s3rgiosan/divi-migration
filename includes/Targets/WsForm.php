@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
  * Each form is created once, from WS Form's JSON form definition, then
  * adjusted: the consent checkbox WS Form adds is removed, the submit button
  * gets its text and width, the success message is set, and the email action goes to
- * the form's addresses or is removed. The form ID per source key is kept in the
+ * the form's addresses, with the visitor's address for replies, or is removed. The form ID per source key is kept in the
  * `s3s_divi_migration_forms` option, so converting again reuses the form.
  *
  * WS Form checks the current user's capabilities: run WP-CLI with `--user`.
@@ -277,7 +277,7 @@ class WsForm implements FormTarget {
 
 	/**
 	 * Sets the success message, and points the email action at the form's
-	 * addresses or removes it.
+	 * addresses or removes it. A reply to the email goes to the visitor.
 	 *
 	 * @param object   $form_object WS Form form object.
 	 * @param FormData $form   Form.
@@ -315,6 +315,8 @@ class WsForm implements FormTarget {
 							$form->email
 						);
 					}
+
+					$data->meta->action_email_reply_to_email = $this->reply_to( $form_object );
 					break;
 				case 'message':
 					if ( '' !== $form->success ) {
@@ -335,5 +337,29 @@ class WsForm implements FormTarget {
 		$meta->object    = 'form';
 		$meta->parent_id = $form_object->id;
 		$meta->db_update_from_object( (object) [ 'action' => $action ] );
+	}
+
+	/**
+	 * Returns the WS Form variable for the value of the form's last required
+	 * email field, or an empty string when the form has none. Divi takes the
+	 * reply address from the same field.
+	 *
+	 * @param object $form_object WS Form form object.
+	 * @return string
+	 */
+	private function reply_to( object $form_object ): string {
+		$reply_to = '';
+
+		foreach ( $form_object->groups as $group ) {
+			foreach ( $group->sections as $section ) {
+				foreach ( $section->fields as $field ) {
+					if ( 'email' === $field->type && ! empty( $field->meta->required ) ) {
+						$reply_to = '#field(' . (int) $field->id . ')';
+					}
+				}
+			}
+		}
+
+		return $reply_to;
 	}
 }

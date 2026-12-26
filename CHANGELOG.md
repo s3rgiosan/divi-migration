@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The email of a converted contact form has the visitor's address as Reply-To, from the last required email field, as on Divi. A form with no required email field has no Reply-To. A form that an earlier version created keeps its settings: set the reply address in WS Form, or delete the form and convert again.
+
 ## [1.11.1] - 2026-12-26
 
 ### Fixed
