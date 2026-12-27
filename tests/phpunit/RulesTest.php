@@ -2041,9 +2041,9 @@ class RulesTest extends WP_UnitTestCase {
 		$plain  = $this->slides( '[et_pb_slider][et_pb_slide heading="Lorem"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
 		$own    = $this->slides( '[et_pb_slider][et_pb_slide ' . $image . ' text_orientation="right"]Dolor[/et_pb_slide][/et_pb_slider]' )[0];
 
-		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-bottom is-divi-slide-image-on-phone has-divi-dark-layout', $wide['attributes']['className'] );
-		$this->assertSame( 'is-divi-slide-with-image is-divi-slide-image-stacked has-divi-dark-layout', $narrow['attributes']['className'] );
-		$this->assertSame( 'has-divi-dark-layout', $plain['attributes']['className'] );
+		$this->assertSame( 'is-divi-slide is-divi-slide-with-image is-divi-slide-image-bottom is-divi-slide-image-on-phone has-divi-dark-layout', $wide['attributes']['className'] );
+		$this->assertSame( 'is-divi-slide is-divi-slide-with-image is-divi-slide-image-stacked has-divi-dark-layout', $narrow['attributes']['className'] );
+		$this->assertSame( 'is-divi-slide has-divi-dark-layout', $plain['attributes']['className'] );
 
 		$heading = $this->find( $wide['innerBlocks'], 'core/heading' )[0]['attributes']['style'];
 		$buttons = $this->find( $wide['innerBlocks'], 'core/buttons' )[0]['attributes'];

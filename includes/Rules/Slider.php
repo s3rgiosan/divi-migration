@@ -153,6 +153,12 @@ class Slider extends Module implements Covered, Targeted {
 	const TABLET_TEXT_COLUMNS = [ '1_2', '3_5', '1_3', '2_5', '1_4', '1_5', '1_6' ];
 
 	/**
+	 * Class of a slide with content. The theme kit animates the text and the
+	 * image of these slides.
+	 */
+	const SLIDE_CLASS = 'is-divi-slide';
+
+	/**
 	 * Class of the group that holds the text of a slide with an image.
 	 */
 	const TEXT_BOX_CLASS = 'is-divi-slide-text';
@@ -360,6 +366,10 @@ class Slider extends Module implements Covered, Targeted {
 		// Divi's dark background layout sets light text on the slide, and the theme kit class makes its title white.
 		$layout  = $merged->attr( 'background_layout', 'dark' );
 		$classes = self::image_classes( $merged, $slider, $converter->column_types(), $converter->settings );
+
+		if ( [] !== $blocks ) {
+			$classes = trim( self::SLIDE_CLASS . ' ' . $classes );
+		}
 
 		if ( [] !== $blocks && 'dark' === $layout ) {
 			$style_attribute['color']['text'] ??= $converter->presets->color( '#ffffff' );

@@ -48,17 +48,20 @@
  * The text of the active slide moves up and fades in 0.9s after the slide
  * starts to show. An image beside the text comes in from the left before it.
  * The first slide has the same animation before the carousel starts, so its
- * content does not show and then disappear.
+ * content does not show and then disappear. Only slides of a converted slider
+ * have the class `is-divi-slide`, so gallery images and other carousels show
+ * at once. In the editor, every block has the class
+ * `block-editor-block-list__block`, and the content of a slide does not move.
  */
 @media (prefers-reduced-motion: no-preference) {
 
-	.wp-block-outstand-carousel .splide__slide.is-active > *,
-	.wp-block-outstand-carousel:not(.is-initialized) .splide__slide:first-child > * {
+	.wp-block-outstand-carousel .is-divi-slide.is-active:not(.block-editor-block-list__block) > *,
+	.wp-block-outstand-carousel:not(.is-initialized) .is-divi-slide:first-child:not(.block-editor-block-list__block) > * {
 		animation: divi-compat-slide-text 0.7s ease-in-out 0.9s both;
 	}
 
-	.wp-block-outstand-carousel .splide__slide.is-active.is-divi-slide-with-image > .wp-block-image,
-	.wp-block-outstand-carousel:not(.is-initialized) .splide__slide.is-divi-slide-with-image:first-child > .wp-block-image {
+	.wp-block-outstand-carousel .is-divi-slide-with-image.is-divi-slide.is-active:not(.block-editor-block-list__block) > .wp-block-image,
+	.wp-block-outstand-carousel:not(.is-initialized) .is-divi-slide-with-image.is-divi-slide:first-child:not(.block-editor-block-list__block) > .wp-block-image {
 		animation: divi-compat-slide-image 0.7s ease-in-out 0.6s both;
 	}
 }
