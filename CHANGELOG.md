@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-27
+
 ### Added
 
 - Theme kit: the new `PageLinks` module redirects the old page links of a post list, such as `/blog/page/2/`, to the same page of the converted list. They showed the first page before. Run `theme-kit` again to get it, or copy `PageLinks.php` and add it to `Kit.php`.
@@ -540,7 +542,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.13.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.14.0...HEAD
+[1.14.0]: https://github.com/s3rgiosan/divi-migration/compare/1.13.1...1.14.0
 [1.13.1]: https://github.com/s3rgiosan/divi-migration/compare/1.13.0...1.13.1
 [1.13.0]: https://github.com/s3rgiosan/divi-migration/compare/1.12.0...1.13.0
 [1.12.0]: https://github.com/s3rgiosan/divi-migration/compare/1.11.2...1.12.0
