@@ -296,6 +296,31 @@ class SiteTest extends TestCase {
 	}
 
 	/**
+	 * With `--skip-verification-tag`, the command does not print head code that
+	 * holds only the verification tag. It prints all other code in full.
+	 *
+	 * @return void
+	 */
+	public function test_site_command_skips_the_verification_tag(): void {
+		$tag    = '<meta name="google-site-verification" content="example-token" />';
+		$prints = function ( array $options, array $flags = [ 'skip-verification-tag' => true ] ): bool {
+			WP_CLI::reset();
+			update_option( 'et_divi', $options );
+			$this->command( 'site', [], [ 'theme' => self::DIVI_THEME ] + $flags );
+
+			return [] !== preg_grep( '/^Move this/', $this->messages( 'log' ) );
+		};
+
+		$this->assertFalse( $prints( [ 'divi_integration_head' => $tag ] ) );
+		$this->assertFalse( $prints( [ 'divi_integration_head' => "<!-- Lorem -->\n{$tag}\n" ] ) );
+		$this->assertTrue( $prints( [ 'divi_integration_head' => $tag ], [] ) );
+		$this->assertTrue( $prints( [ 'divi_integration_head' => $tag . '<script>lorem();</script>' ] ) );
+		$this->assertTrue( $prints( [ 'divi_integration_head' => $tag . $tag ] ) );
+		$this->assertTrue( $prints( [ 'divi_integration_head' => '<meta name="lorem" content="ipsum">' ] ) );
+		$this->assertTrue( $prints( [ 'divi_integration_body' => $tag ] ) );
+	}
+
+	/**
 	 * With `--menus=navigation`, each menu is copied into a Navigation post,
 	 * and running the command again updates the same post.
 	 *

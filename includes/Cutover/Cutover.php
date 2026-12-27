@@ -898,14 +898,19 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * @return void
 	 */
 	private function convert_site( string $map ): void {
-		$theme = '--theme=' . $this->config['old_theme'];
+		$args = [ 'divi-migration', 'site', '--theme=' . $this->config['old_theme'], $map ];
+
+		// Step 10 copies the verification token, so its tag needs no hand work.
+		if ( '' !== $this->config['verification_option'] ) {
+			$args[] = '--skip-verification-tag';
+		}
 
 		if ( $this->dry_run ) {
-			$this->log->line( "[dry-run] would run: wp divi-migration site {$theme} {$map}" );
+			$this->log->line( '[dry-run] would run: wp ' . implode( ' ', $args ) );
 			return;
 		}
 
-		$code = $this->wp( [ 'divi-migration', 'site', $theme, $map ], true );
+		$code = $this->wp( $args, true );
 		$file = "{$this->log_dir}/site-output-{$this->ts}.txt";
 		$this->write_file( $file, trim( $this->out . "\n" . $this->err ) . "\n" );
 
@@ -928,7 +933,7 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 		if ( 0 !== $code ) {
 			$this->stop( "The site command failed with exit code {$code}. The full output is in {$file}." );
 		}
-		$this->log->line( "The full output (with the verification token) is in {$file}." );
+		$this->log->line( "The full output (with any integration code) is in {$file}." );
 	}
 
 	/**

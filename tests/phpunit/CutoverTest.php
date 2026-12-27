@@ -513,6 +513,29 @@ class CutoverTest extends TestCase {
 	}
 
 	/**
+	 * `site` skips the verification tag only when step 10 copies its token.
+	 *
+	 * @return void
+	 */
+	public function test_site_skips_the_verification_tag_for_step_10(): void {
+		$dir = $this->log_dir();
+
+		try {
+			foreach ( [ '' => false, 'example_option' => true ] as $option => $skips ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+				WP_CLI::reset();
+
+				$cutover = new Cutover( Config::normalize( [ 'verification_option' => $option ] + self::MINIMAL ), [], 'admin', 1 );
+				$this->set_private( $cutover, 'log_dir', $dir );
+				( new ReflectionMethod( $cutover, 'convert_site' ) )->invoke( $cutover, '--map=/srv/site/map.json' );
+
+				$this->assertSame( $skips, str_contains( implode( "\n", WP_CLI::$commands ), '--skip-verification-tag' ) );
+			}
+		} finally {
+			$this->remove_directory( $dir );
+		}
+	}
+
+	/**
 	 * `--skip-convert-check` skips the dry pass of a real run.
 	 *
 	 * @return void
