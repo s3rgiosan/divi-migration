@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-27
+
 ### Added
 
 - `cleanup` stops before it deletes Divi data while posts still hold Divi shortcodes. `--allow-divi-content` skips the check.
@@ -513,7 +515,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.12.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.13.0...HEAD
+[1.13.0]: https://github.com/s3rgiosan/divi-migration/compare/1.12.0...1.13.0
 [1.12.0]: https://github.com/s3rgiosan/divi-migration/compare/1.11.2...1.12.0
 [1.11.2]: https://github.com/s3rgiosan/divi-migration/compare/1.11.1...1.11.2
 [1.11.1]: https://github.com/s3rgiosan/divi-migration/compare/1.11.0...1.11.1
