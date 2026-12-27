@@ -39,6 +39,7 @@ class Plugin {
 		$modules = [
 			new CLI(),
 			new Gallery\Command(),
+			new Cutover\Maintenance(),
 		];
 
 		foreach ( $modules as $module ) {

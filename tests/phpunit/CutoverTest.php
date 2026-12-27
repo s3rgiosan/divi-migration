@@ -6,6 +6,7 @@ use InvalidArgumentException;
 use S3S\WP\DiviMigration\Cutover\Config;
 use S3S\WP\DiviMigration\Cutover\Cutover;
 use S3S\WP\DiviMigration\Cutover\Log;
+use S3S\WP\DiviMigration\Cutover\Maintenance;
 use S3S\WP\DiviMigration\Cutover\Options;
 use ReflectionMethod;
 use ReflectionProperty;
@@ -344,6 +345,112 @@ class CutoverTest extends TestCase {
 
 			$this->assertNotContains( [ 'log', '== Option check ==' ], WP_CLI::$messages );
 		}
+	}
+
+	/**
+	 * The database export keeps emoji, also with DB_CHARSET `utf8`.
+	 *
+	 * @return void
+	 */
+	public function test_export_uses_utf8mb4(): void {
+		$cutover = new Cutover( Config::normalize( self::MINIMAL ), [ 'dry_run' => true ], 'admin', 1 );
+
+		( new ReflectionMethod( $cutover, 'step_1' ) )->invoke( $cutover );
+
+		$this->assertMatchesRegularExpression( '/would run: wp db export \S+\.sql --default-character-set=utf8mb4$/m', implode( "\n", array_column( WP_CLI::$messages, 1 ) ) );
+	}
+
+	/**
+	 * Visitors do not see the site from step 5 to the end of step 8, or after
+	 * a stop between them. A dry run hides nothing.
+	 *
+	 * @return void
+	 */
+	public function test_site_is_hidden_while_the_content_is_not_converted(): void {
+		$hidden = function ( bool $dry_run ): array {
+			$cutover = new Cutover( Config::normalize( self::MINIMAL ), [ 'dry_run' => $dry_run ], 'admin', 1 );
+			$steps   = [];
+
+			for ( $step = 1; $step <= Cutover::LAST_STEP; $step++ ) {
+				( new ReflectionMethod( $cutover, 'set_visibility' ) )->invoke( $cutover, $step );
+
+				if ( Maintenance::is_on() ) {
+					$steps[] = $step;
+				}
+			}
+
+			return $steps;
+		};
+
+		$this->assertSame( [], $hidden( true ) );
+		$this->assertSame( [ 5, 6, 7, 8 ], $hidden( false ) );
+
+		Maintenance::start();
+
+		try {
+			$this->call_stop( new Cutover( Config::normalize( self::MINIMAL ), [], 'admin', 1 ) );
+		} catch ( WP_CLI_Halt $halt ) {
+			$this->assertSame( 1, $halt->exit_code );
+		}
+
+		$this->assertTrue( Maintenance::is_on() );
+		$this->assertStringContainsString( 'wp option delete ' . Maintenance::OPTION, implode( "\n", array_column( WP_CLI::$messages, 1 ) ) );
+	}
+
+	/**
+	 * The maintenance page has status 503. Administrators see the site, and
+	 * the page ends by itself.
+	 *
+	 * @return void
+	 */
+	public function test_maintenance_page(): void {
+		$status = null;
+
+		add_filter(
+			'wp_die_handler',
+			function () use ( &$status ) {
+				return function ( $message, $title, $args ) use ( &$status ): void {
+					$status = $args['response'];
+				};
+			}
+		);
+
+		$request = function () use ( &$status ): ?int {
+			$status = null;
+			( new Maintenance() )->show();
+
+			return $status;
+		};
+
+		$this->assertSame( 0, has_action( 'template_redirect', [ $this->maintenance_module(), 'show' ] ) );
+		$this->assertNull( $request() );
+
+		Maintenance::start();
+		$this->assertSame( 503, $request() );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->assertNull( $request() );
+
+		wp_set_current_user( 0 );
+		update_option( Maintenance::OPTION, time() - 1 );
+		$this->assertNull( $request() );
+	}
+
+	/**
+	 * Returns the maintenance module that the plugin registered.
+	 *
+	 * @return Maintenance|null
+	 */
+	private function maintenance_module(): ?Maintenance {
+		global $wp_filter;
+
+		foreach ( $wp_filter['template_redirect']->callbacks[0] ?? [] as $callback ) {
+			if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Maintenance ) {
+				return $callback['function'][0];
+			}
+		}
+
+		return null;
 	}
 
 	/**

@@ -62,6 +62,115 @@ class WsFormTest extends TestCase {
 	}
 
 	/**
+	 * The fields and the button get their widths in the second breakpoint of
+	 * the active framework, and the consent checkbox goes. WS Form has no
+	 * `breakpoint_framework()` method here.
+	 *
+	 * @return void
+	 */
+	public function test_fields_get_their_widths(): void {
+		$field  = fn( int $id, string $type ) => (object) [
+			'id'    => $id,
+			'type'  => $type,
+			'label' => 'Lorem',
+			'meta'  => (object) [],
+		];
+		$source = fn( string $type, float $width ) => [
+			'label' => 'Lorem',
+			'type'  => $type,
+			'width' => $width,
+		];
+		$form   = new FormData( 'contact:1', 'Contact', [ $source( 'text', 0.5 ), $source( 'checkbox', 0.5 ), $source( 'textarea', 1 ) ], 'Send', '', [] );
+
+		$form->submit_width = 0.25;
+
+		$fields = [ $field( 1, 'text' ), $field( 2, 'checkbox' ), $field( 3, 'textarea' ), $field( 4, 'checkbox' ), $field( 5, 'submit' ) ];
+
+		\WS_Form_Field::$fields = [];
+
+		( new ReflectionMethod( WsForm::class, 'adjust_fields' ) )->invoke(
+			new WsForm(),
+			(object) [
+				'id'     => 3,
+				'groups' => [ (object) [ 'sections' => [ (object) [ 'fields' => $fields ] ] ] ],
+			],
+			$form
+		);
+
+		$widths = array_map( fn( ?object $saved ) => null === $saved ? 'deleted' : ( $saved->meta->breakpoint_size_50 ?? '' ), \WS_Form_Field::$fields );
+
+		$this->assertSame(
+			[
+				1 => '12',
+				2 => '12',
+				3 => '',
+				4 => 'deleted',
+				5 => '6',
+			],
+			$widths
+		);
+		$this->assertSame( 'Send', \WS_Form_Field::$fields[5]->label );
+	}
+
+	/**
+	 * A form whose option entry is gone is found by the source key that it
+	 * keeps, without the forms in the trash, and the option gets its ID again.
+	 *
+	 * @return void
+	 */
+	public function test_form_is_found_again_without_the_option(): void {
+		global $wpdb;
+
+		$target = new WsForm();
+
+		$remember = new ReflectionMethod( $target, 'remember' );
+		$remember->invoke( $target, 3, 'contact:1' );
+
+		$meta = (array) \WS_Form_Meta::$saved;
+
+		// phpcs:disable WordPress.DB -- The tables of WS Form exist only in this test.
+		$wpdb->query( "CREATE TEMPORARY TABLE {$wpdb->prefix}wsf_form ( id int, status varchar(20) )" );
+		$wpdb->query( "CREATE TEMPORARY TABLE {$wpdb->prefix}wsf_form_meta ( parent_id int, meta_key varchar(191), meta_value longtext )" );
+
+		foreach ( [
+			2 => 'trash',
+			3 => 'publish',
+			4 => 'publish',
+		] as $id => $status ) {
+			$wpdb->insert(
+				$wpdb->prefix . 'wsf_form',
+				[
+					'id'     => $id,
+					'status' => $status,
+				]
+			);
+			$wpdb->insert(
+				$wpdb->prefix . 'wsf_form_meta',
+				[
+					'parent_id'  => $id,
+					'meta_key'   => array_key_first( $meta ),
+					'meta_value' => reset( $meta ),
+				]
+			);
+		}
+
+		try {
+			delete_option( WsForm::OPTION );
+
+			$form = new FormData( 'contact:1', 'Contact', [], 'Send', '', [] );
+
+			$this->assertSame( '3', $target->build( $form, false )['attributes']['form_id'] );
+			$this->assertFalse( get_option( WsForm::OPTION ) );
+			$this->assertSame( '3', $target->build( $form )['attributes']['form_id'] );
+			$this->assertSame( [ 'contact:1' => 3 ], get_option( WsForm::OPTION ) );
+			$this->assertSame( '', $target->build( new FormData( 'contact:2', 'Contact', [], 'Send', '', [] ), false )['attributes']['form_id'] ?? '' );
+		} finally {
+			$wpdb->query( "DROP TEMPORARY TABLE {$wpdb->prefix}wsf_form, {$wpdb->prefix}wsf_form_meta" );
+		}
+		// phpcs:enable WordPress.DB
+	}
+
+	/**
 	 * Returns the reply address that the target saves. The fields get the IDs
 	 * 7, 8 and so on.
 	 *

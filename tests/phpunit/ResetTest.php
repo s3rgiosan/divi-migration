@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Content;
+use S3S\WP\DiviMigration\Cutover\Fixes;
 
 /**
  * Tests the round trip through `convert` and `reset` for content that the
@@ -202,6 +203,49 @@ class ResetTest extends TestCase {
 		$this->assertSame( 'Restored 1 of 1 posts.', $this->reset_posts( [ $id ], [ 'force' => true ] ) );
 		$this->assertSame( self::DIVI, $this->stored_content( $id ) );
 		$this->assertFalse( $this->has_backup( $id ) );
+	}
+
+	/**
+	 * `reset` restores a post that the site fixes of the cutover changed, and
+	 * `convert` still skips it. An edit before or after a fix keeps the post.
+	 *
+	 * @return void
+	 */
+	public function test_reset_restores_a_post_that_the_fixes_changed(): void {
+		$fix  = function ( int $id, string $from, string $to ): void {
+			$fixes = new Fixes( false );
+			$fixes->update( $id, str_replace( $from, $to, $this->stored_content( $id ) ), 'lorem' );
+		};
+		$edit = function ( int $id ): void {
+			wp_update_post(
+				[
+					'ID'           => $id,
+					'post_content' => wp_slash( $this->stored_content( $id ) . '<!-- wp:paragraph --><p>Edited.</p><!-- /wp:paragraph -->' ),
+				]
+			);
+		};
+
+		[ $fixed, $edited_first, $edited_last ] = [ $this->insert_post( self::DIVI ), $this->insert_post( self::DIVI ), $this->insert_post( self::DIVI ) ];
+
+		$this->convert( [ $fixed, $edited_first, $edited_last ] );
+
+		$edit( $edited_first );
+
+		foreach ( [ $fixed, $edited_first, $edited_last ] as $id ) {
+			$fix( $id, 'Lorem ipsum dolor', 'Dolor' );
+			$fix( $id, 'Dolor sit', 'Sit' );
+			$this->assertStringContainsString( 'Sit amet.', $this->stored_content( $id ) );
+		}
+
+		$edit( $edited_last );
+
+		$this->assertSame( 'skipped: edited after conversion', $this->convert( [ $fixed ] )[ $fixed ] );
+		$this->assertSame( 'Restored 1 of 3 posts.', $this->reset_posts( [ $fixed, $edited_first, $edited_last ] ) );
+		$this->assertSame( self::DIVI, $this->stored_content( $fixed ) );
+		$this->assert_reset( $fixed );
+		$this->assertFalse( metadata_exists( 'post', $fixed, Content::FIX_HASH_META ) );
+		$this->assertTrue( $this->has_backup( $edited_first ) );
+		$this->assertTrue( $this->has_backup( $edited_last ) );
 	}
 
 	/**

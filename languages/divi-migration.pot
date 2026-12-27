@@ -43,6 +43,14 @@ msgstr ""
 msgid "read more"
 msgstr ""
 
+#: includes/Cutover/Maintenance.php:78
+msgid "Briefly unavailable for scheduled maintenance. Check back in a minute."
+msgstr ""
+
+#: includes/Cutover/Maintenance.php:79
+msgid "Maintenance"
+msgstr ""
+
 #: includes/Rules/Map.php:261
 msgid "Map"
 msgstr ""

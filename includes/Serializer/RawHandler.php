@@ -746,7 +746,7 @@ final class RawHandler {
 			'rel'             => $figure_link?->getAttribute( 'rel' ),
 			'linkClass'       => $figure_link?->getAttribute( 'class' ),
 			'linkTarget'      => $figure_link?->getAttribute( 'target' ),
-			'align'           => $has_align ? $align[1] : null,
+			'align'           => $has_align ? $align[1] : ( ! $caption instanceof DOMElement && $this->is_centered( $image ) ? 'center' : null ),
 			'id'              => $has_id ? (int) $id[1] : null,
 			'linkDestination' => $has_link_href ? 'custom' : null,
 			'anchor'          => $figure->getAttribute( 'id' ),
@@ -757,6 +757,25 @@ final class RawHandler {
 		];
 
 		return Spec::block( 'core/image', array_filter( $attributes, fn( $value ) => null !== $value && '' !== $value ) );
+	}
+
+	/**
+	 * Whether an element's inline style centers it: a block with automatic
+	 * side margins. The margins do nothing on an inline element.
+	 *
+	 * @param DOMElement $node Element.
+	 * @return bool
+	 */
+	private function is_centered( DOMElement $node ): bool {
+		$declarations = array_map( 'strtolower', $this->declarations( $node->getAttribute( 'style' ) ) );
+
+		if ( ! in_array( $declarations['display'] ?? '', [ 'block', 'flex', 'grid', 'table' ], true ) || 'none' !== ( $declarations['float'] ?? 'none' ) ) {
+			return false;
+		}
+
+		$sides = $this->box( $declarations['margin'] ?? '0' );
+
+		return 'auto' === ( $declarations['margin-left'] ?? $sides['left'] ) && 'auto' === ( $declarations['margin-right'] ?? $sides['right'] );
 	}
 
 	/**
@@ -1477,6 +1496,9 @@ final class RawHandler {
 				} else {
 					$styles[] = 'color:' . $declarations['color'];
 				}
+			} else {
+				// Browsers give `<mark>` black text.
+				$styles[] = 'color:inherit';
 			}
 
 			$mark = $span->ownerDocument->createElement( 'mark' );

@@ -31,6 +31,12 @@ class Content {
 	const MARKUP_HASH_META = '_s3s_divi_migration_markup_hash';
 
 	/**
+	 * Meta key for the MD5 hash of the content that the last site fix of the
+	 * cutover saved.
+	 */
+	const FIX_HASH_META = '_s3s_divi_migration_fix_hash';
+
+	/**
 	 * Divi's meta key that turns the builder on for a post.
 	 */
 	const DIVI_BUILDER_META = '_et_pb_use_builder';
@@ -122,6 +128,30 @@ class Content {
 	}
 
 	/**
+	 * Whether the current content of a converted post is what the last site
+	 * fix of the cutover saved.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	public static function is_fixed( WP_Post $post ): bool {
+		$hash = get_post_meta( $post->ID, self::FIX_HASH_META, true );
+
+		return is_string( $hash ) && md5( $post->post_content ) === $hash;
+	}
+
+	/**
+	 * Marks the saved content of a post as the work of a site fix, so that a
+	 * reset does not take it for an edit.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return void
+	 */
+	public static function mark_fixed( WP_Post $post ): void {
+		update_post_meta( $post->ID, self::FIX_HASH_META, md5( (string) get_post_field( 'post_content', $post->ID, 'raw' ) ) );
+	}
+
+	/**
 	 * Backs up a post's current content when it has no backup yet.
 	 *
 	 * @param WP_Post $post Post.
@@ -163,6 +193,7 @@ class Content {
 
 		update_post_meta( $post->ID, self::CONVERTED_META, gmdate( 'c' ) );
 		update_post_meta( $post->ID, self::MARKUP_HASH_META, md5( $saved ) );
+		delete_post_meta( $post->ID, self::FIX_HASH_META );
 
 		if ( ! $classic ) {
 			if ( ! $is_legacy && ! metadata_exists( 'post', $post->ID, self::BUILDER_BACKUP_META ) ) {
@@ -290,6 +321,7 @@ class Content {
 		delete_post_meta( $post->ID, self::BACKUP_META );
 		delete_post_meta( $post->ID, self::CONVERTED_META );
 		delete_post_meta( $post->ID, self::MARKUP_HASH_META );
+		delete_post_meta( $post->ID, self::FIX_HASH_META );
 
 		self::restore_builder_meta( $post, $backup );
 		PageLayout::restore( $post );

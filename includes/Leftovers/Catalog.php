@@ -137,7 +137,7 @@ class Catalog {
 			'label'     => 'Divi Migration data',
 			'product'   => self::BACKUP,
 			'post_meta' => [ '_s3s_divi_migration_*' ],
-			'option'    => [ 's3s_divi_migration_forms' ],
+			'option'    => [ 's3s_divi_migration_forms', 's3s_divi_migration_maintenance' ],
 		],
 	];
 

@@ -13,7 +13,9 @@ defined( 'ABSPATH' ) || exit;
  * adjusted: the consent checkbox WS Form adds is removed, the submit button
  * gets its text and width, the success message is set, and the email action goes to
  * the form's addresses, with the visitor's address for replies, or is removed. The form ID per source key is kept in the
- * `s3s_divi_migration_forms` option, so converting again reuses the form.
+ * `s3s_divi_migration_forms` option, so converting again reuses the form. The
+ * form keeps the key too, so a form whose option entry is gone is found again,
+ * such as after a database restore that leaves WS Form's tables in place.
  *
  * WS Form checks the current user's capabilities: run WP-CLI with `--user`.
  */
@@ -23,6 +25,11 @@ class WsForm implements FormTarget {
 	 * Option that holds the WS Form form ID per source form key.
 	 */
 	const OPTION = 's3s_divi_migration_forms';
+
+	/**
+	 * WS Form form meta key that holds the source form key.
+	 */
+	const KEY_META = 's3s_divi_migration_key';
 
 	/**
 	 * Why the last form could not be created.
@@ -52,10 +59,10 @@ class WsForm implements FormTarget {
 		$form_id = is_int( $saved ) || ( is_string( $saved ) && ctype_digit( $saved ) ) ? (int) $saved : 0;
 
 		if ( ! $this->exists( $form_id ) ) {
-			$form_id = 0;
+			$form_id = $this->find( $form->key );
 
 			if ( $create ) {
-				$form_id = $this->create( $form );
+				$form_id = 0 !== $form_id ? $form_id : $this->create( $form );
 
 				if ( 0 === $form_id ) {
 					return null;
@@ -96,6 +103,38 @@ class WsForm implements FormTarget {
 	}
 
 	/**
+	 * Returns the ID of the first form that holds a source form key and is not
+	 * in the trash, or 0 when there is none.
+	 *
+	 * @param string $key Source form key.
+	 * @return int
+	 */
+	private function find( string $key ): int {
+		global $wpdb;
+
+		if ( ! class_exists( 'WS_Form_Meta' ) ) {
+			return 0;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- WS Form keeps forms in its own tables.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT form.id FROM {$wpdb->prefix}wsf_form AS form INNER JOIN {$wpdb->prefix}wsf_form_meta AS meta ON meta.parent_id = form.id WHERE meta.meta_key = %s AND meta.meta_value = %s AND form.status <> 'trash' ORDER BY form.id LIMIT 1", self::KEY_META, $key ) );
+	}
+
+	/**
+	 * Keeps the source form key on a form.
+	 *
+	 * @param int    $form_id Form ID.
+	 * @param string $key     Source form key.
+	 * @return void
+	 */
+	private function remember( int $form_id, string $key ): void {
+		$meta            = new \WS_Form_Meta();
+		$meta->object    = 'form';
+		$meta->parent_id = $form_id;
+		$meta->db_update_from_object( (object) [ self::KEY_META => $key ] );
+	}
+
+	/**
 	 * Creates and publishes a form, and returns its ID, or 0 on failure.
 	 *
 	 * @param FormData $form Form.
@@ -119,6 +158,7 @@ class WsForm implements FormTarget {
 
 			$this->adjust_fields( $form_object, $form );
 			$this->adjust_actions( $form_object, $form );
+			$this->remember( $form_id, $form->key );
 
 			$ws_form->db_publish();
 		} catch ( \Throwable $exception ) {
@@ -145,7 +185,20 @@ class WsForm implements FormTarget {
 	 * @return array{0: int|null, 1: int}
 	 */
 	private function grid(): array {
-		$config      = ( new \WS_Form_Form_AI() )->breakpoint_framework();
+		$creator = new \WS_Form_Form_AI();
+
+		// Not all WS Form versions have the method.
+		if ( method_exists( $creator, 'breakpoint_framework' ) ) {
+			$config = $creator->breakpoint_framework();
+		} else {
+			$framework = \WS_Form_Common::option_get( 'framework', 'ws-form' );
+			$types     = \WS_Form_Config::get_frameworks()['types'];
+			$config    = [
+				'breakpoints'  => $types[ $framework ]['breakpoints'] ?? [],
+				'column_count' => \WS_Form_Common::option_get( 'framework_column_count', 12 ),
+			];
+		}
+
 		$breakpoints = (array) $config['breakpoints'];
 
 		ksort( $breakpoints );
@@ -179,15 +232,13 @@ class WsForm implements FormTarget {
 	 * @return array
 	 */
 	private function definition( FormData $form ): array {
-		$fields         = [];
-		[ $breakpoint ] = $this->grid();
+		$fields = [];
 
 		foreach ( array_values( $form->fields ) as $index => $field ) {
 			$meta = array_filter(
 				[
 					'required'    => ! empty( $field['required'] ) ? 'on' : '',
 					'placeholder' => (string) ( $field['placeholder'] ?? '' ),
-					'widths'      => null !== $breakpoint && (float) ( $field['width'] ?? 1 ) < 1 ? [ (string) $breakpoint => (float) $field['width'] ] : null,
 					'options'     => array_map(
 						fn( string $option ) => [
 							'value' => $option,
@@ -226,8 +277,8 @@ class WsForm implements FormTarget {
 	}
 
 	/**
-	 * Removes the consent checkbox WS Form adds, names the submit button, and
-	 * hides the labels when placeholders name the fields.
+	 * Removes the consent checkbox WS Form adds, names the submit button, sets
+	 * the widths of the fields and the button, and hides the labels when placeholders name the fields.
 	 *
 	 * @param object   $form_object WS Form form object.
 	 * @param FormData $form   Form.
@@ -237,6 +288,8 @@ class WsForm implements FormTarget {
 		[ $breakpoint, $columns ] = $this->grid();
 
 		$checkboxes = count( array_filter( $form->fields, fn( array $field ) => 'checkbox' === $field['type'] ) );
+		$sources    = array_values( $form->fields );
+		$size       = fn( float $width ): string => (string) max( 1, (int) round( $columns * $width ) );
 
 		foreach ( $form_object->groups as $group ) {
 			foreach ( $group->sections as $section ) {
@@ -259,14 +312,25 @@ class WsForm implements FormTarget {
 						if ( null !== $breakpoint && $form->submit_width < 1 ) {
 							$size_key = 'breakpoint_size_' . $breakpoint;
 
-							$field->meta->$size_key = (string) max( 1, (int) round( $columns * $form->submit_width ) );
+							$field->meta->$size_key = $size( $form->submit_width );
 						}
 
 						if ( ! $form->submit_full ) {
 							$field->meta->class_field_full_button_remove = 'on';
 						}
-					} elseif ( ! $form->labels ) {
-						$field->meta->label_render = '';
+					} else {
+						$source = array_shift( $sources );
+						$width  = (float) ( $source['width'] ?? 1 );
+
+						if ( null !== $breakpoint && $width < 1 && $source['type'] === $field->type ) {
+							$size_key = 'breakpoint_size_' . $breakpoint;
+
+							$field->meta->$size_key = $size( $width );
+						}
+
+						if ( ! $form->labels ) {
+							$field->meta->label_render = '';
+						}
 					}
 
 					$ws_field->db_update_from_object( $field );

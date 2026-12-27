@@ -38,7 +38,7 @@ Sources in the Divi theme (`style.dev.css`): gutters, `.et_pb_gutters1` to `.et_
 
 Divi columns float, so the top margin of a module never collapses into the section. In a block theme it does: a module with a negative top margin pulls the section up, not the module. Give row Groups `display: flow-root`, so each row holds the margins of its modules.
 
-Percentage padding resolves against the section's width, which is the viewport. At wide screens Divi replaces it with a fixed px value. `functions.php` sets `$large_content_width = intval( $content_width * 1.25 )` and, from that viewport width up, row padding `intval( $large_content_width * $row_padding / 100 )` px and section padding `intval( $large_content_width * $section_padding / 100 )` px. At the default `content_width` of 1080 the cap is 1350 × 2 / 100 = 27px for rows and 1350 × 4 / 100 = 54px for sections. Use `min(2vw, 27px)` for rows and `min(4vw, 54px)` for sections, and recompute both when `content_width` is not 1080.
+Percentage padding resolves against the section's width, which is the viewport unless the section has its own width. At wide screens Divi replaces it with a fixed px value. `functions.php` sets `$large_content_width = intval( $content_width * 1.25 )` and, from that viewport width up, row padding `intval( $large_content_width * $row_padding / 100 )` px and section padding `intval( $large_content_width * $section_padding / 100 )` px. At the default `content_width` of 1080 the cap is 1350 × 2 / 100 = 27px for rows and 1350 × 4 / 100 = 54px for sections. Use `min(27px, max(2%, (100vw - 1349px) * 999))` for rows (2% of the section below a 1350px viewport, 27px from there) and `min(4vw, 54px)` for sections, and recompute both when `content_width` is not 1080.
 
 Put each variation's desktop values in a partial, `styles/<slug>.json` with `blockTypes`:
 
@@ -47,7 +47,7 @@ Put each variation's desktop values in a partial, `styles/<slug>.json` with `blo
   "version": 3, "slug": "row", "title": "Row",
   "blockTypes": [ "core/group", "core/columns" ],
   "styles": {
-    "spacing": { "padding": { "top": "min(2vw, 27px)", "bottom": "min(2vw, 27px)" } }
+    "spacing": { "padding": { "top": "min(27px, max(2%, (100vw - 1349px) * 999))", "bottom": "min(27px, max(2%, (100vw - 1349px) * 999))" } }
   }
 }
 ```

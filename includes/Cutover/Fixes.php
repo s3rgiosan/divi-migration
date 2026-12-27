@@ -131,6 +131,8 @@ class Fixes {
 	 * author lacks `edit_css`. So a fix saves the same markup with or without
 	 * `--user`.
 	 *
+	 * `reset` restores a post that only the conversion and the fixes changed.
+	 *
 	 * @param int    $post_id Post ID.
 	 * @param string $content New content.
 	 * @param string $note    What the fix changes, for the log.
@@ -150,11 +152,24 @@ class Fixes {
 		if ( $this->dry_run ) {
 			$this->contents[ $post_id ] = $content;
 		} else {
-			$post   = get_post( $post_id );
+			$post = get_post( $post_id );
+
+			// A post that someone edited after its conversion stays an edited post.
+			$is_ours = $post instanceof WP_Post && Content::is_converted( $post ) && ( ! Content::is_edited( $post ) || Content::is_fixed( $post ) );
+
 			$result = $post instanceof WP_Post ? self::save_as_author( $post, $content ) : 0;
 			if ( is_wp_error( $result ) || 0 === $result ) {
 				$reason = is_wp_error( $result ) ? $result->get_error_message() : 'the post does not exist';
 				throw new \RuntimeException( esc_html( "Post {$post_id} was not saved: {$reason}." ) );
+			}
+
+			if ( $is_ours ) {
+				Content::mark_fixed( $post );
+			}
+
+			$kept = Content::keep_dates_and_status( $post );
+			if ( is_wp_error( $kept ) ) {
+				throw new \RuntimeException( esc_html( "Post {$post_id} was saved, but: {$kept->get_error_message()}" ) );
 			}
 		}
 
