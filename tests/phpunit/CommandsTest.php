@@ -2,6 +2,7 @@
 
 namespace S3S\WP\DiviMigration\Tests;
 
+use S3S\WP\DiviMigration\Content;
 use S3S\WP\DiviMigration\DiviVersion;
 use WP_CLI;
 
@@ -811,5 +812,62 @@ class CommandsTest extends TestCase {
 		$this->files[] = $path;
 
 		return $path;
+	}
+
+	/**
+	 * The searches load posts in groups, not one query per post.
+	 *
+	 * @return void
+	 */
+	public function test_searches_do_not_query_each_post(): void {
+		global $wpdb;
+
+		$divi    = [];
+		$classic = [];
+
+		for ( $index = 0; $index < 15; $index++ ) {
+			$divi[]    = $this->insert_post( $this->divi_page( '[et_pb_text]<p>Lorem ipsum.</p>[/et_pb_text]' ) );
+			$classic[] = $this->insert_post( '<p>Lorem ipsum.</p>' );
+		}
+
+		$searches = [
+			'find'         => $divi,
+			'find_classic' => $classic,
+		];
+
+		foreach ( $searches as $method => $expected ) {
+			wp_cache_flush();
+
+			$before = $wpdb->num_queries;
+
+			$this->assertSame( $expected, Content::$method( [ 'post' ], [ 'publish' ] ) );
+			$this->assertLessThan( 10, $wpdb->num_queries - $before, $method );
+		}
+	}
+
+	/**
+	 * The object cache in memory is emptied after 100 posts, also when the
+	 * cache is external and has its own runtime flush.
+	 *
+	 * @return void
+	 */
+	public function test_runtime_cache_is_emptied_every_100_posts(): void {
+		$external = wp_using_ext_object_cache();
+
+		foreach ( [ false, true ] as $is_external ) {
+			wp_using_ext_object_cache( $is_external );
+			wp_cache_set( 'example', 'value', 'example' );
+
+			Content::flush_runtime_cache( 99 );
+			$kept = wp_cache_get( 'example', 'example' );
+
+			Content::flush_runtime_cache( 100 );
+			$flushed = wp_cache_get( 'example', 'example' );
+
+			wp_using_ext_object_cache( $external );
+
+			$this->assertSame( 'value', $kept );
+			$this->assertFalse( $flushed );
+		}
 	}
 }

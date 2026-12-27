@@ -8,7 +8,8 @@
  * Two sites: the source has Divi active, and the target has the block theme
  * active and the same plugin version. When the target was copied from the
  * source after a seed, its gallery pages are Divi content, and `convert`
- * converts them; otherwise the target gets its own seed first.
+ * converts them; otherwise the target gets its own seed first. The seed runs
+ * with `--allow-production`, so use this script on test sites only.
  *
  * One site: give the same URL and WP-CLI command for both, and the block
  * theme with `--theme`. The source capture runs with the active theme (Divi),
@@ -127,7 +128,7 @@ function step( name, callback ) {
  * @return {void}
  */
 function seed( command ) {
-	const counts = seedCounts( wp( command, [ 'divi-migration', 'gallery', 'seed', '--format=csv' ] ) );
+	const counts = seedCounts( wp( command, [ 'divi-migration', 'gallery', 'seed', '--allow-production', '--format=csv' ] ) );
 	const skipped = counts.skipped.length ? `; skipped: ${ counts.skipped.join( ', ' ) }` : '';
 
 	process.stdout.write( `${ counts.items } gallery items, ${ counts.created } created${ skipped }\n` );

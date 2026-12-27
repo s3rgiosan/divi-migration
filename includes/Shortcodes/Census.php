@@ -82,12 +82,8 @@ class Census {
 			]
 		);
 
-		$processed = 0;
-
-		foreach ( $ids as $id ) {
-			$this->add_text( (string) get_post_field( 'post_content', (int) $id, 'raw' ), (string) $id );
-
-			Content::flush_runtime_cache( ++$processed );
+		foreach ( Content::load_posts( array_map( 'intval', $ids ), false ) as $id => $post ) {
+			$this->add_text( $post instanceof \WP_Post ? $post->post_content : '', (string) $id );
 		}
 	}
 

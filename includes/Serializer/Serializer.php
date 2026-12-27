@@ -258,7 +258,7 @@ final class Serializer {
 			$has_delimiter = 1 === preg_match( RawHandler::BLOCK_DELIMITER, $content );
 
 			while ( $has_delimiter ) {
-				$content       = (string) preg_replace( RawHandler::BLOCK_DELIMITER, '', $content );
+				$content       = preg_replace( RawHandler::BLOCK_DELIMITER, '', $content ) ?? Html::strip_comments( $content );
 				$has_delimiter = 1 === preg_match( RawHandler::BLOCK_DELIMITER, $content );
 			}
 

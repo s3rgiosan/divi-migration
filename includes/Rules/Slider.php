@@ -666,7 +666,7 @@ class Slider extends Module implements Covered, Targeted {
 		if ( '' !== $image && 'off' !== $enable_image ) {
 			$size = $slide->attr( 'background_size', 'cover' );
 
-			$background['image']    = $image;
+			$background['image']    = self::css_url( $image );
 			$background['id']       = max( 0, attachment_url_to_postid( $image ) );
 			$background['position'] = Values::position( $slide->attr( 'background_position', 'center' ) );
 			$background['size']     = 'initial' === $size ? 'auto' : $size;

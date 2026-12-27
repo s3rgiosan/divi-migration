@@ -4,7 +4,7 @@ The gallery checks every converter rule against Divi in minutes: one page of fab
 
 ## What the gallery holds
 
-`wp divi-migration gallery seed` creates, on the site where it runs:
+`wp divi-migration gallery seed` creates, on the site where it runs (a site whose environment type is `production`, the WordPress default, needs `--allow-production`):
 
 - the page `dm-gallery` and, under it, one published page per fixture in the plugin's `gallery/fixtures/` folder (`dm-gallery/text`, `dm-gallery/button`, ...);
 - the placeholder media in `gallery/media/` (three images and a short video), in the media library, which the image, gallery and other modules show;
@@ -97,7 +97,7 @@ Use the two copies of the parity loop (`parity.md`, "Setup"): the Divi copy (sou
 1. On the source, with Divi active, create the gallery:
 
    ```bash
-   wp divi-migration gallery seed
+   wp divi-migration gallery seed --allow-production
    ```
 
 2. Capture the source:
@@ -109,7 +109,7 @@ Use the two copies of the parity loop (`parity.md`, "Setup"): the Divi copy (sou
 3. Convert the gallery on the target. When the target was copied from the source after step 1, the gallery pages are Divi content there, and the normal `wp divi-migration convert` run converts them with the rest. Otherwise seed the target, then convert only the gallery pages, with the block theme active and the same map as the site run:
 
    ```bash
-   wp divi-migration gallery seed
+   wp divi-migration gallery seed --allow-production
    ids=$(wp divi-migration gallery list --kind=page --format=ids) && wp divi-migration convert $ids --map=<file> --include-classic-editor-types --user=<admin>
    ```
 

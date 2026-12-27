@@ -807,11 +807,41 @@ class Converter {
 			return null;
 		}
 
+		$this->note_unpublished( $node->tag, $layout_id );
+
 		// The Library item's modules get their presets as the page's modules do.
 		$this->module_presets->apply( $merged );
 		Migrations::apply( $merged );
 
 		return $merged;
+	}
+
+	/**
+	 * Notes once that a global module's Library item is not published, so
+	 * content such as a draft, private or trashed text is in the converted
+	 * post.
+	 *
+	 * @param string $tag       Module tag.
+	 * @param int    $layout_id Library item ID.
+	 * @return void
+	 */
+	private function note_unpublished( string $tag, int $layout_id ): void {
+		$layout = get_post( $layout_id );
+
+		if ( ! $layout instanceof \WP_Post || 'publish' === $layout->post_status ) {
+			return;
+		}
+
+		$note = "global module {$layout_id}: Library item status is {$layout->post_status}";
+
+		// The report holds the note when another module already used the item.
+		foreach ( $this->report as $outcomes ) {
+			if ( isset( $outcomes[ $note ] ) ) {
+				return;
+			}
+		}
+
+		$this->note( $tag, $note );
 	}
 
 	/**
@@ -856,14 +886,14 @@ class Converter {
 			return '' === $trimmed ? [] : [ Spec::raw( $text ) ];
 		}
 
-		$text    = (string) preg_replace( [ self::STRAY_START_PATTERN, self::STRAY_END_PATTERN ], '', $text );
-		$visible = (string) preg_replace( self::BLANK_PATTERN, '', $text );
+		$text    = preg_replace( [ self::STRAY_START_PATTERN, self::STRAY_END_PATTERN ], '', $text ) ?? $text;
+		$visible = preg_replace( self::BLANK_PATTERN, '', $text ) ?? $text;
 
 		if ( '' === $visible ) {
 			return [];
 		}
 
-		$core              = (string) preg_replace( self::BLANK_EDGES_PATTERN, '', $text );
+		$core              = preg_replace( self::BLANK_EDGES_PATTERN, '', $text ) ?? $text;
 		$is_lone_shortcode = 1 === preg_match( self::LONE_SHORTCODE_PATTERN, $core );
 
 		return [ Spec::raw( $is_lone_shortcode ? '<p>' . $core . '</p>' : $text ) ];

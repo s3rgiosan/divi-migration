@@ -109,6 +109,13 @@ class Cutover {
 	private bool $skip_media;
 
 	/**
+	 * Whether a real run skips the dry pass of the builder content in step 8.
+	 *
+	 * @var bool
+	 */
+	private bool $skip_convert_check;
+
+	/**
 	 * Whether the preview processes of a dry run load the plugins of step 3.
 	 *
 	 * @var bool
@@ -224,7 +231,7 @@ class Cutover {
 	 * Sets up a run.
 	 *
 	 * @param array  $config   Site values, see Config::normalize().
-	 * @param array  $options  Options: dry_run, from, yes, skip_export, skip_media, preview_plugins, log_dir.
+	 * @param array  $options  Options: dry_run, from, yes, skip_export, skip_media, skip_convert_check, preview_plugins, log_dir.
 	 * @param string $login    Administrator login, hidden in the log.
 	 * @param int    $admin_id Administrator ID.
 	 */
@@ -239,7 +246,8 @@ class Cutover {
 		$this->skip_media  = ! empty( $options['skip_media'] );
 		$this->log_dir     = (string) ( $options['log_dir'] ?? '' );
 
-		$this->preview_plugins = ! empty( $options['preview_plugins'] );
+		$this->skip_convert_check = ! empty( $options['skip_convert_check'] );
+		$this->preview_plugins    = ! empty( $options['preview_plugins'] );
 	}
 
 	/**
@@ -720,7 +728,11 @@ class Cutover {
 		$preview = $this->dry_run ? $this->preview_spec( 7 ) : null;
 
 		$this->log->line( '-- 8b: builder content, dry run' );
-		$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, ...$include, $map, '--format=json' ], $preview );
+		if ( $this->skip_convert_check && ! $this->dry_run ) {
+			$this->log->line( 'Skipped (--skip-convert-check).' );
+		} else {
+			$this->convert_pass( 'builder dry run', true, [ '--dry-run', $builder, ...$include, $map, '--format=json' ], $preview );
+		}
 
 		$this->log->line( '-- 8c: builder content' );
 		if ( $this->dry_run ) {
@@ -879,7 +891,8 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * Runs the `site` command and keeps its full output in a file.
 	 *
 	 * The screen and the log get the output without the lines that can hold
-	 * integration code.
+	 * integration code. `site` prints that code last, so every line of its
+	 * output after the first code label is hidden.
 	 *
 	 * @param string $map `--map` argument.
 	 * @return void
@@ -897,8 +910,19 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 		$this->write_file( $file, trim( $this->out . "\n" . $this->err ) . "\n" );
 
 		$marker = "[integration code line hidden: see site-output-{$this->ts}.txt]";
-		foreach ( explode( "\n", trim( $this->out . "\n" . $this->err ) ) as $line ) {
-			$this->log->line( preg_match( '/verification|<meta|<script|integration/i', $line ) ? $marker : $line );
+		// STDOUT and STDERR are read apart, so the messages on STDERR show after the code.
+		foreach ( [ $this->out, $this->err ] as $stream => $output ) {
+			$in_code = false;
+
+			foreach ( '' === $output ? [] : explode( "\n", $output ) as $line ) {
+				if ( ! $in_code && 0 === $stream && preg_match( '/^Move this \S+ code by hand:/', $line ) ) {
+					$in_code = true;
+					$this->log->line( $line );
+					continue;
+				}
+
+				$this->log->line( $in_code || preg_match( '/verification|<meta|<script|integration/i', $line ) ? $marker : $line );
+			}
 		}
 
 		if ( 0 !== $code ) {
@@ -1100,7 +1124,10 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 		$this->log->line( '== Preconditions ==' );
 		$this->log->line( "Administrator user ok (ID {$this->admin_id})" );
 
+		$this->check_eval();
+
 		if ( 1 !== $this->from ) {
+			$this->check_earlier_export();
 			return;
 		}
 
@@ -1111,6 +1138,45 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 			$this->stop( "The active theme is '{$active}', not '{$old}' or a child of it." );
 		}
 		$this->log->line( "Active theme: {$active}" );
+	}
+
+	/**
+	 * Stops before any change when a step of this run needs `wp eval` and the
+	 * host does not allow it.
+	 *
+	 * @return void
+	 */
+	private function check_eval(): void {
+		$needs = [];
+		if ( $this->from <= 2 ) {
+			$needs[] = 2;
+		}
+		if ( $this->from <= 10 && '' !== $this->config['verification_option'] ) {
+			$needs[] = 10;
+		}
+		if ( [] === $needs ) {
+			return;
+		}
+
+		if ( 0 !== $this->wp( [ 'eval', 'echo 1;' ], true ) ) {
+			$this->stop( '`wp eval` does not work on this site, and these steps need it: ' . implode( ', ', $needs ) . ". Nothing changed. {$this->err}" );
+		}
+	}
+
+	/**
+	 * Warns when a resumed run finds no database export of an earlier run.
+	 *
+	 * @return void
+	 */
+	private function check_earlier_export(): void {
+		if ( $this->skip_export ) {
+			return;
+		}
+
+		$exports = glob( "{$this->log_dir}/pre-cutover-*.sql" );
+		if ( ! $exports ) {
+			$this->log->line( "WARNING: no database export (pre-cutover-*.sql) is in {$this->log_dir}, and this run does not make one. Make sure that a backup exists." );
+		}
 	}
 
 	/**

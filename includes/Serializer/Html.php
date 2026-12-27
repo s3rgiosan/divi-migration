@@ -124,10 +124,29 @@ final class Html {
 	public static function strip_comments( string $value ): string {
 		// Removing a comment start can join the characters around it into a new one.
 		while ( str_contains( $value, '<!--' ) || str_contains( $value, '-->' ) ) {
-			$value = str_replace( [ '<!--', '-->' ], '', (string) preg_replace( '/<!--.*?-->/s', '', $value ) );
+			$value = str_replace( [ '<!--', '-->' ], '', preg_replace( '/<!--.*?-->/s', '', $value ) ?? self::cut_comments( $value ) );
 		}
 
 		return $value;
+	}
+
+	/**
+	 * Removes complete HTML comments without a regular expression, for text
+	 * on which the pattern fails.
+	 *
+	 * @param string $value HTML.
+	 * @return string
+	 */
+	private static function cut_comments( string $value ): string {
+		$parts  = explode( '<!--', $value );
+		$result = array_shift( $parts );
+
+		foreach ( $parts as $part ) {
+			$end     = strpos( $part, '-->' );
+			$result .= false === $end ? '<!--' . $part : substr( $part, $end + 3 );
+		}
+
+		return $result;
 	}
 
 	/**
@@ -189,6 +208,6 @@ final class Html {
 	 * @return string
 	 */
 	private static function escape_ampersand( string $value ): string {
-		return (string) preg_replace( '/&(?!([a-z0-9]+|#[0-9]+|#x[a-f0-9]+);)/i', '&amp;', $value );
+		return preg_replace( '/&(?!([a-z0-9]+|#[0-9]+|#x[a-f0-9]+);)/i', '&amp;', $value ) ?? $value;
 	}
 }

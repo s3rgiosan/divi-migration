@@ -110,7 +110,7 @@ class Parser {
 			$is_self_closed = 1 === preg_match( '/(?:^|[\s"\'])\/\s*$/', $attribute_text );
 
 			if ( $is_self_closed ) {
-				$attribute_text = (string) preg_replace( '/\/\s*$/', '', $attribute_text );
+				$attribute_text = preg_replace( '/\/\s*$/', '', $attribute_text ) ?? $attribute_text;
 			}
 
 			$node = new Node( $tag, $this->parse_attributes( $attribute_text, $tag ) );
@@ -165,7 +165,7 @@ class Parser {
 	 * @return string
 	 */
 	private function normalize( string $content ): string {
-		return (string) preg_replace( '/(<!--\s*)?\[et_pb_line_break_holder\](\s*-->)?/', "\n", $content );
+		return preg_replace( '/(<!--\s*)?\[et_pb_line_break_holder\](\s*-->)?/', "\n", $content ) ?? $content;
 	}
 
 	/**

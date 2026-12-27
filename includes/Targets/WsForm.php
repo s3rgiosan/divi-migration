@@ -238,13 +238,13 @@ class WsForm implements FormTarget {
 			$meta = array_filter(
 				[
 					'required'    => ! empty( $field['required'] ) ? 'on' : '',
-					'placeholder' => (string) ( $field['placeholder'] ?? '' ),
+					'placeholder' => self::plain_text( (string) ( $field['placeholder'] ?? '' ) ),
 					'options'     => array_map(
 						fn( string $option ) => [
 							'value' => $option,
 							'label' => $option,
 						],
-						$field['options'] ?? []
+						array_map( [ self::class, 'plain_text' ], $field['options'] ?? [] )
 					),
 				],
 				fn( $value ) => '' !== $value && null !== $value && [] !== $value
@@ -252,7 +252,7 @@ class WsForm implements FormTarget {
 
 			$fields[] = [
 				'id'    => $index + 1,
-				'label' => (string) $field['label'],
+				'label' => self::plain_text( (string) $field['label'] ),
 				'type'  => (string) $field['type'],
 				'meta'  => (object) $meta,
 			];
@@ -384,7 +384,7 @@ class WsForm implements FormTarget {
 					break;
 				case 'message':
 					if ( '' !== $form->success ) {
-						$data->meta->action_message_message = $form->success;
+						$data->meta->action_message_message = wp_kses_post( $form->success );
 					}
 					break;
 				default:
@@ -425,5 +425,16 @@ class WsForm implements FormTarget {
 		}
 
 		return $reply_to;
+	}
+
+	/**
+	 * Removes the HTML tags from a form text. A `<` that starts no tag, such
+	 * as in `<18`, stays.
+	 *
+	 * @param string $text Label, option or placeholder.
+	 * @return string
+	 */
+	private static function plain_text( string $text ): string {
+		return 1 === preg_match( '/<[a-z\/!?]/i', $text ) ? wp_strip_all_tags( $text ) : $text;
 	}
 }

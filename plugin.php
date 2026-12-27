@@ -51,12 +51,27 @@ if ( ! file_exists( S3S_DIVI_MIGRATION_PATH . 'vendor/autoload.php' ) ) {
 
 require_once S3S_DIVI_MIGRATION_PATH . 'vendor/autoload.php';
 
+register_activation_hook( __FILE__, [ Cutover\Maintenance::class, 'activate' ] );
+
 if ( class_exists( PucFactory::class ) ) {
-	PucFactory::buildUpdateChecker(
+	$s3s_divi_migration_updates = PucFactory::buildUpdateChecker(
 		'https://github.com/s3rgiosan/divi-migration/',
 		__FILE__,
 		'divi-migration'
-	)->setBranch( 'main' );
+	);
+
+	// The branch name selects the release and tag strategies.
+	$s3s_divi_migration_updates->setBranch( 'main' );
+
+	// Updates come from releases and tags only: the branch can hold unreleased code.
+	$s3s_divi_migration_updates->addFilter(
+		'vcs_update_detection_strategies',
+		function ( $strategies ) {
+			unset( $strategies['branch'] );
+
+			return $strategies;
+		}
+	);
 }
 
 add_action(

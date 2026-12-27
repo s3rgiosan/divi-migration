@@ -81,7 +81,14 @@ class Code extends Module implements Covered {
 			. ( '' !== $skipped ? '|\[(?<name>' . $skipped . ')(?=[\s\]/])[^\[\]]*\].*?\[/\k<name>\]' : '' )
 			. '|\[[^\[\]]*\]#is';
 
-		if ( ! preg_match_all( $pattern, $code, $matches, PREG_OFFSET_CAPTURE ) ) {
+		$found = preg_match_all( $pattern, $code, $matches, PREG_OFFSET_CAPTURE );
+
+		// When the pattern fails, the parts to keep are unknown, so no quote changes.
+		if ( false === $found ) {
+			return $code;
+		}
+
+		if ( 0 === $found ) {
 			return self::escape_quotes( $code );
 		}
 

@@ -31,6 +31,14 @@ class Excerpts {
 	const SAVED_META = '_divi_list_excerpt';
 
 	/**
+	 * Priority of core's `wp_trim_excerpt` filter while this class has it
+	 * removed, or null.
+	 *
+	 * @var int|null
+	 */
+	private ?int $core_priority = null;
+
+	/**
 	 * Registers the hooks.
 	 *
 	 * @return void
@@ -140,6 +148,7 @@ class Excerpts {
 
 		add_filter( 'get_the_excerpt', [ $this, 'get_excerpt' ], 20, 2 );
 		add_filter( 'wp_trim_words', [ $this, 'keep_words' ], 10, 4 );
+		$this->remove_core_excerpt();
 
 		return $parsed_block;
 	}
@@ -153,6 +162,11 @@ class Excerpts {
 	public function stop_excerpt( $block_content ) {
 		remove_filter( 'get_the_excerpt', [ $this, 'get_excerpt' ], 20 );
 		remove_filter( 'wp_trim_words', [ $this, 'keep_words' ] );
+
+		if ( null !== $this->core_priority ) {
+			add_filter( 'get_the_excerpt', 'wp_trim_excerpt', $this->core_priority, 2 );
+			$this->core_priority = null;
+		}
 
 		return $block_content;
 	}
@@ -180,7 +194,8 @@ class Excerpts {
 	 */
 	public function get_excerpt( $excerpt, $post ) {
 		if ( ! $post instanceof WP_Post || post_password_required( $post ) ) {
-			return $excerpt;
+			// These cases keep the excerpt of core, also when its filter is removed.
+			return null !== $this->core_priority && is_string( $excerpt ) ? wp_trim_excerpt( $excerpt, $post ) : $excerpt;
 		}
 
 		if ( has_excerpt( $post ) ) {
@@ -203,5 +218,27 @@ class Excerpts {
 
 		// Entities keep `wptexturize()` from turning the three dots into an ellipsis.
 		return implode( ' ', $words ) . '&#46;&#46;&#46;';
+	}
+
+	/**
+	 * Removes core's excerpt filter, so it does not build an excerpt that
+	 * get_excerpt() replaces.
+	 *
+	 * The filter stays when other callbacks of its priority run after it,
+	 * because adding it back would move it behind them.
+	 *
+	 * @return void
+	 */
+	private function remove_core_excerpt(): void {
+		global $wp_filter;
+
+		$priority = has_filter( 'get_the_excerpt', 'wp_trim_excerpt' );
+
+		if ( ! is_int( $priority ) || 'wp_trim_excerpt' !== array_key_last( $wp_filter['get_the_excerpt']->callbacks[ $priority ] ) ) {
+			return;
+		}
+
+		remove_filter( 'get_the_excerpt', 'wp_trim_excerpt', $priority );
+		$this->core_priority = $priority;
 	}
 }

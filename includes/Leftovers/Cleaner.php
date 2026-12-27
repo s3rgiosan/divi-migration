@@ -2,6 +2,8 @@
 
 namespace S3S\WP\DiviMigration\Leftovers;
 
+use S3S\WP\DiviMigration\Content;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -66,7 +68,7 @@ class Cleaner {
 				throw new \RuntimeException( esc_html( "post {$id} was not deleted" ) );
 			}
 
-			++$deleted;
+			Content::flush_runtime_cache( ++$deleted );
 		}
 
 		return $deleted;
@@ -108,7 +110,7 @@ class Cleaner {
 					throw new \RuntimeException( esc_html( "term {$term_id}: {$reason}" ) );
 				}
 
-				++$deleted;
+				Content::flush_runtime_cache( ++$deleted );
 			}
 
 			return $deleted;

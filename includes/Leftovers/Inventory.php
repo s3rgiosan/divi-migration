@@ -2,6 +2,8 @@
 
 namespace S3S\WP\DiviMigration\Leftovers;
 
+use S3S\WP\DiviMigration\Cutover\Maintenance;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -142,8 +144,11 @@ class Inventory {
 
 		[ $where, $values ] = self::like_clause( 'option_name', $names );
 
+		// The maintenance option with the value 0 is its normal state, not a leftover.
+		$values[] = Maintenance::OPTION;
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The clause has placeholders.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_name AS name, 1 AS count, LENGTH(option_value) AS bytes, autoload FROM {$wpdb->options} WHERE {$where}", $values ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_name AS name, 1 AS count, LENGTH(option_value) AS bytes, autoload FROM {$wpdb->options} WHERE {$where} AND NOT (option_name = %s AND option_value = '0')", $values ), ARRAY_A );
 
 		return is_array( $rows ) ? $rows : [];
 	}

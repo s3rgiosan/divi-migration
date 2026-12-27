@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `cleanup` stops before it deletes Divi data while posts still hold Divi shortcodes. `--allow-divi-content` skips the check.
+- `cleanup` lists the items that it deletes before it asks for the site URL.
+- `cutover` has a `--skip-convert-check` option, which skips the dry pass of the builder content in step 8 of a real run.
+- `cutover` checks that `wp eval` works before it changes anything, when a step of the run needs it.
+- `cutover --from` warns when the log directory holds no database export of an earlier run.
+- `convert` notes each draft, private or trashed Divi Library item whose content is in a converted post.
+- `theme-kit` writes `index.bundle.css`, one file with all the kit styles, for a theme without a build.
+- Deleting the plugin removes its maintenance option and the update checker state. The content backups and the form map stay.
+
+### Changed
+
+- `gallery seed` needs `--allow-production` on a site whose environment type is `production`, which is also the WordPress default.
+- `theme-kit` keeps the templates and template parts that a theme changed, also with `--force`. Delete a file to get the kit's copy.
+- Commands that search posts load them in groups of 100, with far fewer database queries, and `reuse` needs less memory.
+- Long runs free memory every 100 posts also with a persistent object cache that supports it.
+- The maintenance option stays autoloaded, so front-end requests make no extra query for it.
+- Theme kit: one query counts the comments of all listed posts, and the Post Excerpt block no longer builds an excerpt that the kit replaces.
+- The update checker offers releases and tags only, never the code of the `main` branch.
+
+### Fixed
+
+- `cleanup --export` exports the site that the command runs on. With a WP-CLI alias, inside the folder of another WordPress site, it exported that other site and then deleted from the right one.
+- The export of `cleanup` cannot go into the web root of a WordPress in a subfolder, is private from the start, and leaves no partial file when it fails.
+- On a multisite network, `cleanup` keeps the folders that every site shares, such as `et-cache`.
+- The maintenance page of `cutover` stays during a conversion pass that is longer than one hour.
+- A post that was edited after an interrupted conversion keeps the edit. The next `convert` or `reset` used the older backup before.
+- Module text stays when a text pattern fails on very large or unusual content. It was lost before.
+- Theme kit: a Comments Count block with invalid text settings raises no PHP warning.
+
+### Security
+
+- A link with a disguised protocol, such as `{javascript:`, is removed. It became a working `javascript:` link before, when the post author can save unfiltered HTML. Search the content that earlier versions converted for `javascript:`, or convert it again.
+- HTML before and after dynamic content goes through the filter for post content.
+- A shortcode in an HTML attribute stays text. It could break out of the attribute before.
+- A background image URL cannot add CSS to a Cover block.
+- Form labels, options, placeholders and success messages are cleaned of unsafe HTML before they go to WS Form.
+- The screen and the log of `cutover` show no line of the Divi integration code.
+
 ## [1.12.0] - 2026-12-27
 
 ### Added

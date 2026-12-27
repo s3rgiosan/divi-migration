@@ -68,7 +68,60 @@ class WP_CLI {
 	public static array $fields = [];
 
 	/**
-	 * Clears the recorded messages, rows and columns.
+	 * Commands that `runcommand()` got since the last reset.
+	 *
+	 * @var string[]
+	 */
+	public static array $commands = [];
+
+	/**
+	 * Config that `get_config()` returns.
+	 *
+	 * @var array
+	 */
+	public static array $config = [];
+
+	/**
+	 * Callback that gets a command and returns its result for `runcommand()`,
+	 * or null for a success without output.
+	 *
+	 * @var callable|null
+	 */
+	public static $runner = null;
+
+	/**
+	 * Returns the config.
+	 *
+	 * @return array
+	 */
+	public static function get_config(): array {
+		return self::$config;
+	}
+
+	/**
+	 * Records a command and returns the result of the runner.
+	 *
+	 * @param string $command Command.
+	 * @param array  $options Options.
+	 * @return object Result with `stdout`, `stderr` and `return_code`.
+	 */
+	public static function runcommand( string $command, array $options = [] ): object { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
+		self::$commands[] = $command;
+
+		$result = null === self::$runner ? [] : ( self::$runner )( $command );
+
+		return (object) array_merge(
+			[
+				'stdout'      => '',
+				'stderr'      => '',
+				'return_code' => 0,
+			],
+			(array) $result
+		);
+	}
+
+	/**
+	 * Clears the recorded messages, rows, columns and commands.
 	 *
 	 * @return void
 	 */
@@ -76,6 +129,7 @@ class WP_CLI {
 		self::$messages = [];
 		self::$rows     = [];
 		self::$fields   = [];
+		self::$commands = [];
 	}
 
 	/**

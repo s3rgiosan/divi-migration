@@ -285,8 +285,9 @@ class Catalog {
 
 	/**
 	 * Returns why the cleanup keeps an item, or an empty string when it may
-	 * delete it. On a multisite network, user meta stays: the users table is
-	 * shared by every site, and the active products are those of one site.
+	 * delete it. On a multisite network, user meta and the folders outside
+	 * uploads stay: every site shares them, and the active products are those
+	 * of one site.
 	 *
 	 * @param array    $item           Item from Inventory::find().
 	 * @param array    $group          Group of the item, from groups().
@@ -298,6 +299,11 @@ class Catalog {
 	public static function item_keep_reason( array $item, array $group, array $active, bool $include_backup, bool $network ): string {
 		if ( $network && 'user_meta' === ( $item['kind'] ?? '' ) ) {
 			return 'user meta is shared by every site of the network';
+		}
+
+		// Each site has its own uploads folder. The content folder is one for all.
+		if ( $network && 'path' === ( $item['kind'] ?? '' ) && ! str_starts_with( (string) ( $item['name'] ?? '' ), 'uploads/' ) ) {
+			return 'this folder is shared by every site of the network';
 		}
 
 		return self::keep_reason( $group, $active, $include_backup );

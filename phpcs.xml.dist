@@ -1,6 +1,8 @@
 <?xml version="1.0"?>
 <ruleset name="PixelAlbatross">
 
+	<file>.</file>
+
 	<rule ref="PixelAlbatross" />
 
 	<exclude-pattern>*/build/*</exclude-pattern>

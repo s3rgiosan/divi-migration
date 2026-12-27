@@ -294,7 +294,7 @@ class FullwidthHeader extends Module implements Covered {
 			'color'      => $color,
 			'gradient'   => $node->is_on( 'use_background_color_gradient' ) ? self::gradient( $node ) : '',
 			'over_image' => $node->is_on( 'background_color_gradient_overlays_image' ),
-			'image'      => $image,
+			'image'      => self::css_url( $image ),
 			'video'      => $node->attr( 'background_video_mp4', $node->attr( 'background_video_webm' ) ),
 			'overlay'    => $presets->color( $node->attr( 'background_overlay_color' ) ),
 		];
