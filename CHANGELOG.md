@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Sliders converted to the Outstand Carousel fade between slides in 0.7 seconds, as Divi's sliders do. They moved sideways before.
+- Each converted slide with content has the class `is-divi-slide`.
+- Theme kit: the text of a converted slide moves up and fades in when the slide shows, as on Divi. Visitors who prefer reduced motion see no movement. Convert the sliders again to get the fade and the movement.
+
+### Fixed
+
+- Theme kit: text is drawn antialiased, as on Divi. It looked bolder than on the Divi site on macOS.
+
 ## [1.13.0] - 2026-12-27
 
 ### Added

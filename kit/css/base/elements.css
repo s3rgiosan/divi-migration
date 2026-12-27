@@ -5,6 +5,12 @@
 	box-sizing: border-box;
 }
 
+/* Text is drawn antialiased, so it does not look bolder on macOS. */
+body {
+	-moz-osx-font-smoothing: grayscale;
+	-webkit-font-smoothing: antialiased;
+}
+
 /*
  * Divi's tablet and phone body text sizes. The root of theme.json has no
  * viewport states, so this is CSS. `:root body` wins over the global styles

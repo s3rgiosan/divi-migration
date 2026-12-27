@@ -217,6 +217,21 @@ class TargetsTest extends TestCase {
 	}
 
 	/**
+	 * A slider fades from slide to slide in 0.7 seconds, and goes from the last
+	 * slide to the first one, as Divi's sliders do.
+	 *
+	 * @return void
+	 */
+	public function test_outstand_carousel_fades(): void {
+		$carousel   = new CarouselData( [ new Slide( [], [], [], [] ), new Slide( [], [], [], [] ) ], true, 7000, true, '', true, true, '', '', false, [] );
+		$attributes = ( new OutstandCarousel() )->build( $carousel )[0]['attributes'];
+
+		$this->assertSame( 'fade', $attributes['type'] );
+		$this->assertTrue( $attributes['rewind'] );
+		$this->assertSame( 700, $attributes['speed'] );
+	}
+
+	/**
 	 * The group of covers gets the classes that the theme kit styles, in
 	 * front of the slider's own classes.
 	 *

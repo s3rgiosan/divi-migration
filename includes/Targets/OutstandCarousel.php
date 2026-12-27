@@ -7,9 +7,15 @@ use S3S\WP\DiviMigration\Spec;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Outstand Carousel: a looping carousel with slides, arrows and dots.
+ * Outstand Carousel: a carousel that fades between its slides, with arrows and
+ * dots. It goes from the last slide to the first one.
  */
 class OutstandCarousel implements CarouselTarget {
+
+	/**
+	 * Duration of Divi's fade between slides, in milliseconds.
+	 */
+	const SPEED = 700;
 
 	/**
 	 * {@inheritDoc}
@@ -43,7 +49,9 @@ class OutstandCarousel implements CarouselTarget {
 		$attributes = array_merge(
 			$carousel->attributes,
 			[
-				'type'         => 'loop',
+				'type'         => 'fade',
+				'rewind'       => true,
+				'speed'        => self::SPEED,
 				'height'       => $carousel->height,
 				'autoplay'     => $carousel->autoplay,
 				'interval'     => $carousel->interval,
