@@ -12,6 +12,10 @@ defined( 'ABSPATH' ) || exit;
  *
  * The original content is kept in post meta, so a post can be converted
  * again from its Divi or classic source, or restored.
+ *
+ * A run can stop after the backup and before the conversion mark. When the
+ * post is edited after that, its content replaces the backup as the original
+ * (see is_backup_outdated()).
  */
 class Content {
 
@@ -67,7 +71,7 @@ class Content {
 	public static function is_classic( WP_Post $post ): bool {
 		$backup = get_post_meta( $post->ID, self::BACKUP_META, true );
 
-		if ( is_string( $backup ) && '' !== $backup ) {
+		if ( is_string( $backup ) && '' !== $backup && ! self::is_backup_outdated( $post ) ) {
 			return ! self::is_divi( $backup );
 		}
 
@@ -81,15 +85,15 @@ class Content {
 	}
 
 	/**
-	 * Returns the content to convert: the backup when the post was converted
-	 * before, otherwise the current content.
+	 * Returns the content to convert: the backup when the post has one that is
+	 * not outdated, otherwise the current content.
 	 *
 	 * @param WP_Post $post Post.
 	 * @return string
 	 */
 	public static function source( WP_Post $post ): string {
 		$backup = get_post_meta( $post->ID, self::BACKUP_META, true );
-		return is_string( $backup ) && '' !== $backup ? $backup : $post->post_content;
+		return is_string( $backup ) && '' !== $backup && ! self::is_backup_outdated( $post ) ? $backup : $post->post_content;
 	}
 
 	/**
@@ -152,13 +156,14 @@ class Content {
 	}
 
 	/**
-	 * Backs up a post's current content when it has no backup yet.
+	 * Backs up a post's current content when it has no backup yet, or when its
+	 * backup is outdated.
 	 *
 	 * @param WP_Post $post Post.
 	 * @return bool Whether the post has a backup.
 	 */
 	public static function backup( WP_Post $post ): bool {
-		if ( metadata_exists( 'post', $post->ID, self::BACKUP_META ) ) {
+		if ( metadata_exists( 'post', $post->ID, self::BACKUP_META ) && ! self::is_backup_outdated( $post ) ) {
 			$backup = get_post_meta( $post->ID, self::BACKUP_META, true );
 			return is_string( $backup ) && '' !== $backup;
 		}
@@ -172,6 +177,34 @@ class Content {
 		$saved = get_post_meta( $post->ID, self::BACKUP_META, true );
 
 		return $saved === $post->post_content;
+	}
+
+	/**
+	 * Whether the content of a post is newer than its backup: the post was
+	 * edited after a run that stopped before it marked the post as converted.
+	 *
+	 * Without the mark, the post holds the original content, the converted
+	 * blocks or a later edit. Content with blocks counts as converted, and so
+	 * does empty content: the backup stays the original. A converted product
+	 * can hold its classic description without blocks, so the Divi backup of a
+	 * product is outdated only when the content is Divi content too.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	private static function is_backup_outdated( WP_Post $post ): bool {
+		if ( metadata_exists( 'post', $post->ID, self::CONVERTED_META ) ) {
+			return false;
+		}
+
+		$backup  = get_post_meta( $post->ID, self::BACKUP_META, true );
+		$content = $post->post_content;
+
+		if ( ! is_string( $backup ) || '' === $backup || $backup === $content || '' === trim( $content ) || has_blocks( $content ) ) {
+			return false;
+		}
+
+		return 'product' !== $post->post_type || ! self::is_divi( $backup ) || self::is_divi( $content );
 	}
 
 	/**
@@ -269,7 +302,8 @@ class Content {
 	 * Restores a post's original content from the backup, and keeps its
 	 * status and dates (see keep_dates_and_status()).
 	 *
-	 * The backup is deleted only when the saved content equals it. The
+	 * An outdated backup first gets the current content, so a later edit is not
+	 * lost. The backup is deleted only when the saved content equals it. The
 	 * original builder meta and page template come back too, and the
 	 * excerpt that the conversion wrote is removed.
 	 *
@@ -282,10 +316,21 @@ class Content {
 	 * @return true|WP_Error True when the backup was restored.
 	 */
 	public static function restore( WP_Post $post ): true|WP_Error {
+		if ( self::is_backup_outdated( $post ) && ! self::backup( $post ) ) {
+			return new WP_Error( 's3s_divi_migration_no_backup', 'The current content could not be backed up.' );
+		}
+
 		$backup = get_post_meta( $post->ID, self::BACKUP_META, true );
 
 		if ( ! is_string( $backup ) || '' === $backup ) {
 			return new WP_Error( 's3s_divi_migration_no_backup', 'The post has no backup.' );
+		}
+
+		// A save that changes the backup content must not make the backup look outdated.
+		$was_converted = self::is_converted( $post );
+
+		if ( ! $was_converted ) {
+			update_post_meta( $post->ID, self::CONVERTED_META, gmdate( 'c' ) );
 		}
 
 		$entities_priority = has_filter( 'content_save_pre', 'convert_invalid_entities' );
@@ -303,6 +348,11 @@ class Content {
 		}
 
 		if ( is_wp_error( $result ) ) {
+			// Nothing was saved, so the post stays without a mark.
+			if ( ! $was_converted ) {
+				delete_post_meta( $post->ID, self::CONVERTED_META );
+			}
+
 			return $result;
 		}
 
@@ -549,20 +599,15 @@ class Content {
 			]
 		);
 
-		$processed = 0;
+		$found = [];
 
-		return array_values(
-			array_filter(
-				array_map( 'intval', $ids ),
-				function ( int $id ) use ( &$processed ) {
-					$post = get_post( $id );
+		foreach ( self::load_posts( array_map( 'intval', $ids ) ) as $id => $post ) {
+			if ( $post instanceof WP_Post && self::is_classic( $post ) ) {
+				$found[] = $id;
+			}
+		}
 
-					self::flush_runtime_cache( ++$processed );
-
-					return $post instanceof WP_Post && self::is_classic( $post );
-				}
-			)
-		);
+		return $found;
 	}
 
 	/**
@@ -596,20 +641,15 @@ class Content {
 		// phpcs:enable
 
 		// A backup can hold classic content too (`convert --classic`): keep the posts whose original content is Divi.
-		$processed = 0;
+		$found = [];
 
-		return array_values(
-			array_filter(
-				array_map( 'intval', $ids ),
-				function ( int $id ) use ( &$processed ) {
-					$is_divi = self::is_divi( (string) get_post_field( 'post_content', $id, 'raw' ) ) || self::is_divi( (string) get_post_meta( $id, self::BACKUP_META, true ) );
+		foreach ( self::load_posts( array_map( 'intval', $ids ) ) as $id => $post ) {
+			if ( self::is_divi( (string) get_post_field( 'post_content', $id, 'raw' ) ) || self::is_divi( (string) get_post_meta( $id, self::BACKUP_META, true ) ) ) {
+				$found[] = $id;
+			}
+		}
 
-					self::flush_runtime_cache( ++$processed );
-
-					return $is_divi;
-				}
-			)
-		);
+		return $found;
 	}
 
 	/**
@@ -633,19 +673,50 @@ class Content {
 	}
 
 	/**
+	 * Yields the posts of a loop, loaded into the cache 100 at a time, and
+	 * empties the in-memory object cache after each 100.
+	 *
+	 * @param int[] $ids  Post IDs.
+	 * @param bool  $meta Whether the loop reads post meta.
+	 * @return \Generator<int, WP_Post|null> Post, or null when it is not found, keyed by ID.
+	 */
+	public static function load_posts( array $ids, bool $meta = true ): \Generator {
+		$processed = 0;
+
+		foreach ( array_chunk( $ids, 100 ) as $chunk ) {
+			_prime_post_caches( $chunk, false, $meta );
+
+			foreach ( $chunk as $id ) {
+				yield $id => get_post( $id );
+
+				self::flush_runtime_cache( ++$processed );
+			}
+		}
+	}
+
+	/**
 	 * Empties the in-memory object cache once for every 100 posts of a loop,
 	 * so a long run does not fill the memory.
 	 *
-	 * An external object cache is left as it is, because core's
-	 * wp_cache_flush_runtime() flushes it when the drop-in has no runtime
-	 * flush.
+	 * Nothing happens when the object cache cannot flush its memory alone.
+	 * With an external object cache, the drop-in must define
+	 * wp_cache_flush_runtime() itself: core's fallback for that function
+	 * empties the whole cache.
 	 *
 	 * @param int $processed Number of posts processed so far.
 	 * @return void
 	 */
 	public static function flush_runtime_cache( int $processed ): void {
-		if ( $processed < 1 || 0 !== $processed % 100 || wp_using_ext_object_cache() ) {
+		if ( $processed < 1 || 0 !== $processed % 100 || ! wp_cache_supports( 'flush_runtime' ) ) {
 			return;
+		}
+
+		if ( wp_using_ext_object_cache() ) {
+			$file = (string) ( new \ReflectionFunction( 'wp_cache_flush_runtime' ) )->getFileName();
+
+			if ( str_ends_with( wp_normalize_path( $file ), '/cache-compat.php' ) ) {
+				return;
+			}
 		}
 
 		wp_cache_flush_runtime();

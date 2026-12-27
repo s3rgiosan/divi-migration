@@ -104,4 +104,24 @@ class ReuseTest extends TestCase {
 		$this->assertCount( 2, $sections );
 		$this->assertSame( [ 3, 3 ], array_column( $sections, 'posts' ) );
 	}
+
+	/**
+	 * Rows with the same number of posts keep the order in which the posts
+	 * hold them, past posts with nothing repeated.
+	 *
+	 * @return void
+	 */
+	public function test_report_keeps_the_order_of_repeats(): void {
+		$row = '[et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>%s</p>[/et_pb_text][/et_pb_column][/et_pb_row]';
+
+		foreach ( [ 'Alpha', 'Beta' ] as $text ) {
+			$this->insert_post( '[et_pb_section]' . sprintf( $row, $text . ' only' ) . '[/et_pb_section]' );
+
+			for ( $copy = 0; $copy < 3; $copy++ ) {
+				$this->insert_post( '[et_pb_section]' . sprintf( $row, $text ) . sprintf( $row, $text . $copy ) . '[/et_pb_section]' );
+			}
+		}
+
+		$this->assertSame( [ 'Alpha', 'Beta' ], array_column( array_values( $this->report() ), 'name' ) );
+	}
 }

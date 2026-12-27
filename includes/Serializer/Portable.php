@@ -43,7 +43,7 @@ class Portable {
 	 * @return string
 	 */
 	public static function markup( string $markup ): string {
-		$markup = (string) preg_replace_callback( self::COMMENT_PATTERN, [ self::class, 'comment' ], $markup );
+		$markup = preg_replace_callback( self::COMMENT_PATTERN, [ self::class, 'comment' ], $markup ) ?? $markup;
 		$markup = self::without_id_classes( $markup );
 
 		return self::relative_uploads( $markup );
@@ -120,7 +120,7 @@ class Portable {
 	 * @return string
 	 */
 	private static function without_id_classes( string $markup ): string {
-		return (string) preg_replace_callback(
+		return preg_replace_callback(
 			'/ class="([^"]*)"/',
 			function ( array $matches ): string {
 				$classes = array_filter(
@@ -131,7 +131,7 @@ class Portable {
 				return [] === $classes ? '' : ' class="' . implode( ' ', $classes ) . '"';
 			},
 			$markup
-		);
+		) ?? $markup;
 	}
 
 	/**

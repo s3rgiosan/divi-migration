@@ -158,6 +158,141 @@ class ResetTest extends TestCase {
 	}
 
 	/**
+	 * A run that stopped after the backup and before the save leaves the
+	 * content as it was, and the post converts from it.
+	 *
+	 * @return void
+	 */
+	public function test_interrupted_run_before_the_save_converts_the_original(): void {
+		$id = $this->interrupt_run( self::DIVI, self::DIVI );
+
+		$this->assertSame( self::DIVI, Content::source( get_post( $id ) ) );
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+		$this->assert_original( $id, self::DIVI );
+	}
+
+	/**
+	 * Data for the edits made after an interrupted run.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: array<string, bool>}>
+	 */
+	public static function data_edits(): array {
+		return [
+			'Divi'    => [ self::DIVI, '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text]<p>Edited later.</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]', [] ],
+			'classic' => [ '<p>Lorem ipsum.</p>', '<p>Edited later.</p>', [ 'classic' => true ] ],
+		];
+	}
+
+	/**
+	 * A post edited after an interrupted run converts from the edit, and reset
+	 * gives the edit back.
+	 *
+	 * @dataProvider data_edits
+	 *
+	 * @param string              $original Content that the run backed up.
+	 * @param string              $edited   Content of the post now.
+	 * @param array<string, bool> $flags    Options of `convert`.
+	 * @return void
+	 */
+	public function test_edit_after_an_interrupted_run_is_the_original( string $original, string $edited, array $flags ): void {
+		$id = $this->interrupt_run( $original, $edited );
+
+		$this->assertSame( $edited, Content::source( get_post( $id ) ) );
+		$this->assertSame( 'converted', $this->convert( [ $id ], $flags )[ $id ] );
+		$this->assertStringContainsString( 'Edited later.', $this->stored_content( $id ) );
+		$this->assert_original( $id, $edited );
+	}
+
+	/**
+	 * A reset straight after an interrupted run keeps a later edit.
+	 *
+	 * @return void
+	 */
+	public function test_reset_keeps_an_edit_made_after_an_interrupted_run(): void {
+		$edited = str_replace( 'Lorem', 'Edited', self::DIVI );
+		$id     = $this->interrupt_run( self::DIVI, $edited );
+
+		$this->assert_original( $id, $edited );
+	}
+
+	/**
+	 * Data for content that keeps the backup as the original.
+	 *
+	 * @return array<string, array{0: string, 1?: string}>
+	 */
+	public static function data_kept_backups(): array {
+		return [
+			'saved blocks'        => [ '<!-- wp:paragraph --><p>Converted.</p><!-- /wp:paragraph -->' ],
+			'blocks and Divi'     => [ '<!-- wp:paragraph --><p>Added.</p><!-- /wp:paragraph -->' . self::DIVI ],
+			'empty content'       => [ '' ],
+			'product description' => [ '<p>Restored description.</p>', 'product' ],
+		];
+	}
+
+	/**
+	 * A backup stays the original when the content can be what the
+	 * conversion saved.
+	 *
+	 * @dataProvider data_kept_backups
+	 *
+	 * @param string $content   Content of the post now.
+	 * @param string $post_type Post type.
+	 * @return void
+	 */
+	public function test_interrupted_run_keeps_the_backup( string $content, string $post_type = 'post' ): void {
+		$id = $this->interrupt_run( self::DIVI, $content, $post_type );
+
+		$this->assertSame( self::DIVI, Content::source( get_post( $id ) ) );
+		$this->assertTrue( Content::backup( get_post( $id ) ) );
+		$this->assert_original( $id, self::DIVI );
+	}
+
+	/**
+	 * A restore that saves other content than the backup keeps the backup as
+	 * the original, also for a post without a conversion mark.
+	 *
+	 * @return void
+	 */
+	public function test_failed_restore_without_a_mark_keeps_the_backup(): void {
+		$id = $this->interrupt_run( self::DIVI, '<!-- wp:paragraph --><p>Converted.</p><!-- /wp:paragraph -->' );
+
+		add_filter( 'content_save_pre', fn( string $content ) => $content . ' changed' );
+
+		$this->assertWPError( Content::restore( get_post( $id ) ) );
+		$this->assertSame( self::DIVI, Content::source( get_post( $id ) ) );
+	}
+
+	/**
+	 * Creates a post with a backup and no conversion mark.
+	 *
+	 * @param string $original  Backed up content.
+	 * @param string $current   Content of the post now.
+	 * @param string $post_type Post type.
+	 * @return int Post ID.
+	 */
+	private function interrupt_run( string $original, string $current, string $post_type = 'post' ): int {
+		$id = $this->insert_post( $original, 0, $post_type );
+
+		$this->assertTrue( Content::backup( get_post( $id ) ) );
+		$this->set_post_fields( $id, [ 'post_content' => $current ] );
+
+		return $id;
+	}
+
+	/**
+	 * Asserts that reset gives a post the expected content back.
+	 *
+	 * @param int    $id      Post ID.
+	 * @param string $content Original content.
+	 * @return void
+	 */
+	private function assert_original( int $id, string $content ): void {
+		$this->assertSame( 'Restored 1 of 1 posts.', $this->reset_posts( [ $id ] ) );
+		$this->assertSame( $content, $this->stored_content( $id ) );
+		$this->assertFalse( $this->has_backup( $id ) );
+	}
+
+	/**
 	 * `reset --all` restores every post with a backup.
 	 *
 	 * @return void

@@ -1380,7 +1380,9 @@ abstract class Module implements Rule {
 	 * Divi writes a path such as `contact/` in the link as it is.
 	 * `esc_url_raw()` adds `http://` to a path that does not start with `/`,
 	 * `#` or `?`. The path is sanitized with a leading slash, which is then
-	 * removed.
+	 * removed. Core does not check the protocol of a value that starts with a
+	 * slash, so the path is checked again. A link with a protocol that is not
+	 * allowed gives an empty string.
 	 *
 	 * @param string $url Divi link.
 	 * @return string
@@ -1393,7 +1395,25 @@ abstract class Module implements Rule {
 			return esc_url_raw( $url );
 		}
 
-		return substr( esc_url_raw( '/' . $url ), 1 );
+		$path  = substr( esc_url_raw( '/' . $url ), 1 );
+		$parts = preg_split( '/:|&#0*58;?|&#x0*3a;?|&colon;/i', $path, 2 );
+
+		// A colon after a `/`, `?` or `#` is part of the path. A `#` in an HTML entity does not count.
+		$may_have_protocol = isset( $parts[1] ) && false === strpbrk( (string) preg_replace( '/&#x?[0-9a-f]+;?/i', '', $parts[0] ), '/?#' );
+
+		return $may_have_protocol && wp_kses_bad_protocol( $path, wp_allowed_protocols() ) !== $path ? '' : $path;
+	}
+
+	/**
+	 * Sanitizes an image URL that a block writes in a CSS `url()` without
+	 * quotes. Characters that end the value or the declaration are
+	 * percent-encoded.
+	 *
+	 * @param string $url Divi image URL.
+	 * @return string
+	 */
+	protected static function css_url( string $url ): string {
+		return self::url( str_replace( [ '(', ')', ' ', '"', "'", ';', '\\' ], [ '%28', '%29', '%20', '%22', '%27', '%3B', '%5C' ], trim( $url ) ) );
 	}
 
 	/**

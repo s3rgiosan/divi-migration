@@ -5,10 +5,17 @@ on:
     tags: ['[0-9]+.[0-9]+.[0-9]+']
 
 jobs:
+  tests:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
   release:
+    needs: tests
     permissions:
       contents: write
-    uses: s3rgiosan/.github/.github/workflows/wp-plugin-release.yml@main
+    # main, 2026-12-27
+    uses: s3rgiosan/.github/.github/workflows/wp-plugin-release.yml@026fe656e4d9d64c877347dc103dc7121797269b
     with:
       slug: divi-migration
 

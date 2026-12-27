@@ -55,6 +55,10 @@ composer require s3rgiosan/divi-migration
 2. Run `composer install`.
 3. Activate the plugin from your WordPress admin area or using WP-CLI.
 
+### Uninstall
+
+Deleting the plugin removes the options `s3s_divi_migration_maintenance` and `external_updates-divi-migration` (the update checker state), on every site of a network. It keeps the post meta, with the backups that `reset` needs, and the `s3s_divi_migration_forms` option, so `convert` reuses its forms.
+
 ### Clone the repository
 
 ```bash
@@ -107,18 +111,18 @@ The [migration map](#migration-map) is optional. Pass it with `--map=<file>` to 
 | `wp divi-migration markup [<id>] [--content=<file>] [--widget-area=<id>] [--specs=<file>] [--portable] [--map=<file>]` | Prints block markup without saving: a post (`<id>`), Theme Builder layout or Library item; `--content=<file>` for Divi content in a file; `--widget-area=<id>` for a widget area (an error when the area is unknown or has no widgets); `--specs=<file>` for a JSON list of block specs, which prints a JSON list with the markup of each spec. `--portable` drops attachment IDs from media blocks and makes upload URLs root-relative, for theme files; it applies to every source, `--specs` included. With a form target it creates forms: run it with `--user=<admin>`. |
 | `wp divi-migration site [--theme=<theme>] [--map=<file>] [--menus=<mode>] [--force]` | Sets the Site Logo from Divi's logo and carries the menus over (see [Menus](#menus)). It also prints Divi's integration code (the head, body, single post top and single post bottom fields) to move by hand. It keeps a logo and menu locations that are already set and reports them; `--force` replaces the logo and, with classic menus, the menus of locations already set. `--theme` is required when the active theme is not Divi: the command stops with an error without it. `--menus` is `classic` or `navigation` and defaults to the map's `menus` setting. |
 | `wp divi-migration reset [<id>...] [--all] [--force]` | Restores the original content of converted posts. It needs IDs or `--all`, which restores every post with a backup. Posts keep their status, dates and modified dates. A post edited after conversion is skipped; `--force` restores it and discards the edits. Changes that the site fixes save through `Cutover\Fixes` do not count as edits. The backup stays when the restored content does not match it. |
-| `wp divi-migration cutover --user=<admin> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--preview-plugins] [--log-dir=<dir>]` | Moves a live site from Divi to the block theme in 13 steps. See [Cutover](#cutover). |
+| `wp divi-migration cutover --user=<admin> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--skip-convert-check] [--preview-plugins] [--log-dir=<dir>]` | Moves a live site from Divi to the block theme in 13 steps. See [Cutover](#cutover). |
 | `wp divi-migration fixes [--dry-run] [--preview]` | Runs the site fixes hooked to `s3s_divi_migration_cutover_fixes` and lists the changes they make through `Cutover\Fixes`. Step 13 of `cutover` runs it. With `--dry-run --preview`, the fixes read the content that step 8 would save. |
 | `wp divi-migration theme-kit <theme-dir> --namespace=<namespace> [--text-domain=<domain>] [--prefix=<prefix>] [--php-dir=<dir>] [--css-dir=<dir>] [--woocommerce=<classic\|blocks>] [--dry-run] [--force]` | Copies the Divi compatibility kit into a block theme. See [Theme kit](#theme-kit). |
-| `wp divi-migration gallery seed [--pages=<names>] [--format=<format>]`, `gallery list [--kind=<kinds>] [--format=<format>]`, `gallery remove [--format=<format>]` | Creates, lists and deletes the module gallery: pages of fabricated Divi content, one per module family, with the media, posts, projects, categories and menu that they show. `list` takes a comma-separated `--kind` and a `--format` of `table` (default), `json`, `csv` or `ids`; `--format=ids` is an error when no item matches. See `skill/skills/wp-divi-migration/references/gallery.md`. |
+| `wp divi-migration gallery seed [--allow-production] [--pages=<names>] [--format=<format>]`, `gallery list [--kind=<kinds>] [--format=<format>]`, `gallery remove [--format=<format>]` | Creates, lists and deletes the module gallery: pages of fabricated Divi content, one per module family, with the media, posts, projects, categories and menu that they show. `list` takes a comma-separated `--kind` and a `--format` of `table` (default), `json`, `csv` or `ids`; `--format=ids` is an error when no item matches. `seed` needs `--allow-production` when the environment type is `production`, which WordPress reports when none is set. See `skill/skills/wp-divi-migration/references/gallery.md`. |
 | `wp divi-migration leftovers [<path>...] [--skip-scan] [--format=<format>]` | Reports the data that Divi and the other Elegant Themes products leave on the site, and the code that still uses it. See [Leftovers](#leftovers). |
-| `wp divi-migration cleanup [<path>...] [--dry-run] [--group=<groups>] [--include-backup] [--export=<file>] [--skip-export] [--yes]` | Deletes those leftovers after the owner accepts the migration. See [Leftovers](#leftovers). |
+| `wp divi-migration cleanup [<path>...] [--dry-run] [--group=<groups>] [--include-backup] [--allow-divi-content] [--export=<file>] [--skip-export] [--yes]` | Deletes those leftovers after the owner accepts the migration. See [Leftovers](#leftovers). |
 
 Run `wp help divi-migration <command>` for the options.
 
 ## Converting posts
 
-`convert` converts every post with Divi content, or the post IDs passed. Every conversion backs up the original content first. The backup stays in post meta: converting again starts from it, and `wp divi-migration reset` restores it. Each post keeps its status, its dates and its modified date: a scheduled post whose date has passed stays scheduled. A post keeps its terms: the save adds no default category and no default term. When a save fails, the backup made in that run is deleted; a backup from an earlier run stays. A save that throws after it wrote the content marks the post converted, with the error as a note. Products built only from WooCommerce modules get their original description back, as classic content.
+`convert` converts every post with Divi content, or the post IDs passed. Every conversion backs up the original content first. The backup stays in post meta: converting again starts from it, and `wp divi-migration reset` restores it. Each post keeps its status, its dates and its modified date: a scheduled post whose date has passed stays scheduled. A post keeps its terms: the save adds no default category and no default term. When a save fails, the backup made in that run is deleted; a backup from an earlier run stays. A run that stops before it marks a post converted leaves the backup: when the post is then edited and holds no blocks, the edited content is the original, and the next `convert` or `reset` backs it up again. A save that throws after it wrote the content marks the post converted, with the error as a note. Products built only from WooCommerce modules get their original description back, as classic content.
 
 `convert --classic` converts classic content: posts without Divi modules or blocks, such as blog posts written in the classic editor, through the same HTML conversion as text modules. A post with an empty content is not classic content, and a post whose backup holds classic content counts as classic. It converts posts and pages by default. To include products, add `product` to `--post_type` and pass `--include-classic-editor-types`.
 
@@ -138,7 +142,7 @@ A post that fails gets the status `failed: <reason>`. The other posts still conv
 
 `reset` needs post IDs or `--all`. It skips a post edited after its conversion unless `--force` is passed, and exits with code 1 when a post is not found or fails to restore.
 
-Deactivating or deleting the plugin keeps its data, so the original content stays recoverable. Each converted post keeps the `_s3s_divi_migration_content`, `_s3s_divi_migration_converted_at` and `_s3s_divi_migration_markup_hash` meta (and `_s3s_divi_migration_fix_hash` when a site fix changed it), and a post converted from Divi content also keeps `_s3s_divi_migration_builder`, and the `s3s_divi_migration_forms` option stays. `reset` removes a post's meta when it restores the post. Delete the rest by hand once the migration is final.
+Deactivating or deleting the plugin keeps the backups, so the original content stays recoverable. Each converted post keeps the `_s3s_divi_migration_content`, `_s3s_divi_migration_converted_at` and `_s3s_divi_migration_markup_hash` meta (and `_s3s_divi_migration_fix_hash` when a site fix changed it), and a post converted from Divi content also keeps `_s3s_divi_migration_builder`. The `s3s_divi_migration_forms` option stays too (see [Uninstall](#uninstall)). `reset` removes a post's meta when it restores the post. Delete the rest by hand once the migration is final.
 
 ### Migration map
 
@@ -245,7 +249,7 @@ Beyond the editor:
 - Inline styles on paragraphs, headings and list items become block attributes. Colors, font sizes and font families that match the theme's presets become their preset attributes (`has-*` classes); other values go to the block's styles.
 - A `<span>` that only colors text becomes the editor's text color format (`<mark class="has-inline-color">`), with the palette color's class when the color is in the palette.
 - Divi's `[button]` shortcode becomes a Buttons block with Divi's button classes (`big-button`, `bigpink`), for the theme to style.
-- Global modules merge like Divi: the page's settings, with the Library item's synced settings on top.
+- Global modules merge like Divi: the page's settings, with the Library item's synced settings on top. When the Library item is not published, such as a draft, private or trashed one, its content still converts and `convert` notes the item's ID and status.
 - Divi's Global Presets (`builder_global_presets` in the `et_divi` option) fill the settings a module does not set: each module uses the preset its `_module_preset` names, or its module type's default preset when that preset does not exist.
 - Divi's minimum heights and tablet and phone background images carry over.
 - Divi's defaults apply when a module does not set a value: blog author and pagination, post title image, author and comments link, slider centered text and inherited button styles, the call to action's accent background, light text on dark background layouts, toggle and accordion title settings and default border, number counter title level, and each counter's track color. An image's lightbox applies before its link, blurb links open in a new window when Divi says so, and justified text becomes left-aligned text with a note in the report. Width and max-width settings use the smaller value, and a single-column row keeps its column attributes.
@@ -300,12 +304,15 @@ wp divi-migration cutover --user=<admin>
 ```
 
 - `--user` must be an administrator. The log shows its ID only.
+- Steps 2 and 10 use `wp eval`, which some hosts block. A run that needs one of these steps checks `wp eval` first, and stops before it changes anything when it does not work.
+- A real run makes a dry pass of the builder content in step 8 before the real pass. `--skip-convert-check` skips it, when you reviewed the output of `cutover --dry-run`.
+- A run with `--from` later than 1 warns when the log directory holds no `pre-cutover-*.sql` export, unless `--skip-export` is passed.
 - A real run asks for the site URL before it changes anything. `--yes` skips the question.
 - The log directory defaults to `$HOME/divi-cutover-<home host>` and must be outside the web root, the WordPress directory and wp-content. When WordPress has its own directory, the web root is the directory above it. The log directory holds the log, the database export, the converter reports, the full `site` output, the form markup and the state file. Files get mode 600.
 - The command creates a missing log directory with mode 700. It does not change a directory that exists already: that directory must belong to the user that runs the command and give no access to other users (`chmod 700`). A directory from an earlier run passes, so `--from` works.
-- The log hides every `content="…"` value and the administrator login. The full `site` output, with the verification token, goes only to its file.
+- The log hides every `content="…"` value and the administrator login. The full `site` output, with the verification token, goes only to its file: the screen and the log hide the integration code.
 - The command stops at the first failure with the step number. Run it again with `--from=<step>`.
-- Visitors see a maintenance page (status 503) from step 5 to the end of step 8, because the new theme shows raw Divi shortcodes until the content is converted. Administrators see the site. After a stop in these steps, the page stays for up to one hour: continue with `--from`, or show the site with `wp option delete s3s_divi_migration_maintenance`.
+- Visitors see a maintenance page (status 503) from step 5 to the end of step 8, because the new theme shows raw Divi shortcodes until the content is converted. Administrators see the site. The page covers front-end pages only: the REST API answers during a cutover. A conversion pass renews the page every 100 posts. After a stop in these steps, the page stays for up to one hour: continue with `--from`, or show the site with `wp option delete s3s_divi_migration_maintenance`.
 - The export of step 1 uses utf8mb4, so emoji stay when `DB_CHARSET` is `utf8`.
 - When step 5 starts and the new theme is active already, an earlier run activated it. The step then compares `sidebars_widgets` with the newest `sidebars-widgets-before-*.json` snapshot in the log directory and logs a warning when they differ or when no snapshot exists. The run continues.
 - A dry run changes no content, theme or plugin. Its converter passes (step 8) and site fixes (step 13) run in processes that see the site as a real run leaves it: Classic Editor does not load (step 6), the new theme loads (step 5), the pages read the template of step 7, and for step 13 Bloom does not load (step 11). Filters do this in the process only, so the database does not change, and the converter counts match a real run. The plugins of step 3 load only with `--preview-plugins`, because a plugin can install itself on load and write to the database; use the flag on a copy, or on production only when the plugins do not install on load. Without it, the log names the plugins that were not loaded, and counts can differ for content that needs them. A save that fails, a form that the save pass cannot create, or code that needs an activation hook or the `site` command, can make the real pass differ. Activation and theme switch hooks do not run, and `site` (8a) only prints its command.
@@ -377,9 +384,9 @@ wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme
 ```
 
 - PHP files go to `includes/DiviCompat/` (`--php-dir`) in the namespace `<namespace>\DiviCompat`, with the theme's text domain (`--text-domain`, default the `Text Domain` header of style.css) and hook prefix (`--prefix`, default the text domain with underscores).
-- Stylesheets go to `assets/css/divi-compat/` (`--css-dir`), partials to `styles/`.
-- `--woocommerce=classic` (the default when WooCommerce is active) writes theme templates for the shop, products, product categories, tags and attributes, and product search. They hold the `woocommerce/legacy-template` block, which renders WooCommerce's classic templates. `--woocommerce=blocks` writes none, so WooCommerce's block templates render. Templates the theme already has and its `woocommerce/` overrides stay. With `--map`, the map's `woocommerce` value is the default mode, and a different `--woocommerce` stops the command. The map's value also sets what `convert` does with the cart, checkout and account shortcodes.
-- The command writes nothing when a file exists with other contents, unless `--force` is passed. A file with the same contents is `unchanged`. A WooCommerce template of the theme with other contents is `kept`, also with `--force`.
+- Stylesheets go to `assets/css/divi-compat/` (`--css-dir`), partials to `styles/`. The copy also writes `index.bundle.css`, one file with all the imported styles, for a theme without a build.
+- `--woocommerce=classic` (the default when WooCommerce is active) writes theme templates for the shop, products, product categories, tags and attributes, and product search. They hold the `woocommerce/legacy-template` block, which renders WooCommerce's classic templates. `--woocommerce=blocks` writes none, so WooCommerce's block templates render. The theme's `woocommerce/` overrides stay. With `--map`, the map's `woocommerce` value is the default mode, and a different `--woocommerce` stops the command. The map's value also sets what `convert` does with the cart, checkout and account shortcodes.
+- The command writes nothing when a file exists with other contents, unless `--force` is passed. A file with the same contents is `unchanged`. A template or template part of the theme with other contents is `kept`: the copy leaves it, also with `--force`. To get the kit's copy, delete the file and run the command again.
 - It does not change `functions.php` or `theme.json`. It prints the lines to add, and the path of `kit/theme.json` to merge. Set the fragment's `settings.custom.diviCompat` values to the Divi site's options.
 
 The skill's `references/theme-kit.md` lists each file and the Divi default it uses.
@@ -423,11 +430,12 @@ The code scan finds code that still reads Divi data or styles Divi markup: quote
 `cleanup`:
 
 - Stops before it deletes anything when the code scan finds a hit. Change that code first; a dry run lists the hits and goes on.
-- Needs `--export=<file>`, which exports the database to a new file with mode 600 outside the WordPress and content directories, or `--skip-export` when a backup of the site exists. The folder of the file must exist; symlinks and `..` in it are resolved before the check.
-- Asks for the site URL before it deletes. `--yes` skips the question.
+- Needs `--export=<file>`, which exports the database to a new file with mode 600 outside the web root, the WordPress directory and the content directory, or `--skip-export` when a backup of the site exists. The folder of the file must exist; symlinks and `..` in it are resolved before the check.
+- Stops a real run before it deletes Divi data while posts still hold Divi shortcodes (`[et_pb_`), and lists the first post IDs. Revisions, trashed posts, auto-drafts and the Divi post types do not count. A dry run warns. `--allow-divi-content` skips the check.
+- Lists the items that it deletes, then asks for the site URL. `--yes` skips the question.
 - Deletes in this order: Divi posts (with their meta and terms), Divi terms, post meta, user meta, options, cron events, tables and folders. A Divi taxonomy is registered for the time of the deletion, because `wp_delete_term()` needs it.
 - Checks after each meta key and option that no row is left. A row that is left counts as a failure, and the command ends with exit code 1.
-- Keeps user meta on a multisite network, because every site of the network shares it.
+- Keeps user meta on a multisite network, and the folders outside `uploads/` such as `et-cache`, because every site of the network shares them.
 - `--group` limits the run to some groups. `--include-backup` also deletes the backups and the form map. After that, `reset` cannot restore a post, and `convert` creates new forms.
 
 ## Customization

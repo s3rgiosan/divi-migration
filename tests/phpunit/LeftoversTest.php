@@ -2,7 +2,10 @@
 
 namespace S3S\WP\DiviMigration\Tests;
 
+use S3S\WP\DiviMigration\Cutover\Maintenance;
 use S3S\WP\DiviMigration\Leftovers\Catalog;
+use S3S\WP\DiviMigration\Leftovers\Cleaner;
+use S3S\WP\DiviMigration\Leftovers\Inventory;
 use S3S\WP\DiviMigration\Leftovers\Scan;
 use WP_CLI;
 
@@ -477,6 +480,218 @@ class LeftoversTest extends TestCase {
 
 		$this->assertFileDoesNotExist( ABSPATH . 'leftovers.sql' );
 		$this->assertNotFalse( get_option( 'et_divi' ) );
+	}
+
+	/**
+	 * A real run stops while a post still holds Divi shortcodes, a dry run
+	 * warns, and `--allow-divi-content` passes.
+	 *
+	 * @return void
+	 */
+	public function test_divi_content_stops_the_cleanup(): void {
+		$id = $this->insert_post( '[et_pb_section][/et_pb_section]' );
+		$this->insert_post( '[et_pb_section][/et_pb_section]', 0, 'et_pb_layout' );
+		$this->set_post_fields( $this->insert_post( '[et_pb_section][/et_pb_section]' ), [ 'post_status' => 'trash' ] );
+
+		$this->assert_error(
+			"1 posts still hold Divi shortcodes (first IDs: {$id}).",
+			[
+				'skip-export' => true,
+				'yes'         => true,
+			]
+		);
+		$this->assertNotFalse( get_option( 'et_divi' ) );
+
+		$this->command( 'cleanup', [], [ 'dry-run' => true ] );
+		$this->assertStringContainsString( "first IDs: {$id}", implode( "\n", $this->messages( 'warning' ) ) );
+
+		// A run without the Divi group does not check.
+		$this->command(
+			'cleanup',
+			[],
+			[
+				'group'       => 'bloom',
+				'skip-export' => true,
+				'yes'         => true,
+			]
+		);
+		$this->assertFalse( get_option( 'et_bloom_options' ) );
+
+		$this->command(
+			'cleanup',
+			[],
+			[
+				'allow-divi-content' => true,
+				'skip-export'        => true,
+				'yes'                => true,
+			]
+		);
+		$this->assertFalse( get_option( 'et_divi' ) );
+	}
+
+	/**
+	 * A real run lists the items that it deletes, also with `--yes`.
+	 *
+	 * @return void
+	 */
+	public function test_real_run_lists_the_items(): void {
+		$this->command(
+			'cleanup',
+			[],
+			[
+				'skip-export' => true,
+				'yes'         => true,
+			]
+		);
+
+		$this->assertContains( 'et_example_unlisted', array_column( WP_CLI::$rows, 'name' ) );
+		$this->assertSame( [ 'delete' ], array_values( array_unique( array_column( WP_CLI::$rows, 'action' ) ) ) );
+	}
+
+	/**
+	 * On a network, the folders that every site shares stay. A folder in the
+	 * uploads directory of the site does not.
+	 *
+	 * @return void
+	 */
+	public function test_network_keeps_shared_folders(): void {
+		$group  = Catalog::groups()['divi'];
+		$shared = [
+			'kind' => 'path',
+			'name' => 'et-cache',
+		];
+		$own    = [
+			'kind' => 'path',
+			'name' => 'uploads/et_temp',
+		];
+
+		$this->assertSame( 'this folder is shared by every site of the network', Catalog::item_keep_reason( $shared, $group, [], false, true ) );
+		$this->assertSame( '', Catalog::item_keep_reason( $shared, $group, [], false, false ) );
+		$this->assertSame( '', Catalog::item_keep_reason( $own, $group, [], false, true ) );
+		$this->assertSame( wp_upload_dir( null, false )['basedir'] . '/et_temp', Inventory::path( 'uploads/et_temp' ) );
+	}
+
+	/**
+	 * The maintenance option with the value 0 is not a leftover.
+	 *
+	 * @return void
+	 */
+	public function test_report_leaves_out_the_idle_maintenance_option(): void {
+		update_option( Maintenance::OPTION, 0 );
+		$this->assertArrayNotHasKey( 'option:' . Maintenance::OPTION, $this->report_items() );
+
+		update_option( Maintenance::OPTION, 100 );
+		$this->assertArrayHasKey( 'option:' . Maintenance::OPTION, $this->report_items() );
+	}
+
+	/**
+	 * The deletion of many posts and terms flushes the runtime cache.
+	 *
+	 * @return void
+	 */
+	public function test_deletion_flushes_the_runtime_cache(): void {
+		self::factory()->post->create_many( 99, [ 'post_type' => 'et_pb_layout' ] );
+
+		register_taxonomy( 'layout_type', 'et_pb_layout' );
+		for ( $n = 1; $n < 100; $n++ ) {
+			wp_insert_term( "Lorem {$n}", 'layout_type' );
+		}
+		unregister_taxonomy( 'layout_type' );
+
+		$items = [
+			'post_type' => 'et_pb_layout',
+			'taxonomy'  => 'layout_type',
+		];
+
+		foreach ( $items as $kind => $name ) {
+			wp_cache_set( 'sentinel', 'lorem', 's3s-test' );
+
+			$this->assertSame(
+				100,
+				Cleaner::delete(
+					[
+						'kind'  => $kind,
+						'name'  => $name,
+						'count' => 100,
+					]
+				)
+			);
+			$this->assertFalse( wp_cache_get( 'sentinel', 's3s-test' ), $kind );
+		}
+	}
+
+	/**
+	 * The export runs on this site, creates a private file, and leaves no
+	 * partial file when it fails.
+	 *
+	 * @return void
+	 */
+	public function test_export_runs_on_this_site_with_a_private_file(): void {
+		$file  = $this->scan_dir . '-export.sql';
+		$umask = umask();
+		$seen  = [];
+		$code  = 1;
+
+		WP_CLI::$config = [
+			'path' => '/srv/site',
+			'url'  => 'https://example.com',
+		];
+		WP_CLI::$runner = function () use ( $file, &$seen, &$code ): array {
+			$seen[] = [ WP_CLI::$commands[0], umask() ];
+			file_put_contents( $file, 'partial' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary test file.
+
+			return [ 'return_code' => $code ];
+		};
+
+		try {
+			$this->assert_error(
+				'The database export failed',
+				[
+					'export' => $file,
+					'yes'    => true,
+				]
+			);
+			$this->assertFileDoesNotExist( $file );
+			$this->assertSame( $umask, umask() );
+			$this->assertStringStartsWith( "--url='https://example.com' --path='/srv/site' db export ", $seen[0][0] );
+			$this->assertSame( 0077, $seen[0][1] );
+			$this->assertNotFalse( get_option( 'et_divi' ) );
+
+			$code = 0;
+			$this->command(
+				'cleanup',
+				[],
+				[
+					'export' => $file,
+					'yes'    => true,
+				]
+			);
+			$this->assertSame( 0600, fileperms( $file ) & 0777 );
+			$this->assertFalse( get_option( 'et_divi' ) );
+		} finally {
+			WP_CLI::$config = [];
+			WP_CLI::$runner = null;
+			wp_delete_file( $file );
+		}
+	}
+
+	/**
+	 * The export file check covers the home directory above WordPress.
+	 *
+	 * @return void
+	 */
+	public function test_export_inside_the_home_root_is_refused(): void {
+		update_option( 'home', 'http://example.org' );
+		update_option( 'siteurl', 'http://example.org/' . basename( ABSPATH ) );
+
+		$this->assert_error(
+			'where the web server can serve it',
+			[
+				'export' => dirname( ABSPATH ) . '/leftovers.sql',
+				'yes'    => true,
+			]
+		);
+		$this->assertSame( [], WP_CLI::$commands );
 	}
 
 	/**

@@ -42,6 +42,17 @@ class ThemeKit {
 	const CSS_DIR = 'assets/css/divi-compat';
 
 	/**
+	 * Stylesheet of the kit that imports the other stylesheets.
+	 */
+	const CSS_INDEX = 'css/index.css';
+
+	/**
+	 * Stylesheet that the copy builds from CSS_INDEX and its imports, for a
+	 * theme without a build.
+	 */
+	const CSS_BUNDLE = 'css/index.bundle.css';
+
+	/**
 	 * Folder of the style variation partials, relative to the theme. WordPress
 	 * reads them from this folder.
 	 */
@@ -184,8 +195,9 @@ class ThemeKit {
 	 * Lists the files that a copy writes, with their contents and status:
 	 * `create` (new file), `unchanged` (same contents), `overwrite` (other
 	 * contents, with `$force`) or `exists` (other contents, without `$force`).
-	 * A WooCommerce template of the theme with other contents is `kept`, also
-	 * with `$force`: it is the site's own template.
+	 * A template or template part of the theme with other contents is `kept`,
+	 * also with `$force`: the site owns it. The list also holds CSS_BUNDLE,
+	 * which has the contents of CSS_INDEX with each import in place.
 	 *
 	 * @param array $options Options from options().
 	 * @param bool  $force   Whether to overwrite files with other contents.
@@ -201,10 +213,22 @@ class ThemeKit {
 			$sources = array_merge( $sources, $this->woocommerce_sources() );
 		}
 
+		$files = [];
+
 		foreach ( $sources as $source => $relative ) {
-			$target   = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
-			$contents = $this->contents( $source, $options );
-			$status   = 'create';
+			$files[ $relative ] = $this->contents( $source, $options );
+
+			if ( self::CSS_INDEX === $relative ) {
+				$files[ self::CSS_BUNDLE ] = $this->bundle( $files[ $relative ], $options );
+			}
+		}
+
+		// The site edits these folders, so a copy never replaces their files.
+		$site_folders = [ self::TEMPLATES_DIR, self::PARTS_DIR, self::WOOCOMMERCE_DIR ];
+
+		foreach ( $files as $relative => $contents ) {
+			$target = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
+			$status = 'create';
 
 			if ( file_exists( $target ) ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
@@ -212,7 +236,7 @@ class ThemeKit {
 
 				if ( $current === $contents ) {
 					$status = 'unchanged';
-				} elseif ( str_starts_with( $relative, self::WOOCOMMERCE_DIR . '/' ) ) {
+				} elseif ( in_array( strstr( $relative, '/', true ), $site_folders, true ) ) {
 					$status = 'kept';
 				} else {
 					$status = $force && is_file( $target ) ? 'overwrite' : 'exists';
@@ -263,8 +287,9 @@ class ThemeKit {
 	 * @return string[]
 	 */
 	public function instructions( array $options ): array {
-		$class = '\\' . $options['namespace'] . '\\' . self::NAMESPACE_TOKEN . '\\Kit';
-		$css   = $options['css_dir'] . '/index.css';
+		$class  = '\\' . $options['namespace'] . '\\' . self::NAMESPACE_TOKEN . '\\Kit';
+		$css    = $this->target_path( self::CSS_INDEX, $options );
+		$bundle = $this->target_path( self::CSS_BUNDLE, $options );
 
 		return [
 			'Add to functions.php:',
@@ -272,8 +297,10 @@ class ThemeKit {
 			sprintf( "\t%s::register();", $class ),
 			sprintf( 'Import %s first in the theme stylesheet source, so the build inlines it:', $css ),
 			sprintf( "\t@import \"<path from the stylesheet source>/%s\";", $css ),
-			'Or, without a build, enqueue it as is:',
-			sprintf( "\twp_enqueue_style( '%s-divi-compat', get_theme_file_uri( '%s' ), [], wp_get_theme()->get( 'Version' ) );", $options['text_domain'], $css ),
+			sprintf( 'Or, without a build, enqueue %s, which holds all the imported styles:', $bundle ),
+			sprintf( "\twp_enqueue_style( '%s-divi-compat', get_theme_file_uri( '%s' ), [], wp_get_theme()->get( 'Version' ) );", $options['text_domain'], $bundle ),
+			'And add it to the editor styles, in an after_setup_theme callback:',
+			sprintf( "\tadd_editor_style( '%s' );", $bundle ),
 			sprintf( 'Merge %s/theme.json into the theme.json:', $this->kit_dir ),
 			"\tsettings.viewport, settings.typography.fluid, settings.custom.diviCompat,",
 			"\tstyles.spacing.blockGap, styles.elements.heading and button,",
@@ -480,7 +507,7 @@ class ThemeKit {
 	 */
 	private function contents( string $source, array $options ): string {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
-		$contents = file_get_contents( $source );
+		$contents = is_readable( $source ) ? file_get_contents( $source ) : false;
 
 		if ( false === $contents ) {
 			throw new \RuntimeException( sprintf( 'Cannot read %s.', $source ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- WP-CLI prints the message as text.
@@ -503,6 +530,23 @@ class ThemeKit {
 				"'" . self::TEXT_DOMAIN_TOKEN . "'" => "'" . $options['text_domain'] . "'",
 				self::PREFIX_TOKEN . '_'            => $options['prefix'] . '_',
 			]
+		);
+	}
+
+	/**
+	 * Returns the index stylesheet with each `@import` line replaced by the
+	 * contents of its file.
+	 *
+	 * @param string $index   Contents of the index stylesheet.
+	 * @param array  $options Options from options().
+	 * @return string
+	 * @throws \RuntimeException When an imported file cannot be read.
+	 */
+	private function bundle( string $index, array $options ): string {
+		return (string) preg_replace_callback(
+			'/^@import "\.\/([^"]+)";\R?/m',
+			fn( array $matches ) => $this->contents( $this->kit_dir . '/' . dirname( self::CSS_INDEX ) . '/' . $matches[1], $options ),
+			$index
 		);
 	}
 

@@ -454,13 +454,13 @@ final class RawHandler {
 		$html_after  = $after;
 
 		if ( 1 === preg_match( '#<p\b[^>]*>\s*$#i', $before ) ) {
-			$before = (string) preg_replace( '#<p\b[^>]*>\s*$#i', '', $before );
+			$before = preg_replace( '#<p\b[^>]*>\s*$#i', '', $before ) ?? $before;
 		} elseif ( preg_match_all( '#<p\b#i', $before ) > preg_match_all( '#</p\s*>#i', $before ) ) {
 			$before .= '</p>';
 		}
 
 		if ( 1 === preg_match( '#^\s*</p\s*>#i', $after ) ) {
-			$after = (string) preg_replace( '#^\s*</p\s*>#i', '', $after );
+			$after = preg_replace( '#^\s*</p\s*>#i', '', $after ) ?? $after;
 		} elseif ( 1 === preg_match( '#^(?:(?!<p\b).)*?</p\s*>#is', $after ) ) {
 			$after = '<p>' . $after;
 		}
@@ -1300,7 +1300,8 @@ final class RawHandler {
 
 	/**
 	 * Turns Divi's `[button]` shortcodes inside text into links styled as
-	 * buttons, since the shortcode stops working without Divi.
+	 * buttons, since the shortcode stops working without Divi. A shortcode
+	 * inside a tag, such as in an attribute value, stays as it is.
 	 *
 	 * @param string $html HTML.
 	 * @return string
@@ -1310,7 +1311,9 @@ final class RawHandler {
 			return $html;
 		}
 
-		return (string) preg_replace_callback(
+		$masked = $this->mask_tags( $html );
+
+		$buttons = preg_replace_callback(
 			$this->shortcode_pattern( 'button' ),
 			function ( array $matches ) {
 				if ( '[' === $matches[1] && ']' === ( $matches[7] ?? '' ) ) {
@@ -1323,8 +1326,27 @@ final class RawHandler {
 
 				return $matches[1] . '<a class="wp-element-button" href="' . esc_url( $attrs['link'] ?? '#' ) . '"' . $target . '>' . ( $matches[5] ?? '' ) . '</a>' . ( $matches[7] ?? '' );
 			},
-			$html
+			$masked
 		);
+
+		return null === $buttons ? $html : str_replace( [ "\x01", "\x02" ], [ '[', ']' ], $buttons );
+	}
+
+	/**
+	 * Hides the brackets inside tags and comments from the shortcode pattern,
+	 * so a shortcode in an attribute value stays text. The result has the
+	 * length of the input, so match offsets apply to both.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	private function mask_tags( string $html ): string {
+		// Attribute values can hold `<` and `>`.
+		return preg_replace_callback(
+			'/<(?:!--.*?--|\/?[a-z](?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+)>/is',
+			fn( array $tag ) => str_replace( [ '[', ']' ], [ "\x01", "\x02" ], $tag[0] ),
+			$html
+		) ?? $html;
 	}
 
 	/**
@@ -1587,9 +1609,9 @@ final class RawHandler {
 		}
 
 		return [
-			...$this->shortcode_pieces( (string) preg_replace( $before_line, '', $before ) ),
+			...$this->shortcode_pieces( preg_replace( $before_line, '', $before ) ?? $before ),
 			...$this->caption_specs( $tag, $match, $this->shortcode_spec( $tag, $match ), $before, $after ),
-			...$this->shortcode_pieces( $this->end_split_div( $before, (string) preg_replace( $after_line, '', $after ) ) ),
+			...$this->shortcode_pieces( $this->end_split_div( $before, preg_replace( $after_line, '', $after ) ?? $after ) ),
 		];
 	}
 
@@ -1704,9 +1726,9 @@ final class RawHandler {
 
 		if ( $line_start && $line_end ) {
 			return [
-				...$this->shortcode_pieces( (string) preg_replace( $before_line, '', $before ) ),
+				...$this->shortcode_pieces( preg_replace( $before_line, '', $before ) ?? $before ),
 				...$specs,
-				...$this->shortcode_pieces( $this->end_split_div( $before, (string) preg_replace( $after_line, '', $after ) ) ),
+				...$this->shortcode_pieces( $this->end_split_div( $before, preg_replace( $after_line, '', $after ) ?? $after ) ),
 			];
 		}
 
@@ -1728,7 +1750,7 @@ final class RawHandler {
 		return [
 			...$this->shortcode_pieces( $before ),
 			...$specs,
-			...$this->shortcode_pieces( $this->end_split_div( $before, (string) preg_replace( $after_line, '', $after ) ) ),
+			...$this->shortcode_pieces( $this->end_split_div( $before, preg_replace( $after_line, '', $after ) ?? $after ) ),
 		];
 	}
 
@@ -1756,6 +1778,7 @@ final class RawHandler {
 	 */
 	private function shortcode_tag( string $html, array $excluded ): ?string {
 		$registry = WP_Block_Type_Registry::get_instance();
+		$html     = $this->mask_tags( $html );
 
 		foreach ( self::SHORTCODE_BLOCKS as $tag => $block ) {
 			if ( in_array( $tag, $excluded, true ) || ! $registry->is_registered( $block ) ) {
@@ -2485,7 +2508,7 @@ final class RawHandler {
 			unset( $without['attributes']['className'] );
 			$without['innerBlocks'] = [];
 
-			$markup   = (string) preg_replace( '/<!--.*?-->/s', '', ( new Serializer() )->serialize( [ $without ] ) );
+			$markup   = preg_replace( '/<!--.*?-->/s', '', ( new Serializer() )->serialize( [ $without ] ) ) ?? Html::strip_comments( ( new Serializer() )->serialize( [ $without ] ) );
 			$defaults = $this->classes( $this->first_element( $this->load( $markup ) ) );
 			$custom   = array_values( array_diff( $this->classes( $root ), $defaults ) );
 
@@ -2530,7 +2553,7 @@ final class RawHandler {
 	 * @return array{index: int, content: string, tag: string, inner: string, attrs: array}|null
 	 */
 	private function next_shortcode( string $html, int $index, string $tag ): ?array {
-		$found = 1 === preg_match( $this->shortcode_pattern( $tag ), $html, $matches, PREG_OFFSET_CAPTURE, $index );
+		$found = 1 === preg_match( $this->shortcode_pattern( $tag ), $this->mask_tags( $html ), $matches, PREG_OFFSET_CAPTURE, $index );
 
 		if ( ! $found ) {
 			return null;
@@ -2541,6 +2564,13 @@ final class RawHandler {
 
 		if ( '[' === $open && ']' === $close ) {
 			return $this->next_shortcode( $html, $matches[0][1] + strlen( $matches[0][0] ), $tag );
+		}
+
+		// The pattern ran on the masked HTML, so the text of each group comes from the input.
+		foreach ( $matches as $group => [ $text, $start ] ) {
+			if ( $start >= 0 ) {
+				$matches[ $group ][0] = substr( $html, $start, strlen( $text ) );
+			}
 		}
 
 		$content = $matches[0][0];
@@ -2867,7 +2897,7 @@ final class RawHandler {
 		$doc = new DOMDocument();
 
 		// HTML parsers read a stray `</br>` as a line break, and a stray `</p>` as an empty paragraph.
-		$html = $this->stray_paragraph_ends( (string) preg_replace( '#</br\s*>#i', '<br>', $html ) );
+		$html = $this->stray_paragraph_ends( preg_replace( '#</br\s*>#i', '<br>', $html ) ?? $html );
 
 		$doc->loadHTML(
 			'<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' . $html . '</body></html>',
@@ -2898,7 +2928,7 @@ final class RawHandler {
 
 		$open = false;
 
-		return (string) preg_replace_callback(
+		return preg_replace_callback(
 			'#<(/?)([a-z][a-z0-9]*)\b[^>]*>#i',
 			function ( array $matches ) use ( &$open ) {
 				$closing = '/' === $matches[1];
@@ -2917,7 +2947,7 @@ final class RawHandler {
 				return $matches[0];
 			},
 			$html
-		);
+		) ?? $html;
 	}
 
 	/**
@@ -3160,7 +3190,7 @@ final class RawHandler {
 	 * @return string
 	 */
 	private function js_trim( string $text ): string {
-		return (string) preg_replace( '/^[\s\x{00a0}\x{feff}]+|[\s\x{00a0}\x{feff}]+$/u', '', $text );
+		return preg_replace( '/^[\s\x{00a0}\x{feff}]+|[\s\x{00a0}\x{feff}]+$/u', '', $text ) ?? $text;
 	}
 
 	/**
@@ -3356,11 +3386,11 @@ final class RawHandler {
 			$between   = substr( $markup, $offset, $position - $offset );
 
 			if ( $after_start ) {
-				$between = (string) preg_replace( '#^(\s*)</p>#i', '$1', $between );
+				$between = preg_replace( '#^(\s*)</p>#i', '$1', $between ) ?? $between;
 			}
 
 			if ( $is_closer ) {
-				$between = (string) preg_replace( '#<p>(\s*)$#i', '$1', $between );
+				$between = preg_replace( '#<p>(\s*)$#i', '$1', $between ) ?? $between;
 			}
 
 			$result     .= $between . $delimiter;
@@ -3420,11 +3450,11 @@ final class RawHandler {
 			$html = $segment['html'];
 
 			if ( $index < $last ) {
-				$html = (string) preg_replace( '#(?:\s|<br\s*/?>|<p(?:\s[^>]*)?>)+$#i', '', $html );
+				$html = preg_replace( '#(?:\s|<br\s*/?>|<p(?:\s[^>]*)?>)+$#i', '', $html ) ?? $html;
 			}
 
 			if ( $index > 0 ) {
-				$html = $this->reopen_paragraph( (string) preg_replace( '#^(?:\s|</p\s*>|<br\s*/?>)+#i', '', $html ) );
+				$html = $this->reopen_paragraph( preg_replace( '#^(?:\s|</p\s*>|<br\s*/?>)+#i', '', $html ) ?? $html );
 			}
 
 			$trimmed = trim( $html );

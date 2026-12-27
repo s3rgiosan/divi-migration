@@ -78,14 +78,15 @@ class ThemeKitTest extends TestCase {
 
 		$files = array_column( WP_CLI::$rows, 'file' );
 
-		foreach ( [ 'includes/DiviCompat/Kit.php', 'includes/DiviCompat/Menus.php', 'assets/css/divi-compat/index.css', 'assets/css/divi-compat/base/layout.css', 'assets/css/divi-compat/blocks/columns.css', 'styles/row.json', 'styles/section.json', 'templates/page-sidebar-right.html', 'templates/single-full-width.html', 'parts/sidebar.html' ] as $file ) {
+		foreach ( [ 'includes/DiviCompat/Kit.php', 'includes/DiviCompat/Menus.php', 'assets/css/divi-compat/index.css', 'assets/css/divi-compat/index.bundle.css', 'assets/css/divi-compat/base/layout.css', 'assets/css/divi-compat/blocks/columns.css', 'styles/row.json', 'styles/section.json', 'templates/page-sidebar-right.html', 'templates/single-full-width.html', 'parts/sidebar.html' ] as $file ) {
 			$this->assertContains( $file, $files );
 			$this->assertFileExists( $this->theme_dir . '/' . $file );
 		}
 
 		$this->assertNotContains( 'theme.json', $files );
 		$this->assertFileDoesNotExist( $this->theme_dir . '/theme.json' );
-		$this->assertSame( count( $files ), count( $this->kit_files() ) );
+		// The copy also builds the CSS bundle.
+		$this->assertSame( count( $this->kit_files() ) + 1, count( $files ) );
 
 		$menus = $this->read( 'includes/DiviCompat/Menus.php' );
 
@@ -94,6 +95,10 @@ class ThemeKitTest extends TestCase {
 		$this->assertStringContainsString( "apply_filters( 'example_theme_block_menus', false )", $menus );
 
 		foreach ( $files as $file ) {
+			if ( 'assets/css/divi-compat/index.bundle.css' === $file ) {
+				continue;
+			}
+
 			if ( ! str_ends_with( $file, '.php' ) ) {
 				$this->assertSame( $this->read_kit( $file ), $this->read( $file ), $file );
 				continue;
@@ -112,7 +117,8 @@ class ThemeKitTest extends TestCase {
 
 		$this->assertContains( "\trequire_once __DIR__ . '/includes/DiviCompat/Kit.php';", $log );
 		$this->assertContains( "\t\\KitTest\\Theme\\DiviCompat\\Kit::register();", $log );
-		$this->assertContains( "\twp_enqueue_style( 'example-theme-divi-compat', get_theme_file_uri( 'assets/css/divi-compat/index.css' ), [], wp_get_theme()->get( 'Version' ) );", $log );
+		$this->assertContains( "\twp_enqueue_style( 'example-theme-divi-compat', get_theme_file_uri( 'assets/css/divi-compat/index.bundle.css' ), [], wp_get_theme()->get( 'Version' ) );", $log );
+		$this->assertContains( "\tadd_editor_style( 'assets/css/divi-compat/index.bundle.css' );", $log );
 		$this->assertContains( 'Merge ' . untrailingslashit( S3S_DIVI_MIGRATION_PATH ) . '/kit/theme.json into the theme.json:', $log );
 	}
 
@@ -210,7 +216,7 @@ class ThemeKitTest extends TestCase {
 		$this->assertSame( 'overwrite', $statuses['styles/row.json'] );
 		$this->assertSame( 'unchanged', $statuses['styles/text.json'] );
 		$this->assertSame( $this->read_kit( 'styles/row.json' ), $this->read( 'styles/row.json' ) );
-		$this->assertContains( 'Wrote ' . ( count( $this->kit_files() ) - 1 ) . ' files to ' . realpath( $this->theme_dir ) . '.', $this->messages( 'success' ) );
+		$this->assertContains( 'Wrote ' . count( $this->kit_files() ) . ' files to ' . realpath( $this->theme_dir ) . '.', $this->messages( 'success' ) );
 	}
 
 	/**
@@ -228,6 +234,242 @@ class ThemeKitTest extends TestCase {
 
 		$this->assertSame( [ '1 files exist with other contents: styles/row.json. Pass --force to overwrite them.' ], $this->messages( 'warning' ) );
 		$this->assertSame( "{}\n", $this->read( 'styles/row.json' ) );
+	}
+
+	/**
+	 * A template or template part that the theme changed stays, with and
+	 * without `--force`, and does not stop the copy. A deleted one comes back.
+	 *
+	 * @return void
+	 */
+	public function test_changed_templates_and_parts_are_kept(): void {
+		$files   = [ 'parts/sidebar.html', 'templates/page-with-title.html' ];
+		$changed = "<!-- wp:paragraph -->\n<p>Lorem</p>\n<!-- /wp:paragraph -->\n";
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		foreach ( $files as $file ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+			file_put_contents( $this->theme_dir . '/' . $file, $changed );
+		}
+
+		foreach ( [ [], [ 'force' => true ] ] as $flags ) {
+			$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( $flags ) );
+
+			$statuses = array_column( WP_CLI::$rows, 'status', 'file' );
+
+			foreach ( $files as $file ) {
+				$this->assertSame( 'kept', $statuses[ $file ], $file );
+				$this->assertSame( $changed, $this->read( $file ), $file );
+			}
+		}
+
+		wp_delete_file( $this->theme_dir . '/parts/sidebar.html' );
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		$this->assertSame( $this->read_kit( 'parts/sidebar.html' ), $this->read( 'parts/sidebar.html' ) );
+	}
+
+	/**
+	 * The CSS bundle holds every imported stylesheet, in the order of the
+	 * imports, and no `@import`. It has the status rules of other files.
+	 *
+	 * @return void
+	 */
+	public function test_css_bundle_holds_every_partial(): void {
+		$file = 'assets/css/divi-compat/index.bundle.css';
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		$bundle = $this->read( $file );
+		$last   = 0;
+
+		$this->assertStringNotContainsString( '@import', $bundle );
+		$this->assertDoesNotMatchRegularExpression( '/url\(/', $bundle );
+
+		preg_match_all( '#^@import "\./([^"]+)";#m', $this->read_kit( 'css/index.css' ), $imports );
+
+		$partials = array_filter( $this->kit_files(), fn( string $path ) => str_starts_with( $path, 'css/' ) && 'css/index.css' !== $path );
+
+		$this->assertEqualsCanonicalizing( array_values( $partials ), array_map( fn( string $path ) => 'css/' . $path, $imports[1] ) );
+
+		foreach ( $imports[1] as $import ) {
+			$position = strpos( $bundle, $this->read_kit( 'css/' . $import ) );
+
+			$this->assertIsInt( $position, $import );
+			$this->assertGreaterThan( $last, $position, $import );
+			$last = $position;
+		}
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+		$this->assertSame( 'unchanged', array_column( WP_CLI::$rows, 'status', 'file' )[ $file ] );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $this->theme_dir . '/' . $file, "body {}\n" );
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'dry-run' => true ] ) );
+		$this->assertSame( 'exists', array_column( WP_CLI::$rows, 'status', 'file' )[ $file ] );
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'force' => true ] ) );
+		$this->assertSame( 'overwrite', array_column( WP_CLI::$rows, 'status', 'file' )[ $file ] );
+		$this->assertSame( $bundle, $this->read( $file ) );
+	}
+
+	/**
+	 * One query counts the comments of the queried posts, with the same
+	 * numbers as `get_comments()`. A new comment shows at once, and a filter
+	 * on the comment queries applies.
+	 *
+	 * @return void
+	 */
+	public function test_copied_comment_counts_use_one_query(): void {
+		global $wpdb;
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$counts = $this->module( 'CommentCounts' );
+		$posts  = self::factory()->post->create_many( 3 );
+
+		foreach ( $posts as $index => $post_id ) {
+			self::factory()->comment->create_many( $index + 1, [ 'comment_post_ID' => $post_id ] );
+			self::factory()->comment->create(
+				[
+					'comment_post_ID' => $post_id,
+					'comment_type'    => 'pingback',
+				]
+			);
+		}
+
+		// Old comments have an empty type.
+		$old = self::factory()->comment->create( [ 'comment_post_ID' => $posts[0] ] );
+		$wpdb->update( $wpdb->comments, [ 'comment_type' => '' ], [ 'comment_ID' => $old ] );
+		wp_cache_set_comments_last_changed();
+
+		$counts->register();
+		get_posts( [ 'suppress_filters' => false ] );
+
+		$queries = [];
+		$record  = function ( $query ) use ( &$queries, $wpdb ) {
+			if ( str_contains( $query, 'COUNT' ) && str_contains( $query, $wpdb->comments ) ) {
+				$queries[] = $query;
+			}
+
+			return $query;
+		};
+
+		add_filter( 'query', $record );
+		$this->assertSame( [ '2', '2', '3' ], array_map( fn( int $post_id ) => get_comments_number( $post_id ), $posts ) );
+		$this->assertCount( 1, $queries );
+
+		self::factory()->comment->create( [ 'comment_post_ID' => $posts[2] ] );
+		$queries = [];
+		$this->assertSame( '4', get_comments_number( $posts[2] ) );
+		$this->assertSame( '2', get_comments_number( $posts[0] ) );
+		$this->assertCount( 1, $queries );
+		remove_filter( 'query', $record );
+
+		$filter = fn() => 7;
+
+		add_filter( 'comments_pre_query', $filter );
+		$this->assertSame( '7', get_comments_number( $posts[0] ) );
+		remove_filter( 'comments_pre_query', $filter );
+		$this->assertSame( '2', get_comments_number( $posts[0] ) );
+	}
+
+	/**
+	 * A text of the Comments Count block that is not a string is left out,
+	 * without a PHP warning.
+	 *
+	 * @return void
+	 */
+	public function test_copied_comment_counts_ignore_non_string_texts(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$counts = $this->module( 'CommentCounts' );
+		$post   = self::factory()->post->create();
+		$markup = '<div class="wp-block-post-comments-count">0</div>';
+		$render = function ( array $texts ) use ( $counts, $markup, $post ) {
+			$parsed = [
+				'blockName'    => 'core/post-comments-count',
+				'attrs'        => [ 'metadata' => [ 'diviComments' => $texts ] ],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			];
+
+			return $counts->print_text( $markup, $parsed, new \WP_Block( $parsed, [ 'postId' => $post ] ) );
+		};
+
+		$this->assertSame( $markup, $render( [ 'zero' => [ 'Lorem' ] ] ) );
+		$this->assertSame(
+			'<div class="wp-block-post-comments-count">Lorem</div>',
+			$render(
+				[
+					'zero'           => 'Lorem',
+					'prefix'         => [ '|' ],
+					'prefixTaxonomy' => [ 'category' ],
+				]
+			)
+		);
+	}
+
+	/**
+	 * While a Post Excerpt block renders, core does not build its excerpt, and
+	 * core's filter comes back at the same priority. A protected post keeps
+	 * core's result, and the filter stays when another callback of its
+	 * priority runs after it.
+	 *
+	 * @return void
+	 */
+	public function test_copied_excerpts_skip_core_excerpt_in_the_block(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		if ( ! class_exists( self::NAMESPACE . '\\DiviCompat\\Kit', false ) ) {
+			require_once $this->theme_dir . '/includes/DiviCompat/Kit.php';
+		}
+
+		$excerpts = $this->module( 'Excerpts' );
+		$block    = [ 'blockName' => 'core/post-excerpt' ];
+		$post     = self::factory()->post->create_and_get(
+			[
+				'post_content' => '<p>Lorem ipsum.</p>',
+				'post_excerpt' => '',
+			]
+		);
+		$locked   = self::factory()->post->create_and_get(
+			[
+				'post_excerpt'  => '',
+				'post_password' => 'lorem',
+			]
+		);
+
+		$this->assertSame( 10, has_filter( 'get_the_excerpt', 'wp_trim_excerpt' ) );
+
+		$excerpts->start_excerpt( $block );
+		$excerpts->start_excerpt( $block );
+
+		$this->assertFalse( has_filter( 'get_the_excerpt', 'wp_trim_excerpt' ) );
+		$this->assertSame( 'Lorem ipsum.', get_the_excerpt( $post ) );
+		$this->assertSame( wp_trim_excerpt( '', $locked ), $excerpts->get_excerpt( '', $locked ) );
+
+		$excerpts->stop_excerpt( '' );
+
+		$this->assertSame( 10, has_filter( 'get_the_excerpt', 'wp_trim_excerpt' ) );
+		$this->assertSame( 'manual', $excerpts->get_excerpt( 'manual', $locked ) );
+
+		add_filter( 'get_the_excerpt', 'strval' );
+		$excerpts->start_excerpt( $block );
+		$this->assertSame( 10, has_filter( 'get_the_excerpt', 'wp_trim_excerpt' ) );
+		$excerpts->stop_excerpt( '' );
+		remove_filter( 'get_the_excerpt', 'strval' );
 	}
 
 	/**
@@ -298,7 +540,7 @@ class ThemeKitTest extends TestCase {
 		$this->assertSame( 'kept', $statuses['templates/single-product.html'] );
 		$this->assertStringContainsString( '<p>Lorem</p>', $this->read( 'templates/single-product.html' ) );
 		$this->assertSame( "<?php // Lorem.\n", $this->read( 'woocommerce/content-product.php' ) );
-		$this->assertSame( [ 'The theme has its own WooCommerce templates, which stay as they are: templates/single-product.html.' ], $this->messages( 'warning' ) );
+		$this->assertSame( [ 'These theme templates and parts differ from the kit and stay as they are: templates/single-product.html. To get the copy of the kit, delete the file and run the command again.' ], $this->messages( 'warning' ) );
 		$this->assertSame( array_map( fn( string $slug ) => 'templates/' . $slug . '.html', $slugs ), ( new ThemeKit() )->woocommerce_templates() );
 
 		foreach ( $slugs as $slug ) {

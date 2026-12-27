@@ -53,13 +53,17 @@ class DynamicContent {
 
 	/**
 	 * Returns a decoded JSON value as a string, or an empty string when it is
-	 * not a scalar.
+	 * not a scalar. HTML in the value goes through core's filter for post
+	 * content, because the value is encoded when WordPress saves the page.
 	 *
 	 * @param mixed $value Value.
 	 * @return string
 	 */
 	private static function scalar_text( mixed $value ): string {
-		return is_scalar( $value ) ? (string) $value : '';
+		$text = is_scalar( $value ) ? (string) $value : '';
+
+		// The filter encodes `&`, so only text that can hold a tag goes through it.
+		return str_contains( $text, '<' ) ? wp_kses_post( $text ) : $text;
 	}
 
 	/**

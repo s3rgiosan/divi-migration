@@ -31,12 +31,21 @@ class Command extends BaseModule {
 	private Gallery $gallery;
 
 	/**
+	 * Environment type of the site. Null reads it from WordPress.
+	 *
+	 * @var string|null
+	 */
+	private ?string $environment;
+
+	/**
 	 * Creates the command.
 	 *
-	 * @param Gallery|null $gallery Gallery to work on. Defaults to the plugin's gallery.
+	 * @param Gallery|null $gallery     Gallery to work on. Defaults to the plugin's gallery.
+	 * @param string|null  $environment Environment type. Defaults to wp_get_environment_type().
 	 */
-	public function __construct( ?Gallery $gallery = null ) {
-		$this->gallery = $gallery ?? new Gallery();
+	public function __construct( ?Gallery $gallery = null, ?string $environment = null ) {
+		$this->gallery     = $gallery ?? new Gallery();
+		$this->environment = $environment;
 	}
 
 	/**
@@ -70,7 +79,13 @@ class Command extends BaseModule {
 	 * the converted pages. To get the current fixtures, run `remove`, then
 	 * `seed`.
 	 *
+	 * A site whose environment type is `production` needs `--allow-production`.
+	 * WordPress reports `production` when no environment type is set.
+	 *
 	 * ## OPTIONS
+	 *
+	 * [--allow-production]
+	 * : Also create the gallery when the environment type is `production`.
 	 *
 	 * [--pages=<names>]
 	 * : Comma-separated fixture names, such as `text,button`. Defaults to every fixture.
@@ -95,6 +110,10 @@ class Command extends BaseModule {
 	 * @return void
 	 */
 	public function seed( array $args, array $assoc_args ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- WP-CLI passes both arguments.
+		if ( 'production' === ( $this->environment ?? wp_get_environment_type() ) && empty( $assoc_args['allow-production'] ) ) {
+			WP_CLI::error( 'The environment type of this site is production, which is also the WordPress default. `gallery seed` publishes test pages. On a test site, pass --allow-production, or set WP_ENVIRONMENT_TYPE to local, development or staging.' );
+		}
+
 		$names = array_values( array_filter( array_map( 'trim', explode( ',', (string) ( $assoc_args['pages'] ?? '' ) ) ), fn( string $name ) => '' !== $name ) );
 		$rows  = $this->gallery->seed( $names );
 

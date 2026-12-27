@@ -43,12 +43,41 @@ class Maintenance extends BaseModule {
 	}
 
 	/**
+	 * Extends the time when the site is hidden. A site that visitors see stays
+	 * as it is.
+	 *
+	 * @return void
+	 */
+	public static function extend(): void {
+		if ( self::is_on() ) {
+			self::start();
+		}
+	}
+
+	/**
 	 * Shows the site to visitors again.
 	 *
-	 * @return bool Whether the option was there.
+	 * The option stays, autoloaded, with the value 0: a missing option costs a
+	 * query on each front-end request without a persistent object cache.
+	 *
+	 * @return bool Whether the page was on, or the option held an end time.
 	 */
 	public static function stop(): bool {
-		return delete_option( self::OPTION );
+		$until = (int) get_option( self::OPTION, 0 );
+
+		update_option( self::OPTION, 0, true );
+
+		return 0 !== $until;
+	}
+
+	/**
+	 * Adds the autoloaded option with the value 0 when it is missing. Runs on
+	 * plugin activation.
+	 *
+	 * @return void
+	 */
+	public static function activate(): void {
+		add_option( self::OPTION, 0, '', true );
 	}
 
 	/**

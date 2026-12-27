@@ -32,7 +32,7 @@ The site plugin also hooks its content fixes to the `s3s_divi_migration_cutover_
 ## Command
 
 ```bash
-wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--preview-plugins] [--log-dir=<dir>]
+wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--yes] [--skip-export] [--skip-media] [--skip-convert-check] [--preview-plugins] [--log-dir=<dir>]
 ```
 
 | Flag | Effect |
@@ -43,10 +43,11 @@ wp divi-migration cutover --user=<admin login> [--from=<step>] [--dry-run] [--ye
 | `--yes` | Skip the typed confirmation. |
 | `--skip-export` | Skip step 1. |
 | `--skip-media` | Skip step 12. |
+| `--skip-convert-check` | In a real run, skip the builder dry pass of step 8. Use it after you reviewed the output of `--dry-run`. |
 | `--preview-plugins` | With `--dry-run`, also load the plugins of step 3 in the preview processes. Use it on a copy, or on production only when those plugins do not install themselves on load. The option check and the table check at the end name any database change. |
 | `--log-dir=<dir>` | Log directory. Default `$HOME/divi-cutover-<home host>`. |
 
-A real run asks for the site URL and changes nothing until it is typed. The log directory must be outside the web root, the WordPress directory and `wp-content`. A new one gets mode 700 and every file in it mode 600; an existing one must belong to the user and give no access to other users. It holds the log, the database export, the converter reports (`convert-*.json`), the `site` output, the markup output and the state file. Each step runs its WP-CLI calls in new processes, so the new theme is loaded for the conversion in step 8. The log and the screen hide the `content="…"` values and the administrator login.
+A run that includes step 2, or step 10 with `verification_option` set, first checks that `wp eval` works, and stops when it does not. A run with `--from` later than 1 warns when the log directory holds no database export. A real run asks for the site URL and changes nothing until it is typed. The log directory must be outside the web root, the WordPress directory and `wp-content`. A new one gets mode 700 and every file in it mode 600; an existing one must belong to the user and give no access to other users. It holds the log, the database export, the converter reports (`convert-*.json`), the `site` output, the markup output and the state file. Each step runs its WP-CLI calls in new processes, so the new theme is loaded for the conversion in step 8. The log and the screen hide the `content="…"` values and the administrator login.
 
 ## Steps
 
@@ -64,7 +65,7 @@ A real run asks for the site URL and changes nothing until it is typed. The log 
 12. Regenerate the missing image sizes: `wp media regenerate --only-missing --skip-delete --yes`.
 13. Run the site fixes.
 
-After a stop in steps 5 to 8, the maintenance page stays for up to one hour. Continue with `--from=<step>`, or show the site with `wp option delete s3s_divi_migration_maintenance`. A single conversion pass that takes longer than one hour shows the site before it ends.
+After a stop in steps 5 to 8, the maintenance page stays for up to one hour. Continue with `--from=<step>`, or show the site with `wp option delete s3s_divi_migration_maintenance`. A conversion pass renews the page every 100 posts. The page covers front-end pages only: the REST API answers during a cutover.
 
 ## Dry run
 

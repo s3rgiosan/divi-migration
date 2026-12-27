@@ -58,11 +58,12 @@ final class Reuse {
 	private array $shortcodes = [];
 
 	/**
-	 * Parsed Divi content per post, for the second pass.
+	 * Posts with Divi content, in the order they were read, for the second
+	 * pass.
 	 *
-	 * @var array<int, Node>
+	 * @var array<int, true>
 	 */
-	private array $trees = [];
+	private array $divi_ids = [];
 
 	/**
 	 * Reads the Divi content of posts.
@@ -71,11 +72,7 @@ final class Reuse {
 	 * @return void
 	 */
 	public function add_divi_posts( array $ids ): void {
-		foreach ( $ids as $index => $id ) {
-			Content::flush_runtime_cache( $index );
-
-			$post = get_post( $id );
-
+		foreach ( Content::load_posts( $ids ) as $id => $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
 			}
@@ -83,7 +80,7 @@ final class Reuse {
 			$source = Content::source( $post );
 			$root   = ( new Parser() )->parse( $source );
 
-			$this->trees[ $id ] = $root;
+			$this->divi_ids[ $id ] = true;
 
 			$this->count( $root, $id );
 			$this->add_shortcodes( $source, $id );
@@ -97,11 +94,7 @@ final class Reuse {
 	 * @return void
 	 */
 	public function add_classic_posts( array $ids ): void {
-		foreach ( $ids as $index => $id ) {
-			Content::flush_runtime_cache( $index );
-
-			$post = get_post( $id );
-
+		foreach ( Content::load_posts( $ids ) as $id => $post ) {
 			if ( $post instanceof WP_Post ) {
 				$this->add_shortcodes( Content::source( $post ), $id );
 			}
@@ -169,8 +162,19 @@ final class Reuse {
 			}
 		};
 
-		foreach ( $this->trees as $root ) {
-			$walk( $root );
+		// The trees are not kept, so parse again the posts that can hold a listed section or row.
+		$candidates = [];
+
+		foreach ( $this->units as $unit ) {
+			if ( count( $unit['posts'] ) >= $min ) {
+				$candidates += $unit['posts'];
+			}
+		}
+
+		foreach ( Content::load_posts( array_keys( array_intersect_key( $this->divi_ids, $candidates ) ) ) as $post ) {
+			if ( $post instanceof WP_Post ) {
+				$walk( ( new Parser() )->parse( Content::source( $post ) ) );
+			}
 		}
 
 		return $listed;

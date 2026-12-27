@@ -423,6 +423,37 @@ class GalleryTest extends TestCase {
 	}
 
 	/**
+	 * On a `production` site, `seed` creates nothing without
+	 * `--allow-production`.
+	 *
+	 * @return void
+	 */
+	public function test_seed_refuses_production_without_the_flag(): void {
+		$command = new Command( null, 'production' );
+
+		try {
+			$command->seed( [], [ 'format' => 'table' ] );
+			$this->fail( 'seed did not stop.' );
+		} catch ( \WP_CLI_Error $error ) {
+			$this->assertStringContainsString( '--allow-production', $error->getMessage() );
+			$this->assertStringContainsString( 'WP_ENVIRONMENT_TYPE', $error->getMessage() );
+		}
+
+		$this->assertNull( get_page_by_path( Gallery::PARENT_SLUG, OBJECT, 'page' ) );
+
+		$command->seed(
+			[],
+			[
+				'format'           => 'table',
+				'pages'            => 'text',
+				'allow-production' => true,
+			]
+		);
+
+		$this->assertInstanceOf( WP_Post::class, get_page_by_path( Gallery::PARENT_SLUG, OBJECT, 'page' ) );
+	}
+
+	/**
 	 * Runs a gallery subcommand. A `WP_CLI::error()` call throws.
 	 *
 	 * @param string $method     Subcommand.
@@ -432,7 +463,7 @@ class GalleryTest extends TestCase {
 	private function run_gallery( string $method, array $assoc_args = [] ): void {
 		WP_CLI::reset();
 
-		( new Command() )->$method( [], array_merge( [ 'format' => 'table' ], $assoc_args ) );
+		( new Command( null, 'local' ) )->$method( [], array_merge( [ 'format' => 'table' ], $assoc_args ) );
 	}
 
 	/**

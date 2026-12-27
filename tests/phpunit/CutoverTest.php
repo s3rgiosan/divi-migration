@@ -437,6 +437,208 @@ class CutoverTest extends TestCase {
 	}
 
 	/**
+	 * Activation adds the autoloaded option with 0, and stop() keeps it.
+	 *
+	 * @return void
+	 */
+	public function test_maintenance_option_stays_with_zero(): void {
+		delete_option( Maintenance::OPTION );
+		do_action( 'activate_' . S3S_DIVI_MIGRATION_BASENAME );
+
+		$this->assertSame( '0', (string) get_option( Maintenance::OPTION ) );
+		$this->assertArrayHasKey( Maintenance::OPTION, wp_load_alloptions() );
+		$this->assertFalse( Maintenance::stop() );
+
+		Maintenance::start();
+		Maintenance::activate();
+		$this->assertTrue( Maintenance::is_on() );
+		$this->assertTrue( Maintenance::stop() );
+		$this->assertSame( '0', (string) get_option( Maintenance::OPTION ) );
+	}
+
+	/**
+	 * A long `convert` renews the page when it is on, and does not start it.
+	 *
+	 * @return void
+	 */
+	public function test_convert_renews_the_maintenance_page(): void {
+		$id    = $this->insert_post( 'Lorem ipsum.' );
+		$ids   = array_fill( 0, 101, (string) $id );
+		$flags = [
+			'dry-run' => true,
+			'status'  => 'publish',
+			'format'  => 'table',
+		];
+
+		delete_option( Maintenance::OPTION );
+		$this->command( 'convert', $ids, $flags );
+		$this->assertFalse( get_option( Maintenance::OPTION ) );
+
+		update_option( Maintenance::OPTION, time() + 30 );
+		$this->command( 'convert', $ids, $flags );
+		$this->assertGreaterThan( time() + 60, (int) get_option( Maintenance::OPTION ) );
+	}
+
+	/**
+	 * The screen and the log get no line of the integration code, and keep
+	 * the messages on STDERR.
+	 *
+	 * @return void
+	 */
+	public function test_site_output_hides_the_integration_code(): void {
+		$cutover = new Cutover( Config::normalize( self::MINIMAL ), [], 'admin', 1 );
+		$dir     = $this->log_dir();
+		$this->set_private( $cutover, 'log_dir', $dir );
+
+		WP_CLI::$runner = function ( string $command ): array {
+			preg_match( "/2>'([^']+)'/", $command, $matches );
+			file_put_contents( $matches[1], "Warning: Lorem warning.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- The test double writes STDERR.
+
+			return [ 'stdout' => "Lorem setting saved.\nMove this divi_integration_head code by hand:\n<script>\nvar exampleKey = 'lorem';\n</script>\n" ];
+		};
+
+		try {
+			( new ReflectionMethod( $cutover, 'convert_site' ) )->invoke( $cutover, '--map=/srv/site/map.json' );
+		} finally {
+			WP_CLI::$runner = null;
+			$this->remove_directory( $dir );
+		}
+
+		$log = implode( "\n", array_column( WP_CLI::$messages, 1 ) );
+
+		$this->assertStringContainsString( 'Lorem setting saved.', $log );
+		$this->assertStringContainsString( 'Move this divi_integration_head code by hand:', $log );
+		$this->assertStringContainsString( 'Warning: Lorem warning.', $log );
+		$this->assertStringNotContainsString( 'exampleKey', $log );
+	}
+
+	/**
+	 * `--skip-convert-check` skips the dry pass of a real run.
+	 *
+	 * @return void
+	 */
+	public function test_skip_convert_check(): void {
+		WP_CLI::$runner = fn( string $command ) => [ 'stdout' => str_contains( $command, "'convert'" ) ? '[]' : '' ];
+		$dir            = $this->log_dir();
+
+		try {
+			foreach ( [ false, true ] as $skip ) {
+				WP_CLI::reset();
+
+				$cutover = new Cutover( Config::normalize( self::MINIMAL ), [ 'skip_convert_check' => $skip ], 'admin', 1 );
+				$this->set_private( $cutover, 'log_dir', $dir );
+				( new ReflectionMethod( $cutover, 'step_8' ) )->invoke( $cutover );
+
+				$this->assertCount( $skip ? 0 : 1, preg_grep( "/'--dry-run'/", WP_CLI::$commands ) );
+				$this->assertCount( $skip ? 1 : 2, preg_grep( "/'convert'/", WP_CLI::$commands ) );
+			}
+		} finally {
+			WP_CLI::$runner = null;
+			Maintenance::stop();
+			$this->remove_directory( $dir );
+		}
+	}
+
+	/**
+	 * A run that needs `wp eval` stops in the preconditions when it fails. A
+	 * run that needs no such step does not call it.
+	 *
+	 * @return void
+	 */
+	public function test_preconditions_check_wp_eval(): void {
+		$config = [ 'old_theme' => get_stylesheet() ] + self::MINIMAL;
+		$option = [ 'verification_option' => 'example_option' ];
+		$cases  = [
+			'first step'              => [ $config, 1, true ],
+			'first step, dry run'     => [ $config, 1, true, true ],
+			'step 3, no option'       => [ $config, 3, false ],
+			'step 10, with an option' => [ $config + $option, 10, true ],
+			'step 11, with an option' => [ $config + $option, 11, false ],
+		];
+
+		WP_CLI::$runner = fn() => [ 'return_code' => 1 ];
+
+		try {
+			foreach ( $cases as $name => $case ) {
+				WP_CLI::reset();
+
+				$dir     = $this->log_dir();
+				$cutover = new Cutover(
+					Config::normalize( $case[0] ),
+					[
+						'from'    => $case[1],
+						'dry_run' => $case[3] ?? false,
+						'log_dir' => $dir,
+					],
+					'admin',
+					1
+				);
+				$stopped = false;
+
+				try {
+					( new ReflectionMethod( $cutover, 'preconditions' ) )->invoke( $cutover );
+				} catch ( WP_CLI_Halt $halt ) {
+					$stopped = true;
+				} finally {
+					$this->remove_directory( $dir );
+				}
+
+				$this->assertSame( $case[2], $stopped, $name );
+				$this->assertCount( $case[2] ? 1 : 0, WP_CLI::$commands, $name );
+			}
+		} finally {
+			WP_CLI::$runner = null;
+		}
+	}
+
+	/**
+	 * A resumed run warns when the log directory holds no database export,
+	 * unless the export is skipped.
+	 *
+	 * @return void
+	 */
+	public function test_resumed_run_warns_without_an_export(): void {
+		$dir    = $this->log_dir();
+		$warned = function ( array $options ) use ( $dir ): bool {
+			WP_CLI::reset();
+
+			$cutover = new Cutover( Config::normalize( self::MINIMAL ), $options + [ 'log_dir' => $dir ], 'admin', 1 );
+			( new ReflectionMethod( $cutover, 'preconditions' ) )->invoke( $cutover );
+
+			return str_contains( implode( "\n", array_column( WP_CLI::$messages, 1 ) ), 'WARNING: no database export' );
+		};
+
+		try {
+			$this->assertTrue( $warned( [ 'from' => 3 ] ) );
+			$this->assertFalse(
+				$warned(
+					[
+						'from'        => 3,
+						'skip_export' => true,
+					]
+				)
+			);
+
+			file_put_contents( "{$dir}/pre-cutover-20200102-030405.sql", '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary test file.
+			$this->assertFalse( $warned( [ 'from' => 3 ] ) );
+		} finally {
+			$this->remove_directory( $dir );
+		}
+	}
+
+	/**
+	 * Creates a private log directory outside the WordPress directory.
+	 *
+	 * @return string Path.
+	 */
+	private function log_dir(): string {
+		$dir = trailingslashit( get_temp_dir() ) . 'divi-migration-log-' . wp_generate_password( 8, false );
+		mkdir( $dir, 0700 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- Temporary test folder.
+
+		return $dir;
+	}
+
+	/**
 	 * Returns the maintenance module that the plugin registered.
 	 *
 	 * @return Maintenance|null

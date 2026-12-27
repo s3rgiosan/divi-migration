@@ -683,11 +683,7 @@ class CLI extends BaseModule {
 
 		$no_block_editor = $this->no_block_editor_types( $assoc_args, $types );
 
-		foreach ( $ids as $index => $id ) {
-			Content::flush_runtime_cache( $index );
-
-			$post = get_post( $id );
-
+		foreach ( Content::load_posts( $ids ) as $post ) {
 			if ( $post instanceof WP_Post ) {
 				$builds = DiviVersion::merge( $builds, DiviVersion::census( Content::source( $post ) ) );
 			}
@@ -710,6 +706,11 @@ class CLI extends BaseModule {
 		try {
 			foreach ( $ids as $index => $id ) {
 				Content::flush_runtime_cache( $index );
+
+				// A long pass must not outlive the maintenance page of a cutover.
+				if ( $index > 0 && 0 === $index % 100 ) {
+					Cutover\Maintenance::extend();
+				}
 
 				$post = get_post( $id );
 
@@ -1277,6 +1278,9 @@ class CLI extends BaseModule {
 	 * [--skip-media]
 	 * : Skip step 12 (image regeneration).
 	 *
+	 * [--skip-convert-check]
+	 * : In a real run, skip the dry pass of the builder content in step 8. Use it when you reviewed the output of `cutover --dry-run`.
+	 *
 	 * [--preview-plugins]
 	 * : With `--dry-run`, also load the plugins of step 3 in the preview processes. A plugin can install itself when it loads and write to the database. Use it on a copy, or on production only when the plugins do not install on load. The option check and the table check at the end name each option that changed and each table that was added or removed.
 	 *
@@ -1316,13 +1320,14 @@ class CLI extends BaseModule {
 		$cutover = new Cutover\Cutover(
 			$config,
 			[
-				'dry_run'         => self::flag( $assoc_args, 'dry-run' ),
-				'from'            => $from,
-				'yes'             => self::flag( $assoc_args, 'yes' ),
-				'skip_export'     => self::flag( $assoc_args, 'skip-export' ),
-				'skip_media'      => self::flag( $assoc_args, 'skip-media' ),
-				'preview_plugins' => self::flag( $assoc_args, 'preview-plugins' ),
-				'log_dir'         => (string) ( $assoc_args['log-dir'] ?? '' ),
+				'dry_run'            => self::flag( $assoc_args, 'dry-run' ),
+				'from'               => $from,
+				'yes'                => self::flag( $assoc_args, 'yes' ),
+				'skip_export'        => self::flag( $assoc_args, 'skip-export' ),
+				'skip_media'         => self::flag( $assoc_args, 'skip-media' ),
+				'skip_convert_check' => self::flag( $assoc_args, 'skip-convert-check' ),
+				'preview_plugins'    => self::flag( $assoc_args, 'preview-plugins' ),
+				'log_dir'            => (string) ( $assoc_args['log-dir'] ?? '' ),
 			],
 			$user->user_login,
 			$user->ID
@@ -1473,7 +1478,7 @@ class CLI extends BaseModule {
 	 * ---
 	 *
 	 * [--woocommerce=<mode>]
-	 * : WooCommerce templates. `classic` copies theme templates for the shop, products, product categories, tags and attributes, and product search, which render WooCommerce's classic templates through the `woocommerce/legacy-template` block. `blocks` copies none, so WooCommerce's block templates render. A WooCommerce template that the theme already has with other contents is kept, also with `--force`. The map's `woocommerce` value sets what `convert` does with the cart, checkout and account shortcodes. Default: the map's `woocommerce` value, else `classic` when WooCommerce is active, otherwise no WooCommerce template.
+	 * : WooCommerce templates. `classic` copies theme templates for the shop, products, product categories, tags and attributes, and product search, which render WooCommerce's classic templates through the `woocommerce/legacy-template` block. `blocks` copies none, so WooCommerce's block templates render. A template that the theme already has with other contents is kept, also with `--force`. The map's `woocommerce` value sets what `convert` does with the cart, checkout and account shortcodes. Default: the map's `woocommerce` value, else `classic` when WooCommerce is active, otherwise no WooCommerce template.
 	 * ---
 	 * options:
 	 *   - classic
@@ -1487,7 +1492,7 @@ class CLI extends BaseModule {
 	 * : List the files and what would happen to each. Write nothing.
 	 *
 	 * [--force]
-	 * : Overwrite files that exist with other contents. WooCommerce templates of the theme are not overwritten.
+	 * : Overwrite files that exist with other contents. The theme's own templates and template parts are not overwritten: delete a file to get the kit's copy.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -1526,7 +1531,7 @@ class CLI extends BaseModule {
 		$kept = array_column( array_filter( $plan, fn( array $row ) => 'kept' === $row['status'] ), 'file' );
 
 		if ( [] !== $kept ) {
-			WP_CLI::warning( sprintf( 'The theme has its own WooCommerce templates, which stay as they are: %s.', implode( ', ', $kept ) ) );
+			WP_CLI::warning( sprintf( 'These theme templates and parts differ from the kit and stay as they are: %s. To get the copy of the kit, delete the file and run the command again.', implode( ', ', $kept ) ) );
 		}
 
 		$conflicts = array_column( array_filter( $plan, fn( array $row ) => 'exists' === $row['status'] ), 'file' );
@@ -1650,10 +1655,12 @@ class CLI extends BaseModule {
 	 * unless `--include-backup` is passed.
 	 *
 	 * The command stops before it deletes anything when the code scan finds
-	 * code that still uses Divi data or markup (see `leftovers`). A real run
+	 * code that still uses Divi data or markup (see `leftovers`). It also
+	 * stops when it would delete the Divi data while posts still hold Divi
+	 * shortcodes, unless `--allow-divi-content` is passed. A real run
 	 * needs `--export=<file>`, which exports the database first, or
-	 * `--skip-export` when a backup exists. It asks for the site URL before it
-	 * deletes, unless `--yes` is passed.
+	 * `--skip-export` when a backup exists. It lists the items that it deletes,
+	 * then asks for the site URL, unless `--yes` is passed.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1669,8 +1676,11 @@ class CLI extends BaseModule {
 	 * [--include-backup]
 	 * : Also delete the original content that `convert` keeps for `reset`, and the form map. After this, `reset` cannot restore a post.
 	 *
+	 * [--allow-divi-content]
+	 * : Delete the Divi data also while posts still hold Divi shortcodes. Those posts can then lose their layout for good.
+	 *
 	 * [--export=<file>]
-	 * : Export the database to this file first. The file must not exist, and must be outside the WordPress and content directories.
+	 * : Export the database to this file first. The file must not exist, and must be outside the web root, the WordPress directory and the content directory.
 	 *
 	 * [--skip-export]
 	 * : Run without an export. Use it only when a backup of the site exists.
@@ -1727,6 +1737,10 @@ class CLI extends BaseModule {
 			WP_CLI::warning( "{$message} A real run stops here." );
 		}
 
+		if ( ! self::flag( $assoc_args, 'allow-divi-content' ) && in_array( 'divi', array_column( $delete, 'group' ), true ) ) {
+			$this->check_divi_content( (array) ( $groups['divi']['post_type'] ?? [] ), $dry_run );
+		}
+
 		$bytes = array_sum( array_column( $delete, 'bytes' ) );
 
 		if ( $dry_run ) {
@@ -1745,6 +1759,8 @@ class CLI extends BaseModule {
 		if ( '' !== $export && $skip ) {
 			WP_CLI::error( 'Pass --export or --skip-export, not both.' );
 		}
+
+		WP_CLI\Utils\format_items( 'table', array_values( array_filter( $rows, fn( array $row ) => 'delete' === $row['action'] ) ), self::LEFTOVER_FIELDS );
 
 		if ( ! self::flag( $assoc_args, 'yes' ) ) {
 			$this->confirm_site( count( $delete ) );
@@ -1997,7 +2013,8 @@ class CLI extends BaseModule {
 	 * A backup exists only for a post that is marked as converted. When the
 	 * save fails, the backup that this call created is deleted, so a later
 	 * edit of the post is not lost to a later conversion or reset. A backup
-	 * from an earlier conversion stays. When the save throws after the
+	 * from an earlier conversion stays, unless it is outdated (see
+	 * Content::backup()). When the save throws after the
 	 * content was written, the post is marked as converted, and the row gets
 	 * the error as a note.
 	 *
@@ -2661,6 +2678,39 @@ class CLI extends BaseModule {
 	}
 
 	/**
+	 * Stops a real run, or warns in a dry run, when the current content of a
+	 * post still holds Divi shortcodes. Revisions, trashed posts, auto-drafts
+	 * and the posts that the cleanup deletes do not count.
+	 *
+	 * @param string[] $divi_types Divi post types.
+	 * @param bool     $dry_run    Whether this is a dry run.
+	 * @return void
+	 */
+	private function check_divi_content( array $divi_types, bool $dry_run ): void {
+		global $wpdb;
+
+		$types        = [ 'revision', ...array_values( $divi_types ) ];
+		$placeholders = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+		$values       = [ '%' . $wpdb->esc_like( '[et_pb_' ) . '%', ...$types ];
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The placeholders are built above.
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_content LIKE %s AND post_type NOT IN ({$placeholders}) AND post_status NOT IN ('trash', 'auto-draft') ORDER BY ID", $values ) );
+
+		if ( [] === $ids ) {
+			return;
+		}
+
+		$message = sprintf( '%d posts still hold Divi shortcodes (first IDs: %s). Convert them first, or pass --allow-divi-content.', count( $ids ), implode( ', ', array_slice( $ids, 0, 5 ) ) );
+
+		if ( $dry_run ) {
+			WP_CLI::warning( "{$message} A real run stops here." );
+			return;
+		}
+
+		WP_CLI::error( "{$message} Nothing was deleted." );
+	}
+
+	/**
 	 * Asks for the site URL, and stops when the typed text does not match.
 	 *
 	 * @param int $count Number of items to delete.
@@ -2681,7 +2731,7 @@ class CLI extends BaseModule {
 	 * Exports the database to a new file with mode 600, and stops when the
 	 * export fails.
 	 *
-	 * @param string $file Export file. It must not exist, and must be outside the WordPress and content directories.
+	 * @param string $file Export file. It must not exist, and must be outside the web root, the WordPress directory and the content directory.
 	 * @return void
 	 */
 	private function export_database( string $file ): void {
@@ -2702,22 +2752,40 @@ class CLI extends BaseModule {
 			WP_CLI::error( "The export file exists already: {$file}" );
 		}
 
-		$root = Cutover\Cutover::inside_root( $file, [ ABSPATH, WP_CONTENT_DIR ] );
+		$home_root = Cutover\Cutover::home_root( (string) get_option( 'home' ), (string) get_option( 'siteurl' ), ABSPATH );
+		$root      = Cutover\Cutover::inside_root( $file, [ ABSPATH, WP_CONTENT_DIR, $home_root ] );
 
 		if ( null !== $root ) {
 			WP_CLI::error( "The export file is inside {$root}, where the web server can serve it. Pick a file outside it." );
 		}
 
-		$result = WP_CLI::runcommand(
-			'db export ' . escapeshellarg( $file ) . ' --porcelain',
-			[
-				'launch'     => true,
-				'return'     => 'all',
-				'exit_error' => false,
-			]
-		);
+		// The new process must export this site, also when an alias or a config file picks it.
+		$config  = WP_CLI::get_config();
+		$globals = Cutover\Cutover::global_args( is_array( $config ) ? $config : [] );
+		$command = trim( "{$globals} db export " . escapeshellarg( $file ) . ' --porcelain' );
+
+		// The export is private from its first byte.
+		$umask = umask( 0077 );
+
+		try {
+			$result = WP_CLI::runcommand(
+				$command,
+				[
+					'launch'     => true,
+					'return'     => 'all',
+					'exit_error' => false,
+				]
+			);
+		} finally {
+			umask( $umask );
+		}
 
 		if ( 0 !== (int) $result->return_code || ! is_file( $file ) ) {
+			// The file did not exist before, so a partial export is safe to delete.
+			if ( is_file( $file ) ) {
+				wp_delete_file( $file );
+			}
+
 			WP_CLI::error( 'The database export failed. Nothing was deleted. ' . trim( (string) $result->stderr ) );
 		}
 
