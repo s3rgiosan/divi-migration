@@ -493,6 +493,10 @@ class CLI extends BaseModule {
 	 * locations that are already set. With Navigation menus, `site` always updates
 	 * the Navigation posts, matched by slug.
 	 *
+	 * [--skip-verification-tag]
+	 * : Do not print the head code when it holds only the Google site verification
+	 * tag. `cutover` passes it when step 10 copies the token of that tag.
+	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
 	 * @return void
@@ -558,7 +562,13 @@ class CLI extends BaseModule {
 			WP_CLI\Utils\format_items( 'table', $rows, [ 'location', 'menu', 'status' ] );
 		}
 
+		$skip_tag = self::flag( $assoc_args, 'skip-verification-tag' );
+
 		foreach ( SiteSettings::integration_code() as $key => $code ) {
+			if ( $skip_tag && 'divi_integration_head' === $key && SiteSettings::is_verification_tag( $code ) ) {
+				continue;
+			}
+
 			// The label and the code both go to stdout, so the label prints first.
 			WP_CLI::log( sprintf( 'Move this %s code by hand:', $key ) );
 			WP_CLI::line( $code );
@@ -1668,7 +1678,7 @@ class CLI extends BaseModule {
 	 * : More folders or files to scan.
 	 *
 	 * [--dry-run]
-	 * : List what a real run would delete. Delete nothing.
+	 * : List what a real run would delete. Delete nothing. The exit code is 1 when the code scan or the Divi shortcodes would stop a real run.
 	 *
 	 * [--group=<groups>]
 	 * : Comma-separated groups to clean: monarch, bloom, divi, et-core, other, backup, or a group that a filter adds. Default: all.
@@ -1723,9 +1733,10 @@ class CLI extends BaseModule {
 			return;
 		}
 
-		$hits = Leftovers\Scan::run( $this->scan_paths( $args ), Leftovers\Catalog::code_patterns() );
+		$hits    = Leftovers\Scan::run( $this->scan_paths( $args ), Leftovers\Catalog::code_patterns() );
+		$stopped = [] !== $hits;
 
-		if ( [] !== $hits ) {
+		if ( $stopped ) {
 			$this->report_hits( $hits, false );
 
 			$message = sprintf( 'The code still uses Divi data or markup in %d places. Change that code, then run the cleanup again.', count( $hits ) );
@@ -1738,14 +1749,22 @@ class CLI extends BaseModule {
 		}
 
 		if ( ! self::flag( $assoc_args, 'allow-divi-content' ) && in_array( 'divi', array_column( $delete, 'group' ), true ) ) {
-			$this->check_divi_content( (array) ( $groups['divi']['post_type'] ?? [] ), $dry_run );
+			$stopped = $this->check_divi_content( (array) ( $groups['divi']['post_type'] ?? [] ), $dry_run ) || $stopped;
 		}
 
 		$bytes = array_sum( array_column( $delete, 'bytes' ) );
 
 		if ( $dry_run ) {
 			WP_CLI\Utils\format_items( 'table', $rows, self::LEFTOVER_FIELDS );
-			WP_CLI::success( sprintf( 'Would delete %d items (%s). Nothing was deleted.', count( $delete ), size_format( $bytes ) ) );
+
+			$summary = sprintf( '%d items (%s)', count( $delete ), size_format( $bytes ) );
+
+			if ( $stopped ) {
+				WP_CLI::warning( "A real run would stop and delete nothing. Without the problems above, it would delete {$summary}." );
+				WP_CLI::halt( 1 );
+			}
+
+			WP_CLI::success( "Would delete {$summary}. Nothing was deleted." );
 			return;
 		}
 
@@ -2684,9 +2703,9 @@ class CLI extends BaseModule {
 	 *
 	 * @param string[] $divi_types Divi post types.
 	 * @param bool     $dry_run    Whether this is a dry run.
-	 * @return void
+	 * @return bool Whether a post still holds Divi shortcodes.
 	 */
-	private function check_divi_content( array $divi_types, bool $dry_run ): void {
+	private function check_divi_content( array $divi_types, bool $dry_run ): bool {
 		global $wpdb;
 
 		$types        = [ 'revision', ...array_values( $divi_types ) ];
@@ -2697,14 +2716,14 @@ class CLI extends BaseModule {
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_content LIKE %s AND post_type NOT IN ({$placeholders}) AND post_status NOT IN ('trash', 'auto-draft') ORDER BY ID", $values ) );
 
 		if ( [] === $ids ) {
-			return;
+			return false;
 		}
 
 		$message = sprintf( '%d posts still hold Divi shortcodes (first IDs: %s). Convert them first, or pass --allow-divi-content.', count( $ids ), implode( ', ', array_slice( $ids, 0, 5 ) ) );
 
 		if ( $dry_run ) {
 			WP_CLI::warning( "{$message} A real run stops here." );
-			return;
+			return true;
 		}
 
 		WP_CLI::error( "{$message} Nothing was deleted." );

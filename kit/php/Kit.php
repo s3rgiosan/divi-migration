@@ -12,6 +12,7 @@ require_once __DIR__ . '/Comments.php';
 require_once __DIR__ . '/Excerpts.php';
 require_once __DIR__ . '/ImageSizes.php';
 require_once __DIR__ . '/Menus.php';
+require_once __DIR__ . '/PageLinks.php';
 
 /**
  * Registers the hooks that make the blocks written by Divi Migration behave
@@ -31,6 +32,7 @@ class Kit {
 		Excerpts::class,
 		ImageSizes::class,
 		Menus::class,
+		PageLinks::class,
 	];
 
 	/**

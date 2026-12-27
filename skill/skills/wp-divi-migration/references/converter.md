@@ -197,6 +197,7 @@ After the owner accepts, the site still holds Divi data. On one site it was 33 M
 - Pass the site plugins and must-use plugins as paths, so the scan covers them: `wp divi-migration leftovers wp-content/mu-plugins wp-content/plugins/<site plugin>`. A hit is code that reads Divi data or styles Divi markup. Change it before the cleanup; a real run stops on any hit.
 - The data of an active product stays: an active Divi or Extra theme, or an active Divi Builder, Bloom or Monarch plugin. On a multisite network, user meta and `et-cache` stay too, because every site shares them. Bloom's options hold the email provider accounts: confirm that the forms that replace the opt-ins send to the list before a cleanup deletes them.
 - A real run stops while posts still hold Divi shortcodes and it would delete Divi data. Convert them, or pass `--allow-divi-content` when the owner accepts the loss.
+- `cleanup --dry-run` ends with exit code 1 when a real run would stop on a code hit or on Divi shortcodes.
 - A real run needs `--export=<file outside the web root>`, or `--skip-export` when the host has a backup. Keep `backup` until the owner says `reset` is no longer needed, then run `cleanup --group=backup --include-backup`.
 
 ## Pitfalls (WordPress 7.1)

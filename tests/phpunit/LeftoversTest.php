@@ -255,7 +255,7 @@ class LeftoversTest extends TestCase {
 
 	/**
 	 * Code that still uses Divi data stops a real run before it deletes
-	 * anything. A dry run warns and goes on.
+	 * anything. A dry run lists the items and ends with exit code 1.
 	 *
 	 * @return void
 	 */
@@ -279,10 +279,27 @@ class LeftoversTest extends TestCase {
 		$this->assertNotFalse( get_option( 'et_divi' ) );
 		$this->assertSame( $this->scan_dir . '/functions.php:2', WP_CLI::$rows[0]['place'] );
 
-		$this->command( 'cleanup', [], [ 'dry-run' => true ] );
+		$this->assert_dry_run_stops( 'A real run stops here' );
+	}
 
-		$this->assertStringContainsString( 'A real run stops here', implode( "\n", $this->messages( 'warning' ) ) );
-		$this->assertStringStartsWith( 'Would delete', $this->messages( 'success' )[0] );
+	/**
+	 * Checks that a dry run warns, lists the items, and ends with exit code 1
+	 * and no success message.
+	 *
+	 * @param string $warning Part of the expected warning.
+	 * @return void
+	 */
+	private function assert_dry_run_stops( string $warning ): void {
+		$this->command( 'cleanup', [], [ 'dry-run' => true ] );
+		$this->assertSame( 1, $this->halted );
+
+		$warnings = implode( "\n", $this->messages( 'warning' ) );
+
+		$this->assertStringContainsString( $warning, $warnings );
+		$this->assertStringContainsString( 'A real run would stop and delete nothing.', $warnings );
+		$this->assertSame( [], $this->messages( 'success' ) );
+		$this->assertContains( 'delete', array_column( WP_CLI::$rows, 'action' ) );
+		$this->assertNotFalse( get_option( 'et_divi' ) );
 	}
 
 	/**
@@ -502,8 +519,17 @@ class LeftoversTest extends TestCase {
 		);
 		$this->assertNotFalse( get_option( 'et_divi' ) );
 
-		$this->command( 'cleanup', [], [ 'dry-run' => true ] );
-		$this->assertStringContainsString( "first IDs: {$id}", implode( "\n", $this->messages( 'warning' ) ) );
+		$this->assert_dry_run_stops( "first IDs: {$id}" );
+
+		$this->command(
+			'cleanup',
+			[],
+			[
+				'allow-divi-content' => true,
+				'dry-run'            => true,
+			]
+		);
+		$this->assertStringStartsWith( 'Would delete', $this->messages( 'success' )[0] );
 
 		// A run without the Divi group does not check.
 		$this->command(

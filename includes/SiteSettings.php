@@ -186,6 +186,22 @@ class SiteSettings {
 	}
 
 	/**
+	 * Tells whether integration code holds only one Google site verification
+	 * tag, and maybe HTML comments. Step 10 of `cutover` copies the token of
+	 * the first tag, so a second tag still moves by hand.
+	 *
+	 * @param string $code Integration code.
+	 * @return bool
+	 */
+	public static function is_verification_tag( string $code ): bool {
+		$code = trim( (string) preg_replace( '/<!--.*?-->/s', '', $code ) );
+
+		return 1 === preg_match( '/^<meta\s[^>]*>$/i', $code )
+			&& 1 === preg_match( '/\sname\s*=\s*["\']google-site-verification["\']/i', $code )
+			&& 1 === preg_match( '/\scontent\s*=\s*["\'][^"\']+["\']/i', $code );
+	}
+
+	/**
 	 * Returns the theme whose menu locations the menu import reads: the given
 	 * stylesheet, or else the active theme when it is Divi, or else the theme
 	 * that was active before the last theme switch.

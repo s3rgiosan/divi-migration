@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Theme kit: the new `PageLinks` module redirects the old page links of a post list, such as `/blog/page/2/`, to the same page of the converted list. They showed the first page before. Run `theme-kit` again to get it, or copy `PageLinks.php` and add it to `Kit.php`.
+- `site` has a `--skip-verification-tag` option, which leaves out head code that holds only the Google site verification tag.
+
+### Changed
+
+- `cleanup --dry-run` ends with exit code 1, and without a success message, when a real run would stop.
+
+### Fixed
+
+- `cutover` asks for no hand work when the integration code holds only the verification tag that step 10 copies.
+
 ## [1.13.1] - 2026-12-27
 
 ### Changed
