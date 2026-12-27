@@ -45,6 +45,41 @@
 }
 
 /*
+ * The text of the active slide moves up and fades in 0.9s after the slide
+ * starts to show. An image beside the text comes in from the left before it.
+ * The first slide has the same animation before the carousel starts, so its
+ * content does not show and then disappear.
+ */
+@media (prefers-reduced-motion: no-preference) {
+
+	.wp-block-outstand-carousel .splide__slide.is-active > *,
+	.wp-block-outstand-carousel:not(.is-initialized) .splide__slide:first-child > * {
+		animation: divi-compat-slide-text 0.7s ease-in-out 0.9s both;
+	}
+
+	.wp-block-outstand-carousel .splide__slide.is-active.is-divi-slide-with-image > .wp-block-image,
+	.wp-block-outstand-carousel:not(.is-initialized) .splide__slide.is-divi-slide-with-image:first-child > .wp-block-image {
+		animation: divi-compat-slide-image 0.7s ease-in-out 0.6s both;
+	}
+}
+
+@keyframes divi-compat-slide-text {
+
+	from {
+		opacity: 0;
+		transform: translateY(10%);
+	}
+}
+
+@keyframes divi-compat-slide-image {
+
+	from {
+		opacity: 0;
+		transform: translateX(-10%);
+	}
+}
+
+/*
  * A slider without a carousel block is a group of Cover blocks, one below
  * the other. A cover has no minimum height of its own, so it is as tall as
  * its content and padding, and every cover is as tall as the tallest one.
