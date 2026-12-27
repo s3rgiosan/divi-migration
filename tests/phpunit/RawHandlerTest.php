@@ -1475,6 +1475,55 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A span with only a background color keeps the text color around it: the
+	 * `<mark>` it becomes has black text in browsers.
+	 *
+	 * @return void
+	 */
+	public function test_background_span_inherits_the_text_color(): void {
+		$markup = $this->markup( '<p>Lorem <span style="background-color:#ffffff">ipsum</span> <span style="color:#112233">dolor</span></p>' );
+
+		$this->assertStringContainsString( '<mark style="background-color:#ffffff;color:inherit" class="has-inline-color">ipsum</mark>', $markup );
+		$this->assertStringContainsString( ';color:#112233" class="has-inline-color">dolor</mark>', $markup );
+		$this->assertSame( 1, substr_count( $markup, 'inherit' ) );
+	}
+
+	/**
+	 * An image that its inline style centers becomes a centered Image block.
+	 * Automatic margins do nothing on an inline or a floated image, and an
+	 * alignment class wins.
+	 *
+	 * @return void
+	 */
+	public function test_image_with_automatic_side_margins_is_centered(): void {
+		$styles = [
+			'display: block; margin-left: auto; margin-right: auto;' => 'center',
+			'display:block;margin:0 auto 10px'             => 'center',
+			'margin: 10px AUTO !important; display: Block' => 'center',
+			'margin-left:auto;margin-right:auto'           => null,
+			'display:block;margin-left:auto'               => null,
+			'display:block;margin:0 auto;margin-right:0'   => null,
+			'display:block;float:left;margin:auto'         => null,
+			''                                             => null,
+		];
+
+		foreach ( $styles as $style => $align ) {
+			$image = '<img style="' . $style . '" src="https://example.com/a.jpg" alt="" width="300" height="200" />';
+
+			foreach ( [ $image, '<a href="https://example.com/">' . $image . '</a>' ] as $html ) {
+				$blocks = $this->blocks( $html );
+
+				$this->assertSame( 'core/image', $blocks[0]['blockName'], $style );
+				$this->assertSame( $align, $blocks[0]['attrs']['align'] ?? null, $style );
+			}
+		}
+
+		$blocks = $this->blocks( '<img class="alignright" style="display:block;margin:0 auto" src="https://example.com/a.jpg" alt="" />' );
+
+		$this->assertSame( 'right', $blocks[0]['attrs']['align'] );
+	}
+
+	/**
 	 * A palette color slug becomes its kebab-case class in the text color
 	 * format.
 	 *

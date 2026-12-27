@@ -1138,7 +1138,8 @@ class CLI extends BaseModule {
 	 * loses the excerpt that the conversion wrote, unless it was changed.
 	 *
 	 * A post whose content changed after its conversion is skipped, unless
-	 * `--force` is passed. A post that is not found or fails to restore gets a
+	 * `--force` is passed. The changes of the cutover's site fixes do not
+	 * count, when they were saved through Cutover\Fixes. A post that is not found or fails to restore gets a
 	 * warning, and the command exits with code 1 after the other posts.
 	 *
 	 * ## OPTIONS
@@ -1183,7 +1184,7 @@ class CLI extends BaseModule {
 					continue;
 				}
 
-				if ( ! $force && Content::is_edited( $post ) ) {
+				if ( ! $force && Content::is_edited( $post ) && ! Content::is_fixed( $post ) ) {
 					WP_CLI::warning( sprintf( 'Post %d: skipped: edited after conversion', $id ) );
 					continue;
 				}
@@ -1242,6 +1243,10 @@ class CLI extends BaseModule {
 	 * names them when they do not. See Cutover\Preview. The run ends with an
 	 * option check and a table check, and its last line says whether either
 	 * found a change.
+	 *
+	 * In a real run, visitors see a maintenance page from step 5 to the end of
+	 * step 8, while the new theme is active and the content is not converted.
+	 * After a stop in these steps, the page stays for up to one hour.
 	 *
 	 * A real run asks for the site URL before it changes anything. The log
 	 * directory holds the log, the database export, the converter reports and

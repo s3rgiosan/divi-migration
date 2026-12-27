@@ -27,7 +27,7 @@ The command has no site values of its own. A disposable site plugin sets them wi
 | `verification_option` | string | Option that receives the site verification token in step 10. Empty skips step 10. |
 | `runtime_options` | string[] | More option name patterns (`*` matches any text) that the option check of a dry run does not count, such as a plugin's notice options. |
 
-The site plugin also hooks its content fixes to the `s3s_divi_migration_cutover_fixes` action, which receives the dry-run flag and a `Cutover\Fixes` object (hook it with 2 accepted arguments). Step 13 runs them through `wp divi-migration fixes [--dry-run]`, which a site can also run alone. Fixes read post content with `$fixes->content( $id )` and write it with `$fixes->update( $id, $content, $note )`: a real run saves the post with its status and dates, a dry run saves nothing. As `convert` does, the save applies the content filters of the post's author, not of the WP-CLI user: kses strips markup when the author lacks `unfiltered_html`, and custom CSS goes when the author lacks `edit_css`. Step 13 runs `fixes` with the cutover's `--user` (each step passes the `url`, `path` and `user` globals on), and a lone `wp divi-migration fixes` saves the same markup with or without `--user`. In a cutover dry run, `content()` returns the content that step 8 would save, so the dry run shows the changes on the converted content. A fix that reads the database directly sees the unconverted content in a dry run. Fixes log other output with `WP_CLI::log()` and stop the run with `WP_CLI::error()`.
+The site plugin also hooks its content fixes to the `s3s_divi_migration_cutover_fixes` action, which receives the dry-run flag and a `Cutover\Fixes` object (hook it with 2 accepted arguments). Step 13 runs them through `wp divi-migration fixes [--dry-run]`, which a site can also run alone. Fixes read post content with `$fixes->content( $id )` and write it with `$fixes->update( $id, $content, $note )`: a real run saves the post with its status and dates, a dry run saves nothing. As `convert` does, the save applies the content filters of the post's author, not of the WP-CLI user: kses strips markup when the author lacks `unfiltered_html`, and custom CSS goes when the author lacks `edit_css`. Step 13 runs `fixes` with the cutover's `--user` (each step passes the `url`, `path` and `user` globals on), and a lone `wp divi-migration fixes` saves the same markup with or without `--user`. In a cutover dry run, `content()` returns the content that step 8 would save, so the dry run shows the changes on the converted content. `reset` restores a post that `update()` changed; a post that a fix saves in another way counts as edited and needs `reset --force`. A fix that reads the database directly sees the unconverted content in a dry run. Fixes log other output with `WP_CLI::log()` and stop the run with `WP_CLI::error()`.
 
 ## Command
 
@@ -50,19 +50,21 @@ A real run asks for the site URL and changes nothing until it is typed. The log 
 
 ## Steps
 
-1. Export the database into the log directory.
+1. Export the database into the log directory, as utf8mb4, so emoji stay when `DB_CHARSET` is `utf8`.
 2. Clear Divi's static CSS cache (a warning when Divi is not loaded).
 3. Log the Divi Migration version, check that the `plugins` are installed, and activate them.
 4. Check the deploy: the new theme is installed, the `required_files` exist, the map is valid JSON. It logs whether site fixes are hooked.
-5. Activate the new theme. The command stops when `sidebars_widgets` differs after the switch (the before and after values stay in the log directory).
+5. Show visitors a maintenance page (status 503, administrators see the site) until step 8 ends, and activate the new theme. The command stops when `sidebars_widgets` differs after the switch (the before and after values stay in the log directory).
 6. Deactivate Classic Editor.
 7. Set the page template of the listed pages and read the stored value with SQL, because WooCommerce filters the value of the shop page.
-8. Convert: `site` (its full output, with the integration code, goes only to a file), a builder dry run, the builder pass, then the classic pass. Each pass uses the map, so its `woocommerce` value decides whether the cart and checkout shortcodes become blocks (woocommerce.md, "Cart, checkout and account pages"). The command stops when a real pass reports a failed post; a failure in a dry pass is a warning.
+8. Convert: `site` (its full output, with the integration code, goes only to a file), a builder dry run, the builder pass, then the classic pass. Each pass uses the map, so its `woocommerce` value decides whether the cart and checkout shortcodes become blocks (woocommerce.md, "Cart, checkout and account pages"). The command stops when a real pass reports a failed post; a failure in a dry pass is a warning. Visitors see the site again after this step.
 9. Create the form markup from `form_shortcode` with `markup --portable`, and log the `form_id` values.
 10. Copy the Google site verification token from Divi's integration code to `verification_option`. The token never reaches the log.
 11. Deactivate Bloom and check that the active theme is the new one.
 12. Regenerate the missing image sizes: `wp media regenerate --only-missing --skip-delete --yes`.
 13. Run the site fixes.
+
+After a stop in steps 5 to 8, the maintenance page stays for up to one hour. Continue with `--from=<step>`, or show the site with `wp option delete s3s_divi_migration_maintenance`. A single conversion pass that takes longer than one hour shows the site before it ends.
 
 ## Dry run
 

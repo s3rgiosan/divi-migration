@@ -49,6 +49,12 @@ class Cutover {
 	];
 
 	/**
+	 * First and last step that hide the site from visitors: between them, the
+	 * new theme shows content that is not converted.
+	 */
+	const HIDDEN_STEPS = [ 5, 8 ];
+
+	/**
 	 * Action that the site fixes hook to.
 	 */
 	const FIXES_HOOK = 's3s_divi_migration_cutover_fixes';
@@ -267,6 +273,7 @@ class Cutover {
 			$this->step_start = time();
 			$this->log->line( '' );
 			$this->log->line( "== Step {$n}: " . self::STEPS[ $n ] . ' == started ' . wp_date( 'Y-m-d H:i:s' ) );
+			$this->set_visibility( $n );
 			$this->{"step_{$n}"}();
 			$this->log->line( "Step {$n} took " . ( time() - $this->step_start ) . ' seconds.' );
 			$this->mark_done( $n );
@@ -473,7 +480,42 @@ class Cutover {
 	}
 
 	/**
+	 * Hides the site from visitors in the steps between the theme switch and
+	 * the end of the conversion, and shows it again in the other steps.
+	 *
+	 * @param int $step Step that starts.
+	 * @return void
+	 */
+	private function set_visibility( int $step ): void {
+		[ $first, $last ] = self::HIDDEN_STEPS;
+
+		$hide = $step >= $first && $step <= $last;
+
+		if ( $this->dry_run ) {
+			if ( $step === $first ) {
+				$this->log->line( "[dry-run] would show visitors a maintenance page until step {$last} ends." );
+			}
+			return;
+		}
+
+		if ( $hide ) {
+			if ( ! Maintenance::is_on() ) {
+				$this->log->line( "Visitors see a maintenance page until step {$last} ends." );
+			}
+			Maintenance::start();
+			return;
+		}
+
+		if ( Maintenance::stop() ) {
+			$this->log->line( 'Visitors see the site again.' );
+		}
+	}
+
+	/**
 	 * Exports the database into the log directory.
+	 *
+	 * The export uses utf8mb4 also when DB_CHARSET is utf8, which would turn
+	 * each emoji into a question mark.
 	 *
 	 * @return void
 	 */
@@ -484,7 +526,7 @@ class Cutover {
 		}
 
 		$file = "{$this->log_dir}/pre-cutover-{$this->ts}.sql";
-		$this->mut( [ 'db', 'export', $file ] );
+		$this->mut( [ 'db', 'export', $file, '--default-character-set=utf8mb4' ] );
 
 		if ( $this->dry_run ) {
 			return;
@@ -875,6 +917,10 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * @return void
 	 */
 	private function convert_pass( string $label, bool $dry_pass, array $args, ?array $preview = null ): void {
+		if ( ! $this->dry_run ) {
+			Maintenance::start();
+		}
+
 		$code = $this->wp( array_merge( [ 'divi-migration', 'convert' ], $args ), true, $preview );
 		if ( '' !== $this->err ) {
 			$this->log->line( $this->err );
@@ -1221,6 +1267,10 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	private function stop( string $message ): never {
 		$where = $this->step > 0 ? "step {$this->step}" : 'before step 1';
 		$this->log->error_line( "STOP ({$where}): {$message}" );
+
+		if ( ! $this->dry_run && Maintenance::is_on() ) {
+			$this->log->line( 'Visitors see a maintenance page for up to one hour, because the content is not converted. A run with --from continues from the failed step and shows the site after step ' . self::HIDDEN_STEPS[1] . '. To show the site now, run: wp option delete ' . Maintenance::OPTION );
+		}
 
 		if ( $this->dry_run && $this->options_taken ) {
 			$this->option_check();

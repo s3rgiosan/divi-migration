@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `cutover` shows visitors a maintenance page from step 5 to the end of step 8, while the new theme is active and the content is not converted. Visitors saw raw Divi shortcodes before. Administrators see the site. After a stop in these steps, the page stays for up to one hour.
+
+### Changed
+
+- Theme kit: from 480px to 980px, quarter and fifth columns next to each other sit two in a line, and sixth columns three in a line, as on Divi. They stacked before.
+- Theme kit: `rowPadding` is 2% of the section below a 1350px viewport, as on Divi. It was 2% of the viewport, so rows in a narrow section were too high. A theme that has the kit already must copy the new value to its `theme.json` and `styles/row.json`.
+
+### Fixed
+
+- An image that its inline style centers (`display: block` with automatic side margins) converts to a centered Image block. It went to the left before.
+- A `<span>` with a background color and no text color keeps the text color around it. The text became black before.
+- `cutover` exports the database as utf8mb4. With `DB_CHARSET` set to `utf8`, each emoji became a question mark in the export.
+- `reset` restores a post that the cutover's site fixes changed through `Cutover\Fixes`. It skipped the post as edited before. A cutover from an earlier version still needs `--force`.
+- `Cutover\Fixes::update()` keeps the modified date of a post. It set the current time before.
+- Contact forms and Bloom opt-ins become WS Form forms with WS Form 1.12.16, which has no `breakpoint_framework()` method. The Divi module stayed before. The widths of the fields are kept too.
+- A cutover that runs again after a database restore uses the WS Form form that exists, also when the restore removed the option with the form IDs. It created a second form before. A form that an earlier version created is not found.
+
 ## [1.11.2] - 2026-12-26
 
 ### Fixed

@@ -49,6 +49,41 @@
 }
 
 /*
+ * From 480px to 980px, quarter and fifth columns next to each other sit two
+ * in a line, and sixth columns three in a line. The other columns of the row
+ * take the full width. Four sixths in a row sit two in a line. The columns
+ * grow to fill the line, so the width fits every column gap. A specialty
+ * section, whose columns hold inner rows, stacks all its columns, and a row
+ * with an opt-in form keeps its own rules.
+ */
+@media (min-width: 480px) and (max-width: 980px) {
+
+	/* stylelint-disable declaration-no-important */
+	.wp-block-columns:is(.is-style-row, .is-style-row-inner, .wp-block-group:is(.is-style-row, .is-style-row-inner) > *):not(.is-not-stacked-on-mobile):not(:has(> .wp-block-column > :is(.is-style-optin, .is-style-optin-light, .is-style-row-inner))) > .wp-block-column:is(.is-divi-column-1-4:has(+ .is-divi-column-1-4), .is-divi-column-1-4 + .is-divi-column-1-4, .is-divi-column-1-5:has(+ .is-divi-column-1-5), .is-divi-column-1-5 + .is-divi-column-1-5) {
+		flex-basis: 40% !important;
+		flex-grow: 1;
+		max-width: 50%;
+	}
+
+	.wp-block-columns:is(.is-style-row, .is-style-row-inner, .wp-block-group:is(.is-style-row, .is-style-row-inner) > *):not(.is-not-stacked-on-mobile):not(:has(> .wp-block-column > :is(.is-style-optin, .is-style-optin-light, .is-style-row-inner))) > .wp-block-column:is(.is-divi-column-1-6:has(+ .is-divi-column-1-6), .is-divi-column-1-6 + .is-divi-column-1-6) {
+		flex-basis: 26% !important;
+		flex-grow: 1;
+		max-width: 33.334%;
+	}
+
+	.wp-block-columns:is(.is-style-row, .is-style-row-inner, .wp-block-group:is(.is-style-row, .is-style-row-inner) > *):not(.is-not-stacked-on-mobile):not(:has(> .wp-block-column > :is(.is-style-optin, .is-style-optin-light, .is-style-row-inner))):has(> .is-divi-column-1-6:first-child):has(> .is-divi-column-1-6:nth-child(4):last-child) > .wp-block-column {
+		flex-basis: 40% !important;
+		max-width: 50%;
+	}
+
+	/* The last of five columns is alone in its line. */
+	:is(.is-style-row, .is-style-row-inner) .wp-block-column.is-divi-column-1-5:nth-child(5):last-child {
+		max-width: 47.25% !important;
+	}
+	/* stylelint-enable declaration-no-important */
+}
+
+/*
  * Stacked row columns have 30px below them, except the last column of the
  * row. When the last column is hidden, the last visible column keeps the
  * space: the row gap does not count hidden columns, so a margin adds it. A

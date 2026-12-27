@@ -14,7 +14,7 @@
         "sectionPadding": "min(4vw, 54px)",
         "sectionPaddingTablet": "50px",
         "sectionPaddingPhone": "50px",
-        "rowPadding": "min(2vw, 27px)",
+        "rowPadding": "min(27px, max(2%, (100vw - 1349px) * 999))",
         "rowPaddingTablet": "30px",
         "rowPaddingPhone": "30px",
         "moduleGap": "min(2.2vw, 29.7px)",
