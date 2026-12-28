@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-28
+
 ### Fixed
 
 - `convert`, `fixes` and steps 8 and 13 of `cutover` list the post and the URL of each embed whose request failed while the posts were saved. The failure is no longer saved, so WordPress requests the embed again on the next page view. The page kept a plain link before, and the log said nothing.
@@ -552,7 +554,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.14.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.14.2...HEAD
+[1.14.2]: https://github.com/s3rgiosan/divi-migration/compare/1.14.1...1.14.2
 [1.14.1]: https://github.com/s3rgiosan/divi-migration/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/s3rgiosan/divi-migration/compare/1.13.1...1.14.0
 [1.13.1]: https://github.com/s3rgiosan/divi-migration/compare/1.13.0...1.13.1
