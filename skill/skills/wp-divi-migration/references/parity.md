@@ -85,7 +85,28 @@ Add the site-wide routes that no post gives by hand: an archive, search, 404, an
 
    When `capture-editor.exit` exists, read it. `0` means that the capture is complete: run `compare.mjs` and `cascade-order.mjs` as above. Another value means that the capture did not finish: the gate is FAIL, and `capture-editor.log` has the reason.
 
+6. Compare the open phone menu ("Open phone menu", below).
+
 Each gate reports PASS, FAIL or NOT RUN. NOT RUN is never a pass: list it in the hand-over notes with the reason.
+
+## Open phone menu
+
+The captures show each page with its menu closed, so `compare.mjs` does not report a link that is missing from the open menu. Do this check on both sites, at 390px and at 900px, on one route for each header:
+
+1. Open the menu.
+2. Run this code in the browser console. It lists the visible links in order:
+
+   ```js
+   [ ...document.querySelectorAll( '#mobile_menu a, .wp-block-navigation__responsive-container.is-menu-open a' ) ]
+     .filter( ( link ) => link.checkVisibility( { visibilityProperty: true, opacityProperty: true } ) )
+     .map( ( link ) => link.textContent.trim() );
+   ```
+
+3. Compare the two lists. The links, their order and the submenu items must match. On Divi, the links of the secondary menu come after the primary links (site-parts.md, "Phone menu").
+4. Take a screenshot of the open menu on both sites, and compare the colors, the spacing and the text.
+5. Close the menu, and check that the page scrolls again.
+
+The phone menu of a menu module, for example in a Theme Builder header, has a number in its ID: `#mobile_menu1`, `#mobile_menu2`. Change the first selector to that ID. With the `slide` and `fullscreen` header styles, the ID is `#mobile_menu_slide`.
 
 ## Accepted differences
 
