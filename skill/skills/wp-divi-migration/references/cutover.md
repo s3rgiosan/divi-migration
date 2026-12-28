@@ -69,7 +69,7 @@ After a stop in steps 5 to 8, the maintenance page stays for up to one hour. Con
 
 ## Failed embeds
 
-A plugin can render each post when it is saved, which requests the post's embeds. Steps 8 and 13 warn for each request that failed: `Post <id>: the embed request failed for <url>`, then a total. The failure is not saved, so WordPress requests the embed again on the next page view. If that request fails too, WordPress saves the failure and the page keeps a plain link.
+A plugin can render each post when it is saved, which requests the post's embeds. Steps 8 and 13 warn for each request that failed: `Post <id>: the embed request failed for <url>`, then a total. The lines come last in the output of the command, also when a site fix stops the run. `Unknown post` means that the plugin rendered without a current post: search the content for the URL. The failure is not saved, so WordPress requests the embed again on the next page view. If that request fails too, WordPress saves the failure and the page keeps a plain link.
 
 For each URL, check that the server can reach the provider and that the video exists, then open the page and look for the player. If the page shows a link after the cause is fixed, run `wp embed cache clear <id>` and purge the page cache. A dry run saves no posts, so it does not find failed embeds.
 

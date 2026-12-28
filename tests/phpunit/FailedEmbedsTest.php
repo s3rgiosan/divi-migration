@@ -29,6 +29,13 @@ class FailedEmbedsTest extends TestCase {
 	private int $requests = 0;
 
 	/**
+	 * Whether the posts render with a current post.
+	 *
+	 * @var bool
+	 */
+	private bool $has_post = true;
+
+	/**
 	 * Answers the oEmbed requests, and renders each post when it is saved.
 	 *
 	 * @return void
@@ -37,6 +44,10 @@ class FailedEmbedsTest extends TestCase {
 		parent::set_up();
 
 		$this->requests = 0;
+		$this->has_post = true;
+
+		// The tests fire `shutdown`, and this callback closes PHPUnit's output buffers.
+		remove_action( 'shutdown', 'wp_ob_end_flush_all', 1 );
 
 		add_filter(
 			'pre_http_request',
@@ -79,7 +90,7 @@ class FailedEmbedsTest extends TestCase {
 
 		$this->assertContains( "Post {$failed}: the embed request failed for " . self::FAILS, $warnings );
 		$this->assertCount( 2, $warnings );
-		$this->assertStringStartsWith( 'Failed embeds: 1 in 1 posts.', $warnings[1] );
+		$this->assertStringStartsWith( 'Failed embeds: 1.', $warnings[1] );
 		$this->assertSame( [], $this->cache( $failed ) );
 		$this->assertCount( 1, $this->cache( $works ) );
 		$this->assertStringContainsString( '<iframe', $this->cache( $works )[0] );
@@ -126,8 +137,125 @@ class FailedEmbedsTest extends TestCase {
 
 		$this->command( 'fixes' );
 
-		$this->assertContains( "Post {$id}: the embed request failed for " . self::FAILS, $this->messages( 'warning' ) );
+		$this->assertContains( "Post {$id}: the embed request failed for " . self::FAILS, $this->embed_warnings() );
 		$this->assertSame( [], $this->cache( $id ) );
+	}
+
+	/**
+	 * A fix that stops the run keeps the report of the posts saved before it.
+	 *
+	 * @return void
+	 */
+	public function test_fixes_report_failed_embeds_when_a_fix_stops_the_run(): void {
+		$id = $this->insert_post( '<!-- wp:paragraph --><p>Lorem</p><!-- /wp:paragraph -->' );
+
+		add_action(
+			Cutover::FIXES_HOOK,
+			function ( bool $dry_run, Fixes $fixes ) use ( $id ): void {
+				$fixes->update( $id, "\n" . self::FAILS . "\n", 'add a video' );
+				\WP_CLI::error( 'Lorem ipsum.' );
+			},
+			10,
+			2
+		);
+
+		try {
+			$this->command( 'fixes' );
+			$this->fail( 'The command did not stop.' );
+		} catch ( \WP_CLI_Error $error ) {
+			$this->assertSame( 'Lorem ipsum.', $error->getMessage() );
+		}
+
+		$this->assertContains( "Post {$id}: the embed request failed for " . self::FAILS, $this->embed_warnings() );
+	}
+
+	/**
+	 * A fix that throws keeps the report too, printed once and before the
+	 * error reaches core's fatal error handler.
+	 *
+	 * @return void
+	 */
+	public function test_fixes_report_failed_embeds_when_a_fix_throws(): void {
+		$id = $this->insert_post( '<!-- wp:paragraph --><p>Lorem</p><!-- /wp:paragraph -->' );
+
+		add_action(
+			Cutover::FIXES_HOOK,
+			function ( bool $dry_run, Fixes $fixes ) use ( $id ): void {
+				$fixes->update( $id, "\n" . self::FAILS . "\n", 'add a video' );
+				$fixes->update( PHP_INT_MAX, 'Lorem ipsum.', 'missing post' );
+			},
+			10,
+			2
+		);
+
+		try {
+			$this->command( 'fixes' );
+			$this->fail( 'The command did not throw.' );
+		} catch ( \RuntimeException $error ) {
+			$this->assertSame( 'Post ' . PHP_INT_MAX . ' does not exist.', $error->getMessage() );
+		}
+
+		$line = "Post {$id}: the embed request failed for " . self::FAILS;
+
+		$this->assertContains( $line, $this->messages( 'warning' ) );
+		$this->assertCount( 1, array_keys( $this->embed_warnings(), $line, true ) );
+	}
+
+	/**
+	 * An embed that fails when a plugin renders on `shutdown` is reported.
+	 *
+	 * @return void
+	 */
+	public function test_convert_reports_embeds_that_fail_on_shutdown(): void {
+		remove_all_actions( 'save_post' );
+
+		$id = $this->insert_post( $this->video( self::FAILS ) );
+
+		add_action( 'shutdown', fn() => $this->render( $id ) );
+
+		$this->convert( [ $id ] );
+
+		$this->assertContains( "Post {$id}: the embed request failed for " . self::FAILS, $this->embed_warnings() );
+		$this->assertSame( [], $this->cache( $id ) );
+	}
+
+	/**
+	 * An embed that fails without a current post is reported, and core saves
+	 * no `oembed_cache` post for it. The post of an embed that works saves.
+	 *
+	 * @return void
+	 */
+	public function test_convert_reports_failed_embeds_without_a_current_post(): void {
+		$this->has_post = false;
+
+		$ids = [ $this->insert_post( $this->video( self::FAILS ) ), $this->insert_post( $this->video( self::WORKS ) ) ];
+
+		$this->convert( $ids );
+
+		$warnings = $this->embed_warnings();
+		$cached   = get_posts(
+			[
+				'post_type'   => 'oembed_cache',
+				'post_status' => 'any',
+				'numberposts' => -1,
+			]
+		);
+
+		$this->assertCount( 2, $warnings );
+		$this->assertSame( 'Unknown post: the embed request failed for ' . self::FAILS, $warnings[0] );
+		$this->assertCount( 1, $cached );
+		$this->assertStringContainsString( '<iframe', $cached[0]->post_content );
+	}
+
+	/**
+	 * A dry run saves nothing and reports no embeds.
+	 *
+	 * @return void
+	 */
+	public function test_dry_run_reports_no_embeds(): void {
+		$this->convert( [ $this->insert_post( $this->video( self::FAILS ) ) ], [ 'dry-run' => true ] );
+
+		$this->assertSame( [], $this->embed_warnings() );
 	}
 
 	/**
@@ -137,7 +265,7 @@ class FailedEmbedsTest extends TestCase {
 	 * @return string
 	 */
 	private function render( int $id ): string {
-		$GLOBALS['post'] = get_post( $id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Embeds read the global post.
+		$GLOBALS['post'] = $this->has_post ? get_post( $id ) : null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Embeds read the global post.
 
 		return (string) apply_filters( 'the_content', get_post( $id )->post_content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 	}
@@ -161,11 +289,14 @@ class FailedEmbedsTest extends TestCase {
 	}
 
 	/**
-	 * Returns the warnings about embeds that the last command printed.
+	 * Ends the process of the last command, and returns its warnings about
+	 * embeds.
 	 *
 	 * @return string[]
 	 */
 	private function embed_warnings(): array {
+		do_action( 'shutdown' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
 		return array_values( array_filter( $this->messages( 'warning' ), fn( string $text ) => 1 === preg_match( '/embed/i', $text ) ) );
 	}
 

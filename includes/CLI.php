@@ -622,8 +622,8 @@ class CLI extends BaseModule {
 	 *
 	 * A plugin can render a post when it is saved, which requests its embeds.
 	 * A warning names the post and the URL of each embed whose request
-	 * failed. The failure is not saved, so WordPress requests the embed again
-	 * on the next page view. See FailedEmbeds.
+	 * failed, after all other output. The failure is not saved, so WordPress
+	 * requests the embed again on the next page view. See FailedEmbeds.
 	 *
 	 * The `fallback` column lists the modules that keep a fallback marker.
 	 * The `notes` column lists each report outcome that needs a check. With
@@ -711,10 +711,8 @@ class CLI extends BaseModule {
 		// who may not save them.
 		$this->remove_save_filters();
 
-		$embeds = new FailedEmbeds();
-
 		if ( ! $dry_run ) {
-			$embeds->listen();
+			( new FailedEmbeds() )->listen();
 		}
 
 		$rows   = [];
@@ -765,7 +763,6 @@ class CLI extends BaseModule {
 		WP_CLI\Utils\format_items( $assoc_args['format'], $rows, [ 'ID', 'post_type', 'title', 'status', 'fallback', 'missing', 'notes' ] );
 
 		$this->warn_no_block_editor( $rows );
-		$this->warn_failed_embeds( $embeds );
 
 		if ( 'divi' === ( $map->settings['excerpts'] ?? 'keep' ) && 'table' === $assoc_args['format'] ) {
 			$outcomes = array_count_values( array_filter( array_column( $rows, 'excerpt' ) ) );
@@ -1376,6 +1373,7 @@ class CLI extends BaseModule {
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
 	 * @return void
+	 * @throws \Throwable The error of a site fix.
 	 */
 	public function fixes( array $args, array $assoc_args ): void {
 		if ( ! has_action( Cutover\Cutover::FIXES_HOOK ) ) {
@@ -1405,19 +1403,24 @@ class CLI extends BaseModule {
 			$embeds->listen();
 		}
 
-		/**
-		 * Runs the site content fixes after the cutover conversion.
-		 *
-		 * @param bool           $dry_run Whether to print the changes without saving them.
-		 * @param Cutover\Fixes $fixes   Reads and changes post content, and records each change.
-		 */
-		do_action( Cutover\Cutover::FIXES_HOOK, $dry_run, $fixes );
+		try {
+			/**
+			 * Runs the site content fixes after the cutover conversion.
+			 *
+			 * @param bool           $dry_run Whether to print the changes without saving them.
+			 * @param Cutover\Fixes $fixes   Reads and changes post content, and records each change.
+			 */
+			do_action( Cutover\Cutover::FIXES_HOOK, $dry_run, $fixes );
+		} catch ( \Throwable $error ) {
+			// Core's fatal error handler ends the process before the `shutdown` action.
+			$embeds->warn();
+
+			throw $error;
+		}
 
 		foreach ( $fixes->report() as $line ) {
 			WP_CLI::log( $line );
 		}
-
-		$this->warn_failed_embeds( $embeds );
 	}
 
 	/**
@@ -2178,18 +2181,6 @@ class CLI extends BaseModule {
 		if ( ! current_user_can( 'edit_css' ) ) {
 			add_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
 			add_filter( 'content_filtered_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
-		}
-	}
-
-	/**
-	 * Warns about each embed whose request failed during the command.
-	 *
-	 * @param FailedEmbeds $embeds Recorder.
-	 * @return void
-	 */
-	private function warn_failed_embeds( FailedEmbeds $embeds ): void {
-		foreach ( $embeds->report() as $line ) {
-			WP_CLI::warning( $line );
 		}
 	}
 
