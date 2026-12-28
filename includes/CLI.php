@@ -620,6 +620,11 @@ class CLI extends BaseModule {
 	 * A post that fails gets the status `failed: <reason>`, and the other
 	 * posts still convert. The command exits with code 1 when a post fails.
 	 *
+	 * A plugin can render a post when it is saved, which requests its embeds.
+	 * A warning names the post and the URL of each embed whose request
+	 * failed. The failure is not saved, so WordPress requests the embed again
+	 * on the next page view. See FailedEmbeds.
+	 *
 	 * The `fallback` column lists the modules that keep a fallback marker.
 	 * The `notes` column lists each report outcome that needs a check. With
 	 * `--format=json` or `--format=csv`, the command prints no success
@@ -706,6 +711,12 @@ class CLI extends BaseModule {
 		// who may not save them.
 		$this->remove_save_filters();
 
+		$embeds = new FailedEmbeds();
+
+		if ( ! $dry_run ) {
+			$embeds->listen();
+		}
+
 		$rows   = [];
 		$counts = [
 			'converted' => 0,
@@ -754,6 +765,7 @@ class CLI extends BaseModule {
 		WP_CLI\Utils\format_items( $assoc_args['format'], $rows, [ 'ID', 'post_type', 'title', 'status', 'fallback', 'missing', 'notes' ] );
 
 		$this->warn_no_block_editor( $rows );
+		$this->warn_failed_embeds( $embeds );
 
 		if ( 'divi' === ( $map->settings['excerpts'] ?? 'keep' ) && 'table' === $assoc_args['format'] ) {
 			$outcomes = array_count_values( array_filter( array_column( $rows, 'excerpt' ) ) );
@@ -1386,7 +1398,12 @@ class CLI extends BaseModule {
 			}
 		}
 
-		$fixes = new Cutover\Fixes( $dry_run, $preview );
+		$fixes  = new Cutover\Fixes( $dry_run, $preview );
+		$embeds = new FailedEmbeds();
+
+		if ( ! $dry_run ) {
+			$embeds->listen();
+		}
 
 		/**
 		 * Runs the site content fixes after the cutover conversion.
@@ -1399,6 +1416,8 @@ class CLI extends BaseModule {
 		foreach ( $fixes->report() as $line ) {
 			WP_CLI::log( $line );
 		}
+
+		$this->warn_failed_embeds( $embeds );
 	}
 
 	/**
@@ -2159,6 +2178,18 @@ class CLI extends BaseModule {
 		if ( ! current_user_can( 'edit_css' ) ) {
 			add_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
 			add_filter( 'content_filtered_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
+		}
+	}
+
+	/**
+	 * Warns about each embed whose request failed during the command.
+	 *
+	 * @param FailedEmbeds $embeds Recorder.
+	 * @return void
+	 */
+	private function warn_failed_embeds( FailedEmbeds $embeds ): void {
+		foreach ( $embeds->report() as $line ) {
+			WP_CLI::warning( $line );
 		}
 	}
 

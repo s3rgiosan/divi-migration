@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `convert`, `fixes` and steps 8 and 13 of `cutover` list the post and the URL of each embed whose request failed while the posts were saved. The failure is no longer saved, so WordPress requests the embed again on the next page view. The page kept a plain link before, and the log said nothing.
+
 ## [1.14.1] - 2026-12-28
 
 ### Changed
