@@ -67,6 +67,12 @@ A run that includes step 2, or step 10 with `verification_option` set, first che
 
 After a stop in steps 5 to 8, the maintenance page stays for up to one hour. Continue with `--from=<step>`, or show the site with `wp option delete s3s_divi_migration_maintenance`. A conversion pass renews the page every 100 posts. The page covers front-end pages only: the REST API answers during a cutover.
 
+## Failed embeds
+
+A plugin can render each post when it is saved, which requests the post's embeds. Steps 8 and 13 warn for each request that failed: `Post <id>: the embed request failed for <url>`, then a total. The lines come last in the output of the command, also when a site fix stops the run. `Unknown post` means that the plugin rendered without a current post: search the content for the URL. The failure is not saved, so WordPress requests the embed again on the next page view. If that request fails too, WordPress saves the failure and the page keeps a plain link.
+
+For each URL, check that the server can reach the provider and that the video exists, then open the page and look for the player. If the page shows a link after the cause is fixed, run `wp embed cache clear <id>` and purge the page cache. A dry run saves no posts, so it does not find failed embeds.
+
 ## Dry run
 
 A dry run changes no content, theme or plugin, and shows what the real run does:

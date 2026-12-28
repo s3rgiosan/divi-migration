@@ -620,6 +620,11 @@ class CLI extends BaseModule {
 	 * A post that fails gets the status `failed: <reason>`, and the other
 	 * posts still convert. The command exits with code 1 when a post fails.
 	 *
+	 * A plugin can render a post when it is saved, which requests its embeds.
+	 * A warning names the post and the URL of each embed whose request
+	 * failed, after all other output. The failure is not saved, so WordPress
+	 * requests the embed again on the next page view. See FailedEmbeds.
+	 *
 	 * The `fallback` column lists the modules that keep a fallback marker.
 	 * The `notes` column lists each report outcome that needs a check. With
 	 * `--format=json` or `--format=csv`, the command prints no success
@@ -705,6 +710,10 @@ class CLI extends BaseModule {
 		// modules, and converts into per-block custom CSS. save() adds the filters back for authors
 		// who may not save them.
 		$this->remove_save_filters();
+
+		if ( ! $dry_run ) {
+			( new FailedEmbeds() )->listen();
+		}
 
 		$rows   = [];
 		$counts = [
@@ -1364,6 +1373,7 @@ class CLI extends BaseModule {
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
 	 * @return void
+	 * @throws \Throwable The error of a site fix.
 	 */
 	public function fixes( array $args, array $assoc_args ): void {
 		if ( ! has_action( Cutover\Cutover::FIXES_HOOK ) ) {
@@ -1386,15 +1396,27 @@ class CLI extends BaseModule {
 			}
 		}
 
-		$fixes = new Cutover\Fixes( $dry_run, $preview );
+		$fixes  = new Cutover\Fixes( $dry_run, $preview );
+		$embeds = new FailedEmbeds();
 
-		/**
-		 * Runs the site content fixes after the cutover conversion.
-		 *
-		 * @param bool           $dry_run Whether to print the changes without saving them.
-		 * @param Cutover\Fixes $fixes   Reads and changes post content, and records each change.
-		 */
-		do_action( Cutover\Cutover::FIXES_HOOK, $dry_run, $fixes );
+		if ( ! $dry_run ) {
+			$embeds->listen();
+		}
+
+		try {
+			/**
+			 * Runs the site content fixes after the cutover conversion.
+			 *
+			 * @param bool           $dry_run Whether to print the changes without saving them.
+			 * @param Cutover\Fixes $fixes   Reads and changes post content, and records each change.
+			 */
+			do_action( Cutover\Cutover::FIXES_HOOK, $dry_run, $fixes );
+		} catch ( \Throwable $error ) {
+			// Core's fatal error handler ends the process before the `shutdown` action.
+			$embeds->warn();
+
+			throw $error;
+		}
 
 		foreach ( $fixes->report() as $line ) {
 			WP_CLI::log( $line );
