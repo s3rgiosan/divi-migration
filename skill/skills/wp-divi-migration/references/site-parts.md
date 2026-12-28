@@ -4,10 +4,38 @@
 
 Divi builds the default header from theme options (`header_style`, default `left`, with values `left`, `centered`, `split`, `slide`, `fullscreen`; `vertical_nav`), unless a Theme Builder header layout replaces it. Measure the rendered header (heights, logo box, menu font and gaps, top bar, drop-down) at desktop and at 980px and below, then rebuild it as `parts/header.html` from core blocks:
 
-- **Top bar** (`#top-header`, secondary menu, cart): a Group with the secondary Navigation and the shop's mini cart. At 980px and below Divi hides the secondary menu (`#et-secondary-nav`, `#et-secondary-menu`). It hides the whole top bar only when the page has the class `.et_secondary_nav_only_menu` (`style.dev.css`, `max-width: 980px` block). Use viewport visibility to match.
+- **Top bar** (`#top-header`, secondary menu, cart): a Group with the secondary Navigation and the shop's mini cart. At 980px and below Divi hides the secondary menu (`#et-secondary-nav`, `#et-secondary-menu`). It hides the whole top bar only when the page has the class `.et_secondary_nav_only_menu` (`style.dev.css`, `max-width: 980px` block). Use viewport visibility to match. Divi then shows the same links in the open phone menu ("Phone menu", below).
 - **Logo:** Site Logo. Set `site_logo` from Divi's `divi_logo` URL (attachment ID). An SVG logo has no intrinsic size: set its width in the stylesheet.
 - **Menu:** Navigation bound to the primary menu's location (a menu module without `menu_id` binds the `primary-menu` location), or with `ref` to its Navigation post (Menus, below). Divi switches to its mobile menu at 980px; core opens its overlay below 600px, so move core's breakpoint in the stylesheet. With WooCommerce active, stop its hooked blocks on each header Navigation block (woocommerce.md, "Cart in the header").
 - **Fixed header** (`divi_fixed_nav`, default `on`): `position: fixed` on desktop (`.et_fixed_nav #main-header`); a sticky header reproduces it. At 980px and below Divi sets `#main-header` and `#top-header` to `position: absolute`, so the header scrolls with the page. Offset the header by the admin bar.
+
+### Phone menu
+
+Divi adds the items of the secondary menu, with their submenus, to the end of the open phone menu. The script `js/custom.unified.js` appends the content of `#et-secondary-nav` to `#et-top-navigation #mobile_menu`. The `slide` and `fullscreen` header styles hide this menu, and the script does not add the links to the phone menu of a menu module.
+
+A Navigation block shows one menu only, so its default overlay does not have the secondary links. When the site has a secondary menu, give the primary Navigation block an overlay template part with one Navigation block for each location:
+
+1. Add the part to `templateParts` in `theme.json`: `{ "area": "navigation-overlay", "name": "menu-overlay", "title": "Phone menu" }`.
+2. Write `parts/menu-overlay.html`:
+
+   ```html
+   <!-- wp:group {"layout":{"type":"default"}} -->
+   <div class="wp-block-group"><!-- wp:navigation-overlay-close /-->
+
+   <!-- wp:navigation {"__unstableLocation":"primary-menu","submenuVisibility":"always","overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} /-->
+
+   <!-- wp:navigation {"__unstableLocation":"secondary-menu","submenuVisibility":"always","overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} /--></div>
+   <!-- /wp:group -->
+   ```
+
+3. Set the slug of the part in the `overlay` attribute of the primary Navigation block in `parts/header.html`: `"overlay":"menu-overlay"`.
+
+- Keep the Navigation blocks inside the Group. Core does not run the `render_block_data` filter on the top-level blocks of an overlay part, and the theme fills classic menus with that filter ("Menus", below). Without the Group, each Navigation block shows a list of the site's pages.
+- Set `submenuVisibility` to `always` on both blocks. Divi shows the submenu items in the open phone menu. Core's default value (`hover`) hides them in an overlay part.
+- Set the colors, the spacing and the text styles on the blocks of the part. Core does not apply the overlay colors of the Navigation block to an overlay part.
+- With block menus, set `ref` on each block in place of `__unstableLocation`.
+
+Tested on WordPress 7.2, with the kit's `Menus.php` and `navigation.css`. Compare the open menu on both sites (parity.md, "Open phone menu").
 
 When a Theme Builder header layout exists, write the part from blocks the converter already produces (`wp divi-migration markup` for the layout), not from hand-written block HTML. Step 3 of the workflow leaves `parts/header.html` empty. Fill it in step 5, after `site` and the map.
 
