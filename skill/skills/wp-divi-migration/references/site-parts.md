@@ -13,7 +13,7 @@ Divi builds the default header from theme options (`header_style`, default `left
 
 Divi adds the items of the secondary menu, with their submenus, to the end of the open phone menu. The script `js/custom.unified.js` appends the content of `#et-secondary-nav` to `#et-top-navigation #mobile_menu`. The `slide` and `fullscreen` header styles hide this menu, and the script does not add the links to the phone menu of a menu module.
 
-A Navigation block shows one menu only, so its default overlay does not have the secondary links. When the site has a secondary menu, give the primary Navigation block an overlay template part with one Navigation block for each location:
+A Navigation block shows one menu only, so its default overlay does not have the secondary links. When the Divi phone menu shows the secondary links, give the primary Navigation block an overlay template part with one Navigation block for each location:
 
 1. Add the part to `templateParts` in `theme.json`: `{ "area": "navigation-overlay", "name": "menu-overlay", "title": "Phone menu" }`.
 2. Write `parts/menu-overlay.html`:

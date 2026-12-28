@@ -98,7 +98,7 @@ The captures show each page with its menu closed, so `compare.mjs` does not repo
 
    ```js
    [ ...document.querySelectorAll( '#mobile_menu a, .wp-block-navigation__responsive-container.is-menu-open a' ) ]
-     .filter( ( link ) => link.checkVisibility() )
+     .filter( ( link ) => link.checkVisibility( { visibilityProperty: true, opacityProperty: true } ) )
      .map( ( link ) => link.textContent.trim() );
    ```
 
@@ -106,7 +106,7 @@ The captures show each page with its menu closed, so `compare.mjs` does not repo
 4. Take a screenshot of the open menu on both sites, and compare the colors, the spacing and the text.
 5. Close the menu, and check that the page scrolls again.
 
-The phone menu of a menu module, for example in a Theme Builder header, has a number in its ID: `#mobile_menu1`, `#mobile_menu2`. Change the first selector to that ID.
+The phone menu of a menu module, for example in a Theme Builder header, has a number in its ID: `#mobile_menu1`, `#mobile_menu2`. Change the first selector to that ID. With the `slide` and `fullscreen` header styles, the ID is `#mobile_menu_slide`.
 
 ## Accepted differences
 
