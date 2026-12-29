@@ -498,9 +498,15 @@
 		return block;
 	};
 
-	// Decodes the HTML entities in the URL of Embed blocks.
+	// Decodes the HTML entities in the URL of Embed blocks from an `[embed]`
+	// shortcode. The editor sets `originalContent` on the blocks it makes from
+	// shortcodes. A URL on its own line has no such property and is plain text.
 	const decodeEmbedUrls = ( block ) => {
-		if ( block.name === 'core/embed' && block.attributes.url ) {
+		if (
+			block.name === 'core/embed' &&
+			block.originalContent !== undefined &&
+			block.attributes.url
+		) {
 			const textarea = document.createElement( 'textarea' );
 
 			textarea.innerHTML = block.attributes.url;
