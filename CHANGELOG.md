@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.3] - 2026-12-29
+
 ### Fixed
 
 - YouTube and Vimeo videos in classic content get the 16:9 classes, as videos from Divi modules do. The player kept a fixed size before: smaller than the text column on a computer, and too tall on a phone. YouTube Shorts keep no classes, because they are portrait videos.
@@ -563,7 +565,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.14.2...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.14.3...HEAD
+[1.14.3]: https://github.com/s3rgiosan/divi-migration/compare/1.14.2...1.14.3
 [1.14.2]: https://github.com/s3rgiosan/divi-migration/compare/1.14.1...1.14.2
 [1.14.1]: https://github.com/s3rgiosan/divi-migration/compare/1.14.0...1.14.1
 [1.14.0]: https://github.com/s3rgiosan/divi-migration/compare/1.13.1...1.14.0
