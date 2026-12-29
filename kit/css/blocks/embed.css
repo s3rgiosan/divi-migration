@@ -2,6 +2,6 @@
  * WordPress keeps space for the player of an embed with a fixed shape. An
  * embed whose video is not available shows a link, so it needs no space.
  */
-.wp-block-embed.wp-has-aspect-ratio .wp-block-embed__wrapper:not(:has(iframe))::before {
+.wp-block-embed.wp-has-aspect-ratio .wp-block-embed__wrapper:not(:has(> :not(a)))::before {
 	display: none;
 }
