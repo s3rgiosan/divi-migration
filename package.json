@@ -1,6 +1,6 @@
 {
   "name": "divi-migration",
-  "version": "1.14.3",
+  "version": "1.14.4",
   "description": "Convert Divi Builder content to blocks.",
   "contributors": [
     {

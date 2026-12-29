@@ -1,6 +1,6 @@
 ---
 name: wp-divi-migration
-version: 1.14.3
+version: 1.14.4
 description: >
   Use when moving a WordPress site built with Divi (the Elegant Themes theme and Divi Builder)
   to a block theme and the block editor, so Divi can be switched off and the site looks the same.
