@@ -14,6 +14,7 @@
  * keep their ID as anchor, the rows of several table sections of one kind
  * join, a paragraph that holds only images gives no empty paragraph, an
  * image in a heading stays inline with no figure,
+ * YouTube and Vimeo embeds get the video type and the 16:9 classes,
  * Shortcode blocks lose their HTML comments, and top-level `more` and `nextpage` comments become
  * More and Page Break blocks (a paragraph splits at the comment, other
  * comments in it are dropped, and a `noteaser` comment after `more` sets
@@ -496,6 +497,29 @@
 		return block;
 	};
 
+	// Gives YouTube and Vimeo embeds the video type and the 16:9 classes.
+	const shapeVideos = ( block ) => {
+		const { providerNameSlug, url, className } = block.attributes;
+
+		if (
+			block.name === 'core/embed' &&
+			[ 'youtube', 'vimeo' ].includes( providerNameSlug ) &&
+			! /^https?:\/\/[^/]+\/shorts\//i.test( url )
+		) {
+			block.attributes.type = 'video';
+			block.attributes.className = [
+				'wp-embed-aspect-16-9 wp-has-aspect-ratio',
+				className,
+			]
+				.filter( Boolean )
+				.join( ' ' );
+		}
+
+		block.innerBlocks.forEach( shapeVideos );
+
+		return block;
+	};
+
 	const isObject = ( value ) =>
 		value !== null && typeof value === 'object' && ! Array.isArray( value );
 
@@ -909,6 +933,7 @@
 						} )
 				  )
 						.map( cleanShortcodes )
+						.map( shapeVideos )
 						.map( unwrapHeadingFigures )
 		);
 	};

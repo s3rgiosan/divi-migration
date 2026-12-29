@@ -1425,6 +1425,50 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A YouTube or Vimeo URL in classic content gets the 16:9 classes, so the
+	 * player follows the width of its container. A YouTube Short is a portrait
+	 * video, and other providers have no fixed shape, so they get no classes.
+	 *
+	 * @return void
+	 */
+	public function test_video_embeds_keep_their_shape(): void {
+		$videos = [
+			'https://www.youtube.com/watch?v=lorem',
+			'https://youtu.be/lorem',
+			'https://vimeo.com/123456',
+		];
+
+		foreach ( $videos as $url ) {
+			foreach ( [ "<p>{$url}</p>", "[embed]{$url}[/embed]" ] as $html ) {
+				$specs = ( new Serializer( new RawHandler( wp_version: '7.2' ) ) )->expand( [ Spec::raw( $html ) ] );
+
+				$this->assertCount( 1, $specs, $html );
+				$this->assertSame( 'core/embed', $specs[0]['name'], $html );
+				$this->assertSame( 'video', $specs[0]['attributes']['type'] ?? null, $html );
+				$this->assertSame( 'wp-embed-aspect-16-9 wp-has-aspect-ratio', $specs[0]['attributes']['className'] ?? null, $html );
+			}
+		}
+
+		$specs = ( new Serializer( new RawHandler( wp_version: '7.2' ) ) )->expand( [ Spec::raw( '<p class="lorem">https://youtu.be/lorem</p>' ) ] );
+
+		$this->assertSame( 'wp-embed-aspect-16-9 wp-has-aspect-ratio lorem', $specs[0]['attributes']['className'] );
+
+		$others = [
+			'https://www.youtube.com/shorts/lorem',
+			'https://twitter.com/lorem/status/1',
+			'https://example.com/lorem',
+		];
+
+		foreach ( $others as $url ) {
+			$specs = ( new Serializer( new RawHandler( wp_version: '7.2' ) ) )->expand( [ Spec::raw( "<p>{$url}</p>" ) ] );
+
+			$this->assertSame( 'core/embed', $specs[0]['name'], $url );
+			$this->assertArrayNotHasKey( 'type', $specs[0]['attributes'], $url );
+			$this->assertArrayNotHasKey( 'className', $specs[0]['attributes'], $url );
+		}
+	}
+
+	/**
 	 * The embed provider table holds the editor's Instagram, Facebook and
 	 * WordPress variations with their responsive settings.
 	 *

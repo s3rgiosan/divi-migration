@@ -115,6 +115,17 @@ final class RawHandler {
 	];
 
 	/**
+	 * Embed providers whose embeds are videos in 16:9.
+	 */
+	const VIDEO_PROVIDERS = [ 'youtube', 'vimeo' ];
+
+	/**
+	 * Classes of a 16:9 embed. With them, the player follows the width of its
+	 * container.
+	 */
+	const VIDEO_CLASSES = 'wp-embed-aspect-16-9 wp-has-aspect-ratio';
+
+	/**
 	 * Attribute that marks a figure with no space below it, while the raw
 	 * handler works on the HTML.
 	 */
@@ -616,7 +627,9 @@ final class RawHandler {
 		}
 
 		if ( $node->hasAttribute( 'class' ) ) {
-			$spec['attributes']['className'] = $node->getAttribute( 'class' );
+			$shape = 'core/embed' === $spec['name'] ? ( $spec['attributes']['className'] ?? '' ) : '';
+
+			$spec['attributes']['className'] = trim( $shape . ' ' . $node->getAttribute( 'class' ) );
 		}
 
 		return $spec;
@@ -1863,7 +1876,8 @@ final class RawHandler {
 		}
 
 		// The classes of a caption's image or link stay on that element, so they do not go to the figure.
-		$spec = $this->fix_attributes( $spec, $shortcode['inner'], 'caption' !== $tag );
+		// An embed holds only a URL and keeps the classes of its shape.
+		$spec = $this->fix_attributes( $spec, $shortcode['inner'], ! in_array( $tag, [ 'caption', 'embed' ], true ) );
 
 		$width = (int) ( $attrs['width'] ?? 0 );
 
@@ -2801,7 +2815,8 @@ final class RawHandler {
 
 	/**
 	 * Returns an embed's attributes: its URL, and the provider and responsive
-	 * setting when a provider's pattern matches.
+	 * setting when a provider's pattern matches. A video also gets its type and
+	 * the 16:9 classes, except a YouTube Short, which is a portrait video.
 	 *
 	 * @param string $url URL.
 	 * @return array
@@ -2816,11 +2831,16 @@ final class RawHandler {
 			return [ 'url' => $url ];
 		}
 
+		$is_short = 1 === preg_match( '#^https?://[^/]+/shorts/#i', $url );
+		$is_video = in_array( $provider['slug'], self::VIDEO_PROVIDERS, true ) && ! $is_short;
+
 		return array_filter(
 			[
 				'url'              => $url,
+				'type'             => $is_video ? 'video' : null,
 				'providerNameSlug' => $provider['slug'],
 				'responsive'       => $provider['responsive'],
+				'className'        => $is_video ? self::VIDEO_CLASSES : null,
 			]
 		);
 	}

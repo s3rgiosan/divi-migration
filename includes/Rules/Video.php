@@ -191,7 +191,7 @@ class Video extends Module implements Covered {
 	 */
 	private function video_block( Node $node, string $src, StyleSet $style, array $viewports, bool $is_wrapped = false ): ?array {
 		$provider   = $this->provider( $src );
-		$class_name = null === $provider ? '' : 'wp-embed-aspect-16-9 wp-has-aspect-ratio';
+		$class_name = null === $provider ? '' : RawHandler::VIDEO_CLASSES;
 		$attributes = $this->common_attributes( $node, $class_name );
 		$hidden     = $this->hidden_viewports_for( $node, $viewports );
 
