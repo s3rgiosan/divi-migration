@@ -1869,7 +1869,9 @@ final class RawHandler {
 				);
 				break;
 			case 'embed':
-				$spec = Spec::block( 'core/embed', $this->embed_attributes( trim( $shortcode['inner'] ) ) );
+				// The shortcode's content is HTML, and the block's URL attribute is plain text.
+				$url  = html_entity_decode( trim( $shortcode['inner'] ), ENT_QUOTES, 'UTF-8' );
+				$spec = Spec::block( 'core/embed', $this->embed_attributes( $url ) );
 				break;
 			default:
 				return Spec::block( 'core/shortcode', [ 'text' => trim( $shortcode['content'] ) ] );

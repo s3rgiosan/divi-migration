@@ -14,6 +14,7 @@
  * keep their ID as anchor, the rows of several table sections of one kind
  * join, a paragraph that holds only images gives no empty paragraph, an
  * image in a heading stays inline with no figure,
+ * the URL of an `[embed]` shortcode holds no HTML entities,
  * YouTube and Vimeo embeds get the video type and the 16:9 classes,
  * Shortcode blocks lose their HTML comments, and top-level `more` and `nextpage` comments become
  * More and Page Break blocks (a paragraph splits at the comment, other
@@ -497,6 +498,20 @@
 		return block;
 	};
 
+	// Decodes the HTML entities in the URL of Embed blocks.
+	const decodeEmbedUrls = ( block ) => {
+		if ( block.name === 'core/embed' && block.attributes.url ) {
+			const textarea = document.createElement( 'textarea' );
+
+			textarea.innerHTML = block.attributes.url;
+			block.attributes.url = textarea.value;
+		}
+
+		block.innerBlocks.forEach( decodeEmbedUrls );
+
+		return block;
+	};
+
 	// Gives YouTube and Vimeo embeds the video type and the 16:9 classes.
 	const shapeVideos = ( block ) => {
 		const { providerNameSlug, url, className } = block.attributes;
@@ -933,6 +948,7 @@
 						} )
 				  )
 						.map( cleanShortcodes )
+						.map( decodeEmbedUrls )
 						.map( shapeVideos )
 						.map( unwrapHeadingFigures )
 		);

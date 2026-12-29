@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The URL of an `[embed]` shortcode with several parameters keeps no HTML entity in the Embed block. The block had `&amp;` in its URL where the address has `&`.
+
 ## [1.14.3] - 2026-12-29
 
 ### Fixed

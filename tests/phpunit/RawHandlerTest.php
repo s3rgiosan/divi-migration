@@ -1469,6 +1469,30 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * An embed's URL holds no HTML entities, on its own line and in the
+	 * `[embed]` shortcode. The saved markup has the ampersand escaped once.
+	 *
+	 * @return void
+	 */
+	public function test_embed_urls_hold_no_entities(): void {
+		$url = 'https://www.youtube.com/watch?v=lorem&t=10s';
+
+		foreach ( [ '&', '&amp;', '&#038;' ] as $ampersand ) {
+			$source = str_replace( '&', $ampersand, $url );
+
+			foreach ( [ "<p>{$source}</p>", "[embed]{$source}[/embed]", "<p>[embed]{$source}[/embed]</p>" ] as $html ) {
+				$serializer = new Serializer( new RawHandler( wp_version: '7.2' ) );
+				$specs      = $serializer->expand( [ Spec::raw( $html ) ] );
+
+				$this->assertCount( 1, $specs, $html );
+				$this->assertSame( 'core/embed', $specs[0]['name'], $html );
+				$this->assertSame( $url, $specs[0]['attributes']['url'], $html );
+				$this->assertStringContainsString( "\nhttps://www.youtube.com/watch?v=lorem&amp;t=10s\n", $serializer->serialize( $specs ), $html );
+			}
+		}
+	}
+
+	/**
 	 * The embed provider table holds the editor's Instagram, Facebook and
 	 * WordPress variations with their responsive settings.
 	 *
