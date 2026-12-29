@@ -618,6 +618,8 @@
 {"raw":"<p>[gallery ids=\"999010,999011,999012\" columns=\"2\" link=\"file\" size=\"medium\"]</p>\n<p>[gallery link=\"post\"]</p>\n[gallery ids=\"999013\" orderby=\"rand\"]","apply":{}},
 {"raw":"<p>[audio mp3=\"https://example.com/a.mp3\" loop=\"on\" preload=\"none\"][/audio]</p>\n<p>[video mp4=\"https://example.com/v.mp4\" poster=\"https://example.com/p.jpg\" autoplay=\"1\"][/video]</p>","apply":{}},
 {"raw":"<p>[embed]https://www.youtube.com/watch?v=example[/embed]</p>\n<p>[embed]https://example.com/page/[/embed]</p>\n[other_code a=\"1\"]","apply":{}},
+{"raw":"<p>[embed]https://www.youtube.com/watch?v=example&amp;t=10s[/embed]</p>\n<p>https://www.youtube.com/watch?v=example&amp;t=10s</p>","apply":{}},
+{"raw":"<p>[embed]https://example.com/?a=1&amp;copy=2[/embed]</p>\n<p>https://example.com/?a=1&amp;copy=2</p>\n<p>[embed]https://example.com/?a=1&amp;amp;b=2[/embed]</p>\n<p>https://example.com/?a=1&amp;amp;b=2</p>","apply":{}},
 {"raw":"<p>https://vimeo.com/123456</p>\n<p>https://www.youtube.com/shorts/example</p>\n<p class=\"lorem\">https://youtu.be/example</p>","apply":{}},
 {"raw":"<p><video src=\"https://example.com/v.mp4\" controls playsinline poster=\"https://example.com/p.jpg\"></video></p>\n<p><video src=\"https://example.com/w.mp4\"></video></p>","apply":{}},
 {"raw":"<p>[caption]<img src=\"https://example.com/d.jpg\" alt=\"\" />[/caption] and [gallery ids=\"999020\"]</p>\n<p>[gallery ids=\"999021\"]</p>","apply":{}},
