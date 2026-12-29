@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- YouTube and Vimeo videos in classic content get the 16:9 classes, as videos from Divi modules do. The player kept a fixed size before: smaller than the text column on a computer, and too tall on a phone. YouTube Shorts keep no classes, because they are portrait videos.
+- Theme kit: an embed whose video is not available shows a link with no empty space above it. Add `blocks/embed.css` and its import in `index.css` to a kit that is already in a theme.
+
+### Changed
+
+- Skill: the cutover reference says that a post with a saved embed answer gives no warning.
+
 ## [1.14.2] - 2026-12-28
 
 ### Fixed
