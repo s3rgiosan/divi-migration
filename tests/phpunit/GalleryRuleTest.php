@@ -213,6 +213,28 @@ class GalleryRuleTest extends TestCase {
 	}
 
 	/**
+	 * Without pagination, Divi picks the random images from the whole
+	 * gallery. The block shuffles the images that it has, so the report has
+	 * a note.
+	 *
+	 * @return void
+	 */
+	public function test_random_grid_without_pagination_is_noted(): void {
+		$ids    = $this->images( [ 'a', 'b', 'c' ] );
+		$note   = 'not converted: random choice from all gallery images';
+		$report = function ( string $attrs ) use ( $ids ): array {
+			$converter = Converter::create();
+			$converter->convert_content( $this->module( $ids, $attrs ) );
+
+			return $converter->report()['et_pb_gallery'];
+		};
+
+		$this->assertSame( 1, $report( 'posts_number="2" show_pagination="off" gallery_orderby="rand"' )[ $note ] );
+		$this->assertArrayNotHasKey( $note, $report( 'posts_number="3" show_pagination="off" gallery_orderby="rand"' ) );
+		$this->assertArrayNotHasKey( $note, $report( 'posts_number="2" show_pagination="off"' ) );
+	}
+
+	/**
 	 * Without pagination, Divi shows only the images of the first page in
 	 * the grid. The slider layout shows every image.
 	 *

@@ -1075,6 +1075,25 @@ class ConvertTest extends TestCase {
 	}
 
 	/**
+	 * Colors change to hex only in the styles of HTML tags, and in the style
+	 * and color attributes of blocks. Visible text and other attributes stay.
+	 *
+	 * @return void
+	 */
+	public function test_hex_colors_changes_only_styles(): void {
+		$text = '<!-- wp:lorem/ipsum {"label":"Type rgb(1,2,3) here"} /--><code>&lt;p style="color: rgb(1,2,3)"&gt;</code> style="color: rgb(1,2,3)"';
+
+		$this->assertSame( $text, Content::hex_colors( $text ) );
+		$this->assertSame(
+			'<!-- wp:cover {"customOverlayColor":"#01020380","style":{"color":{"text":"#010203"}},"label":"rgb(1,2,3)"} --><p style="color:#010203">',
+			Content::hex_colors( '<!-- wp:cover {"customOverlayColor":"rgba(1,2,3,.5)","style":{"color":{"text":"rgb(1,2,3)"}},"label":"rgb(1,2,3)"} --><p style="color:rgb(1,2,3)">' )
+		);
+		$this->assertSame( "<p style='color:#00000080'>", Content::hex_colors( "<p style='color:rgb(0 0 0 / 50%)'>" ) );
+		$this->assertSame( wp_slash( '<p title="Lorem" style="color:#010203">' ), Content::hex_colors_slashed( wp_slash( '<p title="Lorem" style="color:rgb(1,2,3)">' ) ) );
+		$this->assertSame( '', Content::filter_note( '<p style="color:red;">Lorem</p>', '<p style="color:red">Lorem</p>' ) );
+	}
+
+	/**
 	 * The filter note names the removed tags, style properties and custom
 	 * CSS.
 	 *

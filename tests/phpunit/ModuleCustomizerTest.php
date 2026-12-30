@@ -327,4 +327,82 @@ class ModuleCustomizerTest extends TestCase {
 		$this->assertArrayNotHasKey( 'width', $this->first( $blurb( '' ), 'core/image' ) );
 		$this->assertStringContainsString( '"blockGap":"15px"', (string) wp_json_encode( $blurb( 'icon_placement="left"' ) ) );
 	}
+
+	/**
+	 * A global module that sets the size itself stays a synced pattern, and
+	 * gets no class. One without the size gets the class.
+	 *
+	 * @return void
+	 */
+	public function test_global_module_stays_a_synced_pattern(): void {
+		$this->customize( [ 'et_pb_cta-header_font_size' => '52' ] );
+
+		foreach ( [
+			'header_font_size="30px"' => false,
+			''                        => true,
+		] as $attrs => $has_class ) {
+			$layout    = $this->insert_post( "[et_pb_cta title=\"Lorem\" {$attrs}]Ipsum[/et_pb_cta]", 0, 'et_pb_layout' );
+			$converter = Converter::create();
+
+			$converter->sync_globals = true;
+			$converter->dry_run      = false;
+
+			$specs = $converter->convert_content( "[et_pb_cta global_module=\"{$layout}\" saved_tabs=\"all\"][/et_pb_cta]" );
+
+			$this->assertSame( 'core/block', $specs[0]['name'], $attrs );
+			$this->assertSame( $has_class, str_contains( get_post( $specs[0]['attributes']['ref'] )->post_content, 'has-divi-cta-title-size' ), $attrs );
+		}
+	}
+
+	/**
+	 * Divi's meta size wins over the body size that the site sets, so the
+	 * blocks leave the body size out.
+	 *
+	 * @return void
+	 */
+	public function test_blog_meta_size_wins_over_the_body_size(): void {
+		$meta = function ( array $options ): array {
+			$this->customize( $options, [ 'et_pb_blog' ] );
+
+			foreach ( $this->groups( $this->specs( '[et_pb_blog][/et_pb_blog]' ) ) as $attributes ) {
+				if ( 'is-divi-post-meta' === ( $attributes['className'] ?? '' ) ) {
+					return $attributes['style']['typography'] ?? [];
+				}
+			}
+
+			return [];
+		};
+
+		$this->assertSame( '16px', $meta( [ 'body_font_size' => '16' ] )['fontSize'] );
+
+		$typography = $meta(
+			[
+				'body_font_size'            => '16',
+				'et_pb_blog-meta_font_size' => '20',
+			]
+		);
+
+		$this->assertArrayNotHasKey( 'fontSize', $typography );
+		$this->assertArrayHasKey( 'lineHeight', $typography );
+	}
+
+	/**
+	 * Returns the attributes of all Group blocks.
+	 *
+	 * @param array[] $specs Block specs.
+	 * @return array[]
+	 */
+	private function groups( array $specs ): array {
+		$found = [];
+
+		foreach ( $specs as $spec ) {
+			if ( 'core/group' === ( $spec['name'] ?? '' ) ) {
+				$found[] = $spec['attributes'];
+			}
+
+			array_push( $found, ...$this->groups( $spec['innerBlocks'] ?? [] ) );
+		}
+
+		return $found;
+	}
 }

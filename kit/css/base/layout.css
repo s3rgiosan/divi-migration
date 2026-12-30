@@ -171,14 +171,15 @@
  * The row of a specialty section has no padding. Each inner row in its
  * columns has its own: a share of the column width on desktops, by column
  * type, and the row padding of the variation at 980px and below. Inner rows
- * have no space between them. A margin or padding on the block itself wins.
+ * have no space between them: the repeated classes win over the space of the
+ * modules above. A margin or padding on the block itself wins.
  */
 .is-style-row.is-divi-specialty-row {
 	padding-top: 0;
 	padding-bottom: 0;
 }
 
-.is-divi-specialty-row .wp-block-column > .is-style-row-inner:not(:last-child) {
+.is-divi-specialty-row.is-style-row .wp-block-column.wp-block-column > .is-style-row-inner.is-style-row-inner:not(:last-child) {
 	margin-block-end: 0;
 }
 

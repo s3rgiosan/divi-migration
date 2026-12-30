@@ -71,7 +71,7 @@
 	padding: var(--wp--custom--kit--cta-padding, 40px) calc(var(--wp--custom--kit--cta-padding, 40px) * 1.5);
 }
 
-.wp-block-query.has-divi-portfolio-title-size .wp-block-post-template h2.wp-block-post-title {
+:is(.wp-block-query, .wp-block-group).has-divi-portfolio-title-size .wp-block-post-template h2.wp-block-post-title {
 	font-size: var(--wp--custom--kit--portfolio-title-size, 18px);
 }
 
@@ -79,7 +79,7 @@
 	font-size: var(--wp--custom--kit--portfolio-meta-size, 14px);
 }
 
-.wp-block-query.has-divi-filterable-portfolio-title-size .wp-block-post-template h2.wp-block-post-title {
+:is(.wp-block-query, .wp-block-group).has-divi-filterable-portfolio-title-size .wp-block-post-template h2.wp-block-post-title {
 	font-size: var(--wp--custom--kit--filterable-portfolio-title-size, 18px);
 }
 

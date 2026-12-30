@@ -704,4 +704,31 @@ class FormsTest extends TestCase {
 			}
 		);
 	}
+
+	/**
+	 * An opt-in whose message holds only a video keeps it. An opt-in with an
+	 * empty title and no message has no header.
+	 *
+	 * @return void
+	 */
+	public function test_optin_header_with_only_media_stays(): void {
+		$this->use_form_target();
+
+		$options = get_option( 'et_bloom_options' );
+		$stored  = function ( string $title, string $message ) use ( $options ): string {
+			$options['optin_1']['optin_title']   = $title;
+			$options['optin_1']['optin_message'] = $message;
+
+			update_option( 'et_bloom_options', $options );
+
+			$id = $this->insert_post( $this->divi_page( self::BLOOM_OPTIN ) );
+
+			$this->convert( [ $id ] );
+
+			return $this->stored_content( $id );
+		};
+
+		$this->assertStringContainsString( 'https://example.com/lorem.mp4', $stored( '', '&lt;video src="https://example.com/lorem.mp4" controls&gt;&lt;/video&gt;' ) );
+		$this->assertStringNotContainsString( 'wp:heading', $stored( '&lt;h2&gt; &lt;/h2&gt;', '' ) );
+	}
 }

@@ -562,6 +562,10 @@ class Converter {
 
 		$this->report[ $tag ][ 'target: ' . $name ] = ( $this->report[ $tag ][ 'target: ' . $name ] ?? 0 ) + 1;
 
+		if ( $target instanceof Targets\CoreCover ) {
+			$this->note( $tag, 'slides stacked: no carousel block' );
+		}
+
 		return $target;
 	}
 
@@ -803,7 +807,7 @@ class Converter {
 		}
 
 		$parser = new Parser();
-		$merged = GlobalModule::resolve( $node, $parser );
+		$merged = GlobalModule::resolve( ModuleCustomizer::without_classes( $node ), $parser );
 
 		foreach ( $parser->unresolved() as $item ) {
 			$this->note( $item['tag'], 'unresolved dynamic content: ' . $item['type'] );

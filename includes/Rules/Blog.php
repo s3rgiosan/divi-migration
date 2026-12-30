@@ -256,6 +256,13 @@ class Blog extends Module implements Covered {
 			$meta_style = new StyleSet();
 			$this->typography( $node, 'meta', $meta_style, $presets );
 
+			$meta_text = $post_text;
+
+			// Divi's meta size wins over the body size.
+			if ( ModuleCustomizer::has_theme_size( $node, 'meta-size' ) ) {
+				unset( $meta_text['typography']['fontSize'] );
+			}
+
 			$card[] = Spec::block(
 				'core/group',
 				[
@@ -268,7 +275,7 @@ class Blog extends Module implements Covered {
 							'typography' => ModuleCustomizer::has_theme_size( $node, 'meta-size' ) ? [] : [ 'fontSize' => $presets->font_size( self::META_FONT_SIZE ) ],
 							'color'      => [ 'text' => $presets->color( '#666666' ) ],
 						],
-						$post_text,
+						$meta_text,
 						$meta_style->to_style()
 					),
 				],

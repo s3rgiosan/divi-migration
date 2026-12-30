@@ -85,7 +85,7 @@ test( 'post list titles are 18px at 767px and below, and 16px at 479px and below
 } );
 
 test( 'a percentage in a button\'s padding is a share of the Buttons block', async ( t ) => {
-	const page = await render( t, '<div class="wp-block-buttons" style="display:flex;width:1000px"><div class="wp-block-button"><a class="wp-block-button__link" style="padding-left:10%;padding-right:10%">Lorem</a></div></div>', 1400 );
+	const page = await render( t, '<div class="wp-block-buttons" style="display:flex;width:1000px"><div class="wp-block-button has-divi-percent-padding"><a class="wp-block-button__link" style="padding-left:10%;padding-right:10%">Lorem</a></div></div>', 1400 );
 
 	if ( ! page ) {
 		return;
@@ -111,7 +111,7 @@ test( 'a gallery caption is below its image', async ( t ) => {
 
 test( 'the row of a specialty section has no padding, and its inner rows have a share of their column', async ( t ) => {
 	const inner = '<div class="wp-block-columns is-style-row-inner">Lorem</div>';
-	const page = await render( t, `<div class="wp-block-columns is-style-row is-divi-specialty-row"><div class="wp-block-column is-divi-column-3-4" style="width:800px">${ inner }${ inner }</div></div>`, 1400 );
+	const page = await render( t, `<div class="wp-block-columns is-style-row is-divi-specialty-row"><div class="wp-block-column is-divi-column-3-4" style="flex-basis:73.625%;width:800px">${ inner }${ inner }</div></div>`, 1400 );
 
 	if ( ! page ) {
 		return;
@@ -136,5 +136,7 @@ test( 'portfolio filter links are joined buttons, two per row on phones', async 
 
 		assert.equal( new Set( tops ).size, rows, `${ width }px` );
 		assert.equal( await style( page, 'a', 'color' ), 'rgb(102, 102, 102)' );
+		assert.equal( await style( page, 'li:first-child a', 'borderTopLeftRadius' ), 1 === rows ? '3px' : '0px' );
+		assert.equal( await style( page, 'li:last-child a', 'borderBottomRightRadius' ), 1 === rows ? '3px' : '0px' );
 	}
 } );

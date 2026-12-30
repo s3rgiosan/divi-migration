@@ -234,13 +234,16 @@ class Portfolio extends Module implements Covered {
 			$query['taxQuery'] = [ self::TAXONOMY => $categories ];
 		}
 
-		$attributes = array_merge( $this->common_attributes( $node ), [ 'query' => $query ] );
+		$common = $this->common_attributes( $node );
+
+		// The links and the projects share a Group with the module's class, anchor and visibility.
+		$attributes = array_merge( [] === $filter ? $common : [], [ 'query' => $query ] );
 
 		// The Query Loop block has no style supports, so the module's styles go on a Group around it.
 		$style = new StyleSet();
 		$this->design( $node, $style, $presets, [], $converter );
 
-		return $this->wrap( $node, [ ...$filter, Spec::block( 'core/query', $attributes, $inner ) ], $style );
+		return $this->wrap( $node, [ ...$filter, Spec::block( 'core/query', $attributes, $inner ) ], $style, [] === $filter ? [] : array_merge( $common, [ 'layout' => [ 'type' => 'default' ] ] ) );
 	}
 
 	/**

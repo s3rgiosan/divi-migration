@@ -303,8 +303,9 @@ class Content {
 	}
 
 	/**
-	 * Returns block markup with the `rgb()` and `rgba()` colors of its inline
-	 * styles and block attributes as hex colors, which look the same. Both
+	 * Returns block markup with the `rgb()` and `rgba()` colors of its styles
+	 * as hex colors, which look the same. The styles are the inline styles of
+	 * HTML tags, and the style, color and gradient attributes of blocks. Both
 	 * change together, so the blocks stay valid. Other text does not change.
 	 *
 	 * @param string $markup Block markup.
@@ -312,16 +313,20 @@ class Content {
 	 */
 	public static function hex_colors( string $markup ): string {
 		$result = preg_replace_callback(
-			'/<!--\s+wp:.*?-->|\sstyle=\\\\?"[^"]*"/s',
-			fn( array $found ) => preg_replace_callback(
-				'/\brgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(\d*\.?\d+)(%?)\s*)?\)/i',
-				[ self::class, 'hex_color' ],
-				$found[0]
-			) ?? $found[0],
+			'/(<!--\s+wp:[a-z][a-z0-9\/_-]*\s+)(\{.*?\})(\s+\/?-->)/s',
+			fn( array $found ) => $found[1] . self::hex_attributes( $found[2] ) . $found[3],
 			$markup
-		);
+		) ?? $markup;
 
-		return $result ?? $markup;
+		return preg_replace_callback(
+			'/<[a-z](?:[^<>"\']|"[^"]*"|\'[^\']*\')*>/i',
+			fn( array $tag ) => preg_replace_callback(
+				'/\sstyle=(?:"[^"]*"|\'[^\']*\')/i',
+				fn( array $style ) => self::hex_text( $style[0] ),
+				$tag[0]
+			) ?? $tag[0],
+			$result
+		) ?? $result;
 	}
 
 	/**
@@ -331,7 +336,77 @@ class Content {
 	 * @return mixed
 	 */
 	public static function hex_colors_slashed( mixed $content ): mixed {
-		return is_string( $content ) ? self::hex_colors( $content ) : $content;
+		return is_string( $content ) ? wp_slash( self::hex_colors( wp_unslash( $content ) ) ) : $content;
+	}
+
+	/**
+	 * Returns the JSON attributes of a block with hex colors in the `style`
+	 * attribute and in the attributes named after a color or a gradient.
+	 *
+	 * @param string $json Attributes, as in the block comment.
+	 * @return string
+	 */
+	private static function hex_attributes( string $json ): string {
+		$attributes = json_decode( $json );
+
+		if ( ! $attributes instanceof \stdClass || ! str_contains( strtolower( $json ), 'rgb' ) ) {
+			return $json;
+		}
+
+		$changed = false;
+
+		foreach ( get_object_vars( $attributes ) as $name => $value ) {
+			if ( 'style' === $name || 1 === preg_match( '/(?:color|gradient)$/i', (string) $name ) ) {
+				$hex                 = self::hex_value( $value );
+				$changed             = $changed || wp_json_encode( $hex ) !== wp_json_encode( $value );
+				$attributes->{$name} = $hex;
+			}
+		}
+
+		return $changed ? serialize_block_attributes( $attributes ) : $json;
+	}
+
+	/**
+	 * Returns a decoded JSON value with hex colors in its strings.
+	 *
+	 * @param mixed $value Value.
+	 * @return mixed
+	 */
+	private static function hex_value( mixed $value ): mixed {
+		if ( is_string( $value ) ) {
+			return self::hex_text( $value );
+		}
+
+		if ( is_array( $value ) ) {
+			return array_map( [ self::class, 'hex_value' ], $value );
+		}
+
+		if ( $value instanceof \stdClass ) {
+			$copy = new \stdClass();
+
+			foreach ( get_object_vars( $value ) as $name => $item ) {
+				$copy->{$name} = self::hex_value( $item );
+			}
+
+			return $copy;
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Returns text with each `rgb()` and `rgba()` color as a hex color, for
+	 * the notation with commas and the one with spaces.
+	 *
+	 * @param string $text Text, such as an inline style.
+	 * @return string
+	 */
+	private static function hex_text( string $text ): string {
+		return preg_replace_callback(
+			'/\brgba?\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})\s*(?:[,\/]\s*(\d*\.?\d+)(%?)\s*)?\)/i',
+			[ self::class, 'hex_color' ],
+			$text
+		) ?? $text;
 	}
 
 	/**
@@ -360,21 +435,23 @@ class Content {
 	/**
 	 * Returns a note about what the save filters removed from block markup,
 	 * or an empty string when the saved content is the markup, or differs
-	 * only in the notation of its colors or the order of HTML attributes.
+	 * only in the notation of its colors, the order of HTML attributes, or
+	 * the last semicolon of a style.
 	 *
 	 * @param string $markup Block markup before the save.
 	 * @param string $saved  Saved content.
 	 * @return string `filtered on save`, with the removed tags, style properties and custom CSS when they are known.
 	 */
 	public static function filter_note( string $markup, string $saved ): string {
-		if ( $saved === $markup || self::sort_attributes( self::hex_colors( $markup ) ) === self::sort_attributes( $saved ) ) {
+		if ( $saved === $markup || self::comparable( self::hex_colors( $markup ) ) === self::comparable( $saved ) ) {
 			return '';
 		}
 
 		$removed = [];
+		$kept    = self::markup_parts( $saved );
 
 		foreach ( self::markup_parts( $markup ) as $part => $count ) {
-			$lost = $count - ( self::markup_parts( $saved )[ $part ] ?? 0 );
+			$lost = $count - ( $kept[ $part ] ?? 0 );
 
 			if ( $lost > 0 ) {
 				$removed[] = 1 === $lost ? $part : "{$part} ({$lost})";
@@ -386,18 +463,20 @@ class Content {
 
 	/**
 	 * Returns block markup with the attributes of each HTML tag in
-	 * alphabetical order, to compare markup before and after kses, which
-	 * writes some attributes in another order.
+	 * alphabetical order and no semicolon at the end of a style, to compare
+	 * markup before and after kses, which changes both.
 	 *
 	 * @param string $markup Block markup.
 	 * @return string
 	 */
-	private static function sort_attributes( string $markup ): string {
+	private static function comparable( string $markup ): string {
 		return preg_replace_callback(
 			'/<([a-z][a-z0-9-]*)((?:\s+[a-z_:][\w:.-]*="[^"]*")+)(\s*\/?>)/i',
 			function ( array $tag ): string {
 				preg_match_all( '/\s+([a-z_:][\w:.-]*="[^"]*")/i', $tag[2], $attributes );
 				sort( $attributes[1] );
+
+				$attributes[1] = preg_replace( '/^(style="[^"]*?);\s*"$/', '$1"', $attributes[1] ) ?? $attributes[1];
 
 				return '<' . $tag[1] . ' ' . implode( ' ', $attributes[1] ) . $tag[3];
 			},

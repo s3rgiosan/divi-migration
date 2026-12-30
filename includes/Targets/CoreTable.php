@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Converts a table into the core Table block: each cell keeps its tag,
  * content, spans and text alignment, and the caption carries over. The
- * block has no cell widths, so the widths go in its custom CSS, per column.
+ * block has no cell widths, so the widths go in its custom CSS.
  */
 class CoreTable implements TableTarget {
 
@@ -37,10 +37,15 @@ class CoreTable implements TableTarget {
 			$attributes['className'] = $table->class_name;
 		}
 
-		$css = self::column_css( $table );
+		$css = self::width_css( $table );
 
 		if ( '' !== $css ) {
 			$attributes['style'] = [ 'css' => $css ];
+
+			// A fixed layout reads the widths of the first row only.
+			if ( self::has_spans( $table ) ) {
+				$attributes['hasFixedLayout'] = false;
+			}
 		}
 
 		$caption = trim( $table->caption );
@@ -53,31 +58,58 @@ class CoreTable implements TableTarget {
 	}
 
 	/**
-	 * Returns custom CSS with the width of each column, from the first row
-	 * that has a cell width and no cell over several columns.
+	 * Returns custom CSS with the cell widths of the first row that has a
+	 * width and no cell over several columns.
+	 *
+	 * Without spans, the widths apply to the cells of each column. With
+	 * spans, the position of a cell in its row is not its column, so the CSS
+	 * selects only the cells of that row.
 	 *
 	 * @param TableData $table Table.
 	 * @return string
 	 */
-	private static function column_css( TableData $table ): string {
-		foreach ( array_merge( ...array_values( $table->sections ) ) as $cells ) {
-			$widths = array_filter( array_map( [ self::class, 'width' ], $cells ) );
-			$spans  = array_filter( $cells, fn( TableCell $cell ) => null !== self::span( $cell->colspan ) );
+	private static function width_css( TableData $table ): string {
+		$has_spans = self::has_spans( $table );
 
-			if ( [] === $widths || [] !== $spans ) {
-				continue;
+		foreach ( $table->sections as $section => $rows ) {
+			foreach ( array_values( $rows ) as $row => $cells ) {
+				$widths = array_filter( array_map( [ self::class, 'width' ], $cells ) );
+				$wide   = array_filter( $cells, fn( TableCell $cell ) => null !== self::span( $cell->colspan ) );
+
+				if ( [] === $widths || [] !== $wide ) {
+					continue;
+				}
+
+				$selector = $has_spans ? sprintf( 't%s > tr:nth-child(%d)', $section, $row + 1 ) : 'tr';
+				$rules    = [];
+
+				foreach ( $widths as $index => $width ) {
+					$rules[] = sprintf( '& %s > :nth-child(%d){width: %s;}', $selector, $index + 1, $width );
+				}
+
+				return implode( "\n", $rules );
 			}
-
-			$rules = [];
-
-			foreach ( $widths as $index => $width ) {
-				$rules[] = sprintf( '& tr > :nth-child(%d){width: %s;}', $index + 1, $width );
-			}
-
-			return implode( "\n", $rules );
 		}
 
 		return '';
+	}
+
+	/**
+	 * Whether a cell of the table spans several columns or rows.
+	 *
+	 * @param TableData $table Table.
+	 * @return bool
+	 */
+	private static function has_spans( TableData $table ): bool {
+		foreach ( array_merge( ...array_values( $table->sections ) ) as $cells ) {
+			foreach ( $cells as $cell ) {
+				if ( null !== self::span( $cell->colspan ) || null !== self::span( $cell->rowspan ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -87,7 +119,7 @@ class CoreTable implements TableTarget {
 	 * @return string
 	 */
 	private static function width( TableCell $cell ): string {
-		$found = preg_match( '/(?:^|;)\s*width\s*:\s*(\d*\.?\d+(?:px|%|em|rem|vw))\s*(?:;|$)/i', $cell->styles, $matches );
+		$found = preg_match( '/(?:^|;)\s*width\s*:\s*(\d*\.?\d+(?:px|%|em|rem|vw))\s*(?:!\s*important\s*)?(?:;|$)/i', $cell->styles, $matches );
 
 		return 1 === $found && (float) $matches[1] > 0 ? strtolower( $matches[1] ) : '';
 	}

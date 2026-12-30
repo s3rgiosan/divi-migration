@@ -25,23 +25,22 @@ ul.wp-block-list.is-divi-portfolio-filter {
 	background-color: #f4f4f4;
 }
 
-.is-divi-portfolio-filter > li:first-child a {
-	border-start-start-radius: 3px;
-	border-end-start-radius: 3px;
-}
+@media (min-width: 768px) {
 
-.is-divi-portfolio-filter > li:last-child a {
-	border-start-end-radius: 3px;
-	border-end-end-radius: 3px;
+	.is-divi-portfolio-filter > li:first-child a {
+		border-start-start-radius: 3px;
+		border-end-start-radius: 3px;
+	}
+
+	.is-divi-portfolio-filter > li:last-child a {
+		border-start-end-radius: 3px;
+		border-end-end-radius: 3px;
+	}
 }
 
 @media (max-width: 767px) {
 
 	.is-divi-portfolio-filter > li {
 		width: 50%;
-	}
-
-	.is-divi-portfolio-filter > li a {
-		border-radius: 0;
 	}
 }

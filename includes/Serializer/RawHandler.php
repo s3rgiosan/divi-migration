@@ -2935,7 +2935,8 @@ final class RawHandler {
 	 * content, or, with `$drop_empty`, one that shows nothing. A paragraph
 	 * with a no-break space shows an empty line, so it stays. The empty
 	 * paragraphs around a caption box are in the page that WordPress
-	 * renders, so they stay too.
+	 * renders, so they stay too, and so does a paragraph that a link, a style
+	 * or a script can select by its anchor or class.
 	 *
 	 * @param array  $spec Block spec.
 	 * @param string $html HTML that the block comes from.
@@ -2950,9 +2951,11 @@ final class RawHandler {
 			return false;
 		}
 
-		$content = trim( (string) ( $spec['attributes']['content'] ?? '' ) );
+		$attributes = $spec['attributes'] ?? [];
+		$content    = trim( (string) ( $attributes['content'] ?? '' ) );
+		$is_target  = '' !== ( $attributes['anchor'] ?? '' ) . ( $attributes['className'] ?? '' );
 
-		return 'core/paragraph' === ( $spec['name'] ?? '' ) && '' === $content && ! isset( $spec['attributes']['metadata']['bindings'] );
+		return 'core/paragraph' === ( $spec['name'] ?? '' ) && '' === $content && ! $is_target && ! isset( $attributes['metadata']['bindings'] );
 	}
 
 	/**

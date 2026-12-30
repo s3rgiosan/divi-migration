@@ -81,6 +81,11 @@ abstract class Module implements Rule {
 	const DARK_LAYOUT_CLASS = 'has-divi-dark-layout';
 
 	/**
+	 * Class of a button with a percentage in its padding.
+	 */
+	const PERCENT_PADDING_CLASS = 'has-divi-percent-padding';
+
+	/**
 	 * Divi's default background layout of the modules whose buttons follow
 	 * it. Other modules default to `light`.
 	 */
@@ -794,7 +799,7 @@ abstract class Module implements Rule {
 			->handled( array_map( fn( string $family ) => $family . '_hover', $hovered ), Declaration::DESKTOP, 'the hover value of content saved before Divi 3.16' )
 			->noted( array_map( fn( string $suffix ) => $prefix . $suffix, self::BUTTON_ICON_SUFFIXES ), 'button icon' )
 			->merge( $this->text_shadow_coverage( $prefix ) )
-			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'small caps are lost' );
+			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'small caps and the line color and style are lost' );
 	}
 
 	/**
@@ -908,7 +913,27 @@ abstract class Module implements Rule {
 			$attributes['className'] = self::DARK_LAYOUT_CLASS;
 		}
 
-		return $this->with_text_shadow( $node, $prefix, $attributes, $converter->presets );
+		return $this->with_text_shadow( $node, $prefix, self::with_percent_padding( $attributes ), $converter->presets );
+	}
+
+	/**
+	 * Returns the attributes of a Button block with the class that the theme
+	 * kit needs to size a percentage in the button's padding, when the
+	 * padding has one at any viewport.
+	 *
+	 * @param array $attributes Button attributes.
+	 * @return array
+	 */
+	protected static function with_percent_padding( array $attributes ): array {
+		$style = $attributes['style'] ?? [];
+
+		foreach ( [ $style, $style['@tablet'] ?? [], $style['@mobile'] ?? [] ] as $state ) {
+			if ( str_contains( implode( ' ', (array) ( $state['spacing']['padding'] ?? [] ) ), '%' ) ) {
+				return self::with_class_and_css( $attributes, [ 'className' => self::PERCENT_PADDING_CLASS ] );
+			}
+		}
+
+		return $attributes;
 	}
 
 	/**

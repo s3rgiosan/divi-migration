@@ -386,6 +386,19 @@ class PortfolioRuleTest extends WP_UnitTestCase {
 		$link  = fn( int $id, string $name ) => sprintf( '<a href="%s">%s</a>', esc_url( get_term_link( $id, 'project_category' ) ), $name );
 		$all   = sprintf( '<a href="%s">All</a>', esc_url( get_post_type_archive_link( 'project' ) ) );
 
+		// The links and the projects hide together, and share the module's custom CSS.
+		$converter = Converter::create();
+		$hidden    = $converter->convert_content( '[et_pb_filterable_portfolio disabled_on="on|off|off" module_id="lorem" custom_css_main_element="color:red;"][/et_pb_filterable_portfolio]' );
+
+		$this->assertCount( 1, $hidden );
+		$this->assertSame( 'core/group', $hidden[0]['name'] );
+		$this->assertSame( 'lorem', $hidden[0]['attributes']['anchor'] );
+		$this->assertArrayHasKey( 'blockVisibility', $hidden[0]['attributes']['metadata'] );
+		$this->assertStringContainsString( 'color:red', $hidden[0]['attributes']['style']['css'] );
+		$this->assertArrayNotHasKey( 'metadata', $this->find( $hidden, 'core/query' )[0]['attributes'] );
+		$this->assertArrayNotHasKey( 'not converted: custom CSS', $converter->report()['et_pb_filterable_portfolio'] );
+		$this->assertCount( 1, Converter::create()->convert_content( '[et_pb_filterable_portfolio][/et_pb_filterable_portfolio]' ) );
+
 		$this->assertSame( [ $all, $link( $dolor, 'Dolor' ), $link( $lorem, 'Lorem &amp; co' ) ], $links( "{$lorem},{$dolor},{$empty}" ) );
 		$this->assertSame( [ $all, $link( $child, 'Child' ), $link( $dolor, 'Dolor' ), $link( $lorem, 'Lorem &amp; co' ) ], $links( '' ) );
 	}

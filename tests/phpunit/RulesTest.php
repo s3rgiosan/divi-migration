@@ -2374,4 +2374,46 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( '20px', $this->find( $body, 'core/buttons' )[0]['attributes']['style']['spacing']['margin']['top'] );
 		$this->assertSame( 'center', $this->find( $empty, 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );
 	}
+
+	/**
+	 * A button with a percentage in its padding has the class that the theme
+	 * kit styles.
+	 *
+	 * @return void
+	 */
+	public function test_button_with_percent_padding_has_a_class(): void {
+		$class = function ( string $content ): string {
+			preg_match( '/has-divi-percent-padding/', (string) wp_json_encode( Converter::create()->convert_content( $content ) ), $matches );
+
+			return $matches[0] ?? '';
+		};
+
+		$this->assertSame( 'has-divi-percent-padding', $class( '[et_pb_button button_text="Lorem" custom_padding="1%|2%|1%|2%"][/et_pb_button]' ) );
+		$this->assertSame( 'has-divi-percent-padding', $class( '[et_pb_cta title="Lorem" button_text="Ipsum" button_url="#" custom_button="on" button_custom_padding="1%|2%|1%|2%"][/et_pb_cta]' ) );
+		$this->assertSame( '', $class( '[et_pb_button button_text="Lorem" custom_padding="1px|2px|1px|2px"][/et_pb_button]' ) );
+	}
+
+	/**
+	 * An image whose only margin moved to its Group has no empty margin.
+	 *
+	 * @return void
+	 */
+	public function test_aligned_image_has_no_empty_margin(): void {
+		$specs = Converter::create()->convert_content( '[et_pb_image src="https://example.org/a.jpg" custom_margin="-20px|||" align="right"][/et_pb_image]' );
+
+		$this->assertSame( '-20px', $specs[0]['attributes']['style']['spacing']['margin']['top'] );
+		$this->assertArrayNotHasKey( 'style', $specs[0]['innerBlocks'][0]['attributes'] );
+	}
+
+	/**
+	 * A slider without a carousel block has a note.
+	 *
+	 * @return void
+	 */
+	public function test_stacked_slides_are_noted(): void {
+		$converter = Converter::create();
+		$converter->convert_content( '[et_pb_slider][et_pb_slide heading="Lorem"]Ipsum[/et_pb_slide][/et_pb_slider]' );
+
+		$this->assertSame( 1, $converter->report()['et_pb_slider']['slides stacked: no carousel block'] );
+	}
 }

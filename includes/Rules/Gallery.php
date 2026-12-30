@@ -173,6 +173,10 @@ class Gallery extends Module implements Covered, Targeted {
 		$per_page     = $per_page > 0 ? $per_page : self::PER_PAGE;
 
 		if ( $is_grid && 'off' === $node->attr( 'show_pagination', 'on' ) ) {
+			if ( 'rand' === $node->attr( 'gallery_orderby' ) && count( $images ) > $per_page ) {
+				$converter->note( $node->tag, 'not converted: random choice from all gallery images' );
+			}
+
 			$images = array_slice( $images, 0, $per_page );
 		}
 

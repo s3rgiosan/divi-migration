@@ -215,7 +215,7 @@ function conversionGaps( csv ) {
 			reasons.push( `modules not converted: ${ row.fallback }` );
 		}
 
-		reasons.push( ...( row.notes || '' ).split( '; ' ).filter( ( note ) => / kept: no .* plugin/.test( note ) ) );
+		reasons.push( ...( row.notes || '' ).split( '; ' ).filter( ( note ) => / kept: no .* plugin| slides stacked: /.test( note ) ) );
 
 		return reasons.length ? [ `${ row.title || row.ID }: ${ reasons.join( '; ' ) }` ] : [];
 	} );

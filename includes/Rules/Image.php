@@ -201,6 +201,8 @@ class Image extends Module implements Covered {
 			}
 		}
 
+		$image['attributes'] = Spec::clean( $image['attributes'] );
+
 		return Spec::block(
 			'core/group',
 			[

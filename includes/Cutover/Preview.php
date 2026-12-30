@@ -117,23 +117,9 @@ class Preview {
 	}
 
 	/**
-	 * Returns the network-active plugins without the deactivated ones.
-	 *
-	 * @param mixed $plugins Value of the `active_sitewide_plugins` network option, keyed by plugin file.
-	 * @param array $spec    Spec, see spec().
-	 * @return mixed The value without the deactivated plugins, or the value as it is when it is not an array.
-	 */
-	public static function sitewide_plugins( mixed $plugins, array $spec ): mixed {
-		if ( ! is_array( $plugins ) ) {
-			return $plugins;
-		}
-
-		return array_diff_key( $plugins, array_flip( $spec['deactivate'] ?? [] ) );
-	}
-
-	/**
 	 * Returns the filters that show the site of a spec, each as
-	 * `[ hook, callback, priority, accepted args ]`.
+	 * `[ hook, callback, priority, accepted args ]`. A plugin that is active
+	 * for the network stays active, as in a real run.
 	 *
 	 * @param array $spec Spec, see spec().
 	 * @return array<int, array{0:string, 1:callable, 2:int, 3:int}> Filters.
@@ -141,7 +127,6 @@ class Preview {
 	public static function hooks( array $spec ): array {
 		$hooks = [
 			[ 'option_active_plugins', static fn( $plugins ) => self::active_plugins( $plugins, $spec ), 1000, 1 ],
-			[ 'site_option_active_sitewide_plugins', static fn( $plugins ) => self::sitewide_plugins( $plugins, $spec ), 1000, 1 ],
 		];
 
 		foreach ( [ 'stylesheet', 'template' ] as $option ) {

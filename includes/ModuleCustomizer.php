@@ -20,30 +20,6 @@ defined( 'ABSPATH' ) || exit;
 class ModuleCustomizer {
 
 	/**
-	 * Settings that Divi still prints for a listed module type.
-	 */
-	const PRINTED = [
-		'body_font_size',
-		'captcha_font_size',
-		'caption_font_size',
-		'filter_font_size',
-		'form_field_font_size',
-		'header_font_size',
-		'meta_font_size',
-		'number_font_size',
-		'percent_font_size',
-		'price_font_size',
-		'sale_badge_font_size',
-		'sale_price_font_size',
-		'subheader_font_size',
-		'title_font_size',
-		'toggle_font_size',
-		'icon_size',
-		'padding',
-		'custom_padding',
-	];
-
-	/**
 	 * Divi's default of each setting. Divi prints no CSS for a value that
 	 * equals its default.
 	 */
@@ -221,7 +197,7 @@ class ModuleCustomizer {
 			foreach ( $defaults as $setting => $default ) {
 				$value = $options[ $type . '-' . $setting ] ?? '';
 
-				if ( in_array( $setting, self::PRINTED, true ) && is_numeric( $value ) && ! empty( $value ) && $default !== (string) $value ) {
+				if ( is_numeric( $value ) && ! empty( $value ) && $default !== (string) $value ) {
 					$sizes[ $type ][ $setting ] = (float) $value;
 				}
 			}
@@ -304,6 +280,33 @@ class ModuleCustomizer {
 	 */
 	public static function has_theme_size( Node $node, string $size ): bool {
 		return 1 === preg_match( '/(?:^|\s)' . self::CLASS_PREFIX . '[a-z-]+-' . preg_quote( $size, '/' ) . '(?:-narrow)?(?:\s|$)/', $node->attr( 'module_class' ) );
+	}
+
+	/**
+	 * Returns a copy of a node without the size classes. The page copy of a
+	 * global module has no settings of its own, so its classes do not tell
+	 * which sizes the Library item sets.
+	 *
+	 * @param Node $node Module node.
+	 * @return Node
+	 */
+	public static function without_classes( Node $node ): Node {
+		$pattern = '/^' . self::CLASS_PREFIX . '[a-z-]+-(?:size|padding)(?:-narrow)?$/';
+		$classes = preg_grep( $pattern, explode( ' ', $node->attr( 'module_class' ) ) );
+
+		if ( [] === $classes || false === $classes ) {
+			return $node;
+		}
+
+		$copy = clone $node;
+
+		$copy->attrs['module_class'] = implode( ' ', array_diff( explode( ' ', $node->attr( 'module_class' ) ), $classes ) );
+
+		if ( '' === $copy->attrs['module_class'] ) {
+			unset( $copy->attrs['module_class'] );
+		}
+
+		return $copy;
 	}
 
 	/**

@@ -1988,12 +1988,16 @@ class RawHandlerTest extends TestCase {
 	public function test_paragraph_without_content_is_dropped(): void {
 		$blocks = $this->raw_blocks( '<p>Lorem</p><p></p><p style="text-align:center"> </p><p><strong></strong></p><p>&nbsp;</p><p>Ipsum</p>' );
 
+		$this->assertStringContainsString( 'id="lorem"', $this->raw_blocks( '<p id="lorem"></p><p>Ipsum</p>' )[0]['innerHTML'] );
+		$this->assertStringContainsString( 'class="lorem"', $this->raw_blocks( '<p class="lorem"></p><p>Ipsum</p>' )[0]['innerHTML'] );
 		$this->assertSame( [ '<p>Lorem</p>', '<p>&nbsp;</p>', '<p>Ipsum</p>' ], array_map( fn( array $block ) => str_replace( "\u{00a0}", '&nbsp;', trim( $block['innerHTML'] ) ), $blocks ) );
 	}
 
 	/**
 	 * Cell widths, from a style or the `width` attribute, become custom CSS
-	 * per column. A row with a cell over several columns gives no widths.
+	 * per column. With spans, the CSS selects only the cells of the row that
+	 * the widths come from, and the table has no fixed layout, which reads
+	 * only the first row.
 	 *
 	 * @return void
 	 */
@@ -2002,7 +2006,17 @@ class RawHandlerTest extends TestCase {
 
 		$this->assertSame( "& tr > :nth-child(1){width: 30%;}\n& tr > :nth-child(2){width: 70%;}", $css( '<tr><td width="30%">A</td><td style="width: 70%; height: 20px">B</td></tr>' ) );
 		$this->assertSame( '& tr > :nth-child(2){width: 120px;}', $css( '<tr><td>A</td><td width="120">B</td></tr>' ) );
-		$this->assertSame( '& tr > :nth-child(1){width: 40%;}', $css( '<tr><td colspan="2" width="100%">A</td></tr><tr><td width="10%" style="width:40%">B</td><td>C</td></tr>' ) );
+		$this->assertSame( '& tr > :nth-child(1){width: 25%;}', $css( '<tr><td style="width: 25% !important">A</td><td>B</td></tr>' ) );
 		$this->assertSame( '', $css( '<tr><td>A</td><td width="auto">B</td></tr>' ) );
+
+		$spans = fn( string $rows ) => $this->raw_blocks( '<table>' . $rows . '</table>' )[0]['attrs'];
+
+		$colspan = $spans( '<thead><tr><th colspan="2" width="100%">A</th></tr></thead><tbody><tr><td width="10%" style="width:40%">B</td><td>C</td></tr></tbody>' );
+		$rowspan = $spans( '<tbody><tr><td rowspan="2">A</td><td>B</td></tr><tr><td width="30%">C</td></tr></tbody>' );
+
+		$this->assertSame( '& tbody > tr:nth-child(1) > :nth-child(1){width: 40%;}', $colspan['style']['css'] );
+		$this->assertSame( '& tbody > tr:nth-child(2) > :nth-child(1){width: 30%;}', $rowspan['style']['css'] );
+		$this->assertFalse( $colspan['hasFixedLayout'] );
+		$this->assertFalse( $rowspan['hasFixedLayout'] );
 	}
 }

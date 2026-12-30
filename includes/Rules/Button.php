@@ -58,6 +58,7 @@ class Button extends Module implements Covered {
 		}
 
 		$button['style'] = $style->to_style();
+		$button          = self::with_percent_padding( $button );
 
 		$this->note_button_icon( $node, 'button', $converter );
 
