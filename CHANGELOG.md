@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-30
+
 ### Changed
 
 - **Breaking for a theme with the kit:** the kit's theme.json values move from `settings.custom.diviCompat` to `settings.custom.kit`, and its CSS properties from `--wp--custom--divi-compat--*` to `--wp--custom--kit--*`. Rename the key in the theme's `theme.json`, and the properties in the theme's own CSS, when you copy the new kit files. The rename needs no change in a theme that keeps its old kit files, but newly converted content needs the new files for its module sizes, portfolio links, specialty rows and buttons with a percentage padding.
@@ -602,7 +604,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/1.14.4...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.0.0...HEAD
+[2.0.0]: https://github.com/s3rgiosan/divi-migration/compare/1.14.4...2.0.0
 [1.14.4]: https://github.com/s3rgiosan/divi-migration/compare/1.14.3...1.14.4
 [1.14.3]: https://github.com/s3rgiosan/divi-migration/compare/1.14.2...1.14.3
 [1.14.2]: https://github.com/s3rgiosan/divi-migration/compare/1.14.1...1.14.2
