@@ -198,11 +198,9 @@ class CutoverPreviewTest extends TestCase {
 			Preview::active_plugins( [ 'zeta/zeta.php', self::CLASSIC_EDITOR, 'akismet/akismet.php' ], $spec )
 		);
 		$this->assertSame( [ 'lorem/lorem.php' ], Preview::active_plugins( false, [ 'activate' => [ 'lorem/lorem.php' ] ] ) );
-		$sitewide = [
-			self::CLASSIC_EDITOR => 1,
-			'other/other.php'    => 1,
-		];
-		$this->assertSame( [ 'other/other.php' => 1 ], Preview::sitewide_plugins( $sitewide, $spec ) );
+
+		// A real run keeps network-active plugins, so the preview does not filter them.
+		$this->assertNotContains( 'site_option_active_sitewide_plugins', array_column( Preview::hooks( $spec ), 0 ) );
 	}
 
 	/**

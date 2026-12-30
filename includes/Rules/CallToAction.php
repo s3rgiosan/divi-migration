@@ -18,6 +18,11 @@ defined( 'ABSPATH' ) || exit;
 class CallToAction extends Module implements Covered {
 
 	/**
+	 * Divi's space between the text and the button.
+	 */
+	const BUTTON_MARGIN = '20px';
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
@@ -49,7 +54,13 @@ class CallToAction extends Module implements Covered {
 			$inner[] = Spec::raw( wpautop( $body ), [ 'core/paragraph' => $this->with_text_shadow( $node, 'body', [ 'style' => $body_style->to_style() ], $presets ) ] );
 		}
 
-		array_push( $inner, ...$this->button_block( $node, 'button', $node->attr( 'button_text' ), $node->attr( 'button_url' ), $converter, $align ) );
+		$buttons = $this->button_block( $node, 'button', $node->attr( 'button_text' ), $node->attr( 'button_url' ), $converter, $align );
+
+		if ( [] !== $inner && [] !== $buttons ) {
+			$buttons[0]['attributes']['style']['spacing']['margin']['top'] = self::BUTTON_MARGIN;
+		}
+
+		array_push( $inner, ...$buttons );
 
 		$style          = new StyleSet();
 		$use_color      = $node->attr( 'use_background_color', 'on' );

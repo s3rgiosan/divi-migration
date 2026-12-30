@@ -513,7 +513,7 @@ class CoverageTest extends TestCase {
 			[ 'gallery_orderby', Declaration::HANDLED ],
 			[ 'fullwidth', Declaration::NOTED ],
 			[ 'auto', Declaration::IGNORED ],
-			[ 'show_title_and_caption', Declaration::PARTIAL ],
+			[ 'show_title_and_caption', Declaration::HANDLED ],
 			[ 'show_pagination', Declaration::PARTIAL ],
 			[ 'posts_number', Declaration::PARTIAL ],
 			[ 'hover_icon', Declaration::NOTED ],

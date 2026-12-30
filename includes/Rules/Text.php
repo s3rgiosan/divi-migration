@@ -31,6 +31,7 @@ class Text extends Module implements Covered {
 			return [];
 		}
 
+		$node    = self::without_default_line_height( $node, $converter );
 		$presets = $converter->presets;
 		$wrapper = new StyleSet();
 
@@ -166,6 +167,30 @@ class Text extends Module implements Covered {
 		if ( '' !== $color ) {
 			$wrapper->set_value( [ 'elements', 'link', 'color', 'text' ], $converter->presets->color( $color ) );
 		}
+	}
+
+	/**
+	 * Returns the node without a line height that equals Divi's body line
+	 * height option.
+	 *
+	 * The option is the default of the setting, and Divi prints no style for
+	 * a desktop value that equals the default.
+	 *
+	 * @param Node      $node      Text module node.
+	 * @param Converter $converter Converter.
+	 * @return Node
+	 */
+	private static function without_default_line_height( Node $node, Converter $converter ): Node {
+		$default = $converter->settings->body_font['line_height'] . 'em';
+
+		if ( trim( $node->attr( 'text_line_height' ) ) !== $default ) {
+			return $node;
+		}
+
+		$node = clone $node;
+		unset( $node->attrs['text_line_height'] );
+
+		return $node;
 	}
 
 	/**

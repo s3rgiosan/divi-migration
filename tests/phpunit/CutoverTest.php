@@ -700,4 +700,61 @@ class CutoverTest extends TestCase {
 		$property = new ReflectionProperty( $cutover, $name );
 		$property->setValue( $cutover, $value );
 	}
+
+	/**
+	 * Widgets of an area that the new theme does not have move to the
+	 * inactive widgets. Empty areas do not count as a change of the widgets.
+	 *
+	 * @return void
+	 */
+	public function test_compare_widgets_accepts_the_widgets_of_removed_areas(): void {
+		$saved = '{"wp_inactive_widgets":["text-9"],"sidebar-1":["text-2","search-3"],"footer-1":["text-4"],"empty-1":[],"array_version":3}';
+
+		$this->assertSame( 'moved', Cutover::compare_widgets( $saved, '{"wp_inactive_widgets":["text-4","text-9"],"sidebar-1":["text-2","search-3"],"array_version":3}' ) );
+		$this->assertSame( [ 'text-4' => 'footer-1' ], Cutover::moved_widgets( $saved, '{"wp_inactive_widgets":["text-4","text-9"],"sidebar-1":["text-2","search-3"],"array_version":3}' ) );
+		$this->assertSame( 'moved', Cutover::compare_widgets( '{"sidebar-1":["text-2"],"empty-1":[]}', '{"sidebar-1":["text-2"],"new-1":[]}' ) );
+		$this->assertSame( [], Cutover::moved_widgets( '{"sidebar-1":["text-2"],"empty-1":[]}', '{"sidebar-1":["text-2"],"new-1":[]}' ) );
+	}
+
+	/**
+	 * A lost, new or reordered widget, and a widget that left an area that
+	 * still exists, are a change.
+	 *
+	 * @return void
+	 */
+	public function test_compare_widgets_reports_other_changes(): void {
+		$saved = '{"wp_inactive_widgets":[],"sidebar-1":["text-2","search-3"],"footer-1":["text-4"]}';
+
+		$changes = [
+			'lost'             => '{"wp_inactive_widgets":[],"sidebar-1":["text-2","search-3"]}',
+			'new'              => '{"wp_inactive_widgets":["text-4","text-5"],"sidebar-1":["text-2","search-3"]}',
+			'reordered'        => '{"wp_inactive_widgets":["text-4"],"sidebar-1":["search-3","text-2"]}',
+			'left an area'     => '{"wp_inactive_widgets":["text-2"],"sidebar-1":["search-3"],"footer-1":["text-4"]}',
+			'in another area'  => '{"wp_inactive_widgets":[],"sidebar-1":["text-2","search-3","text-4"]}',
+			'not a JSON value' => 'Error',
+		];
+
+		foreach ( $changes as $name => $current ) {
+			$this->assertSame( 'changed', Cutover::compare_widgets( $saved, $current ), $name );
+			$this->assertNull( Cutover::moved_widgets( $saved, $current ), $name );
+		}
+	}
+
+	/**
+	 * Each area that holds widgets is listed with the number of its widgets.
+	 * The inactive widgets are not an area of the theme.
+	 *
+	 * @return void
+	 */
+	public function test_widget_areas_in_use(): void {
+		$value = [
+			'wp_inactive_widgets' => [ 'text-9' ],
+			'sidebar-1'           => [ 'text-2', 'search-3' ],
+			'footer-1'            => [],
+			'array_version'       => 3,
+		];
+
+		$this->assertSame( [ 'sidebar-1' => 2 ], Cutover::widget_areas_in_use( $value ) );
+		$this->assertSame( [], Cutover::widget_areas_in_use( false ) );
+	}
 }

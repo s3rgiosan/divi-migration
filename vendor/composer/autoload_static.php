@@ -32,6 +32,7 @@ class ComposerStaticInit0dcc9c3a5bb85fb0d160de3c7cf6b732
         'S3S\\WP\\DiviMigration\\Converter' => __DIR__ . '/../..' . '/includes/Converter.php',
         'S3S\\WP\\DiviMigration\\DiviVersion' => __DIR__ . '/../..' . '/includes/DiviVersion.php',
         'S3S\\WP\\DiviMigration\\Map' => __DIR__ . '/../..' . '/includes/Map.php',
+        'S3S\\WP\\DiviMigration\\ModuleCustomizer' => __DIR__ . '/../..' . '/includes/ModuleCustomizer.php',
         'S3S\\WP\\DiviMigration\\ModulePresets' => __DIR__ . '/../..' . '/includes/ModulePresets.php',
         'S3S\\WP\\DiviMigration\\Parser\\DynamicContent' => __DIR__ . '/../..' . '/includes/Parser/DynamicContent.php',
         'S3S\\WP\\DiviMigration\\Parser\\Node' => __DIR__ . '/../..' . '/includes/Parser/Node.php',

@@ -113,6 +113,7 @@ class PostTypeArchive extends Portfolio {
 				$meta_style->set_value( [ 'spacing', 'margin', 'top' ], self::META_GAP );
 				$meta_style->set_value( [ 'typography', 'fontSize' ], $presets->font_size( self::META_FONT_SIZE ) );
 				$this->typography( $node, 'caption', $meta_style, $presets );
+				self::flatten_meta_gap( $meta_style );
 
 				$card[] = Spec::block(
 					'core/post-terms',

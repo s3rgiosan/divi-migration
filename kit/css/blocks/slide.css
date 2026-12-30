@@ -8,7 +8,7 @@
  *
  * The Divi customizer's header size changes the sizes through the
  * `slideTitleSize`, `slideTitleSizeTablet` and `slideTitleSizePhone` values
- * of `settings.custom.diviCompat`. Leave a value out where Divi keeps its
+ * of `settings.custom.kit`. Leave a value out where Divi keeps its
  * default. The desktop size applies to the titles that are 46px here, also
  * on tablets and phones when the title is not an h2. A tablet size applies
  * to every title on tablets, and to the titles that are not h2 on phones,
@@ -16,7 +16,7 @@
  * keep these sizes in a narrow column.
  */
 .wp-block-heading.is-divi-slide-title {
-	font-size: var(--wp--custom--divi-compat--slide-title-size, 46px);
+	font-size: var(--wp--custom--kit--slide-title-size, 46px);
 	font-weight: 300;
 }
 
@@ -45,23 +45,23 @@ h2.is-divi-slide-title.is-divi-slide-title-small {
 	}
 
 	.wp-block-heading.is-divi-slide-title:not(h2) {
-		font-size: var(--wp--custom--divi-compat--slide-title-size-tablet, var(--wp--custom--divi-compat--slide-title-size, 46px));
+		font-size: var(--wp--custom--kit--slide-title-size-tablet, var(--wp--custom--kit--slide-title-size, 46px));
 	}
 
 	h2.is-divi-slide-title:not(.is-divi-slide-title-medium, .is-divi-slide-title-small),
 	h2.is-divi-slide-title.is-divi-slide-title-medium {
-		font-size: var(--wp--custom--divi-compat--slide-title-size-tablet, 26px);
+		font-size: var(--wp--custom--kit--slide-title-size-tablet, 26px);
 	}
 
 	h2.is-divi-slide-title.is-divi-slide-title-small {
-		font-size: var(--wp--custom--divi-compat--slide-title-size-tablet, 22px);
+		font-size: var(--wp--custom--kit--slide-title-size-tablet, 22px);
 	}
 }
 
 @media (max-width: 767px) {
 
 	.wp-block-heading.is-divi-slide-title:not(h2) {
-		font-size: var(--wp--custom--divi-compat--slide-title-size-phone, var(--wp--custom--divi-compat--slide-title-size-tablet, var(--wp--custom--divi-compat--slide-title-size, 46px)));
+		font-size: var(--wp--custom--kit--slide-title-size-phone, var(--wp--custom--kit--slide-title-size-tablet, var(--wp--custom--kit--slide-title-size, 46px)));
 	}
 
 	h2.is-divi-slide-title.is-divi-slide-title {

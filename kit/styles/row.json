@@ -10,8 +10,8 @@
   "styles": {
     "spacing": {
       "padding": {
-        "top": "var(--wp--custom--divi-compat--row-padding, min(27px, max(2%, (100vw - 1349px) * 999)))",
-        "bottom": "var(--wp--custom--divi-compat--row-padding, min(27px, max(2%, (100vw - 1349px) * 999)))"
+        "top": "var(--wp--custom--kit--row-padding, min(27px, max(2%, (100vw - 1349px) * 999)))",
+        "bottom": "var(--wp--custom--kit--row-padding, min(27px, max(2%, (100vw - 1349px) * 999)))"
       },
       "blockGap": "0"
     }

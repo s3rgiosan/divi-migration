@@ -254,16 +254,20 @@ class Content {
 	 * filters without `unfiltered_html`, and the custom CSS filter without
 	 * `edit_css`. A filter that is already there is not added again.
 	 *
+	 * The kses filters drop inline styles with `rgb()` and `rgba()` colors, so
+	 * hex_colors() runs before them.
+	 *
 	 * Only `content_save_pre` gets them, so the title, excerpt and filtered
 	 * content are not filtered again.
 	 *
 	 * @param int $author User ID.
-	 * @return array<int, array{0: string, 1: int}> The filters added, with their priority, for remove_filters().
+	 * @return array<int, array{0: callable, 1: int}> The filters added, with their priority, for remove_filters().
 	 */
 	public static function add_author_save_filters( int $author ): array {
 		$filters = [];
 
 		if ( ! user_can( $author, 'unfiltered_html' ) ) {
+			$filters[] = [ [ self::class, 'hex_colors_slashed' ], 7 ];
 			$filters[] = [ 'wp_filter_global_styles_post', 9 ];
 			$filters[] = [ 'wp_filter_post_kses', 10 ];
 		}
@@ -289,13 +293,229 @@ class Content {
 	 * Removes the `content_save_pre` filters that add_author_save_filters()
 	 * added.
 	 *
-	 * @param array<int, array{0: string, 1: int}> $filters Filters with their priority.
+	 * @param array<int, array{0: callable, 1: int}> $filters Filters with their priority.
 	 * @return void
 	 */
 	public static function remove_filters( array $filters ): void {
 		foreach ( $filters as [ $callback, $priority ] ) {
 			remove_filter( 'content_save_pre', $callback, $priority );
 		}
+	}
+
+	/**
+	 * Returns block markup with the `rgb()` and `rgba()` colors of its styles
+	 * as hex colors, which look the same. The styles are the inline styles of
+	 * HTML tags, and the style, color and gradient attributes of blocks. Both
+	 * change together, so the blocks stay valid. Other text does not change.
+	 *
+	 * @param string $markup Block markup.
+	 * @return string
+	 */
+	public static function hex_colors( string $markup ): string {
+		$result = preg_replace_callback(
+			'/(<!--\s+wp:[a-z][a-z0-9\/_-]*\s+)(\{.*?\})(\s+\/?-->)/s',
+			fn( array $found ) => $found[1] . self::hex_attributes( $found[2] ) . $found[3],
+			$markup
+		) ?? $markup;
+
+		return preg_replace_callback(
+			'/<[a-z](?:[^<>"\']|"[^"]*"|\'[^\']*\')*>/i',
+			fn( array $tag ) => preg_replace_callback(
+				'/\sstyle=(?:"[^"]*"|\'[^\']*\')/i',
+				fn( array $style ) => self::hex_text( $style[0] ),
+				$tag[0]
+			) ?? $tag[0],
+			$result
+		) ?? $result;
+	}
+
+	/**
+	 * Runs hex_colors() on slashed content, for the `content_save_pre` filter.
+	 *
+	 * @param mixed $content Slashed content.
+	 * @return mixed
+	 */
+	public static function hex_colors_slashed( mixed $content ): mixed {
+		return is_string( $content ) ? wp_slash( self::hex_colors( wp_unslash( $content ) ) ) : $content;
+	}
+
+	/**
+	 * Returns the JSON attributes of a block with hex colors in the `style`
+	 * attribute and in the attributes named after a color or a gradient.
+	 *
+	 * @param string $json Attributes, as in the block comment.
+	 * @return string
+	 */
+	private static function hex_attributes( string $json ): string {
+		$attributes = json_decode( $json );
+
+		if ( ! $attributes instanceof \stdClass || ! str_contains( strtolower( $json ), 'rgb' ) ) {
+			return $json;
+		}
+
+		$changed = false;
+
+		foreach ( get_object_vars( $attributes ) as $name => $value ) {
+			if ( 'style' === $name || 1 === preg_match( '/(?:color|gradient)$/i', (string) $name ) ) {
+				$hex                 = self::hex_value( $value );
+				$changed             = $changed || wp_json_encode( $hex ) !== wp_json_encode( $value );
+				$attributes->{$name} = $hex;
+			}
+		}
+
+		return $changed ? serialize_block_attributes( $attributes ) : $json;
+	}
+
+	/**
+	 * Returns a decoded JSON value with hex colors in its strings.
+	 *
+	 * @param mixed $value Value.
+	 * @return mixed
+	 */
+	private static function hex_value( mixed $value ): mixed {
+		if ( is_string( $value ) ) {
+			return self::hex_text( $value );
+		}
+
+		if ( is_array( $value ) ) {
+			return array_map( [ self::class, 'hex_value' ], $value );
+		}
+
+		if ( $value instanceof \stdClass ) {
+			$copy = new \stdClass();
+
+			foreach ( get_object_vars( $value ) as $name => $item ) {
+				$copy->{$name} = self::hex_value( $item );
+			}
+
+			return $copy;
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Returns text with each `rgb()` and `rgba()` color as a hex color, for
+	 * the notation with commas and the one with spaces.
+	 *
+	 * @param string $text Text, such as an inline style.
+	 * @return string
+	 */
+	private static function hex_text( string $text ): string {
+		return preg_replace_callback(
+			'/\brgba?\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})\s*(?:[,\/]\s*(\d*\.?\d+)(%?)\s*)?\)/i',
+			[ self::class, 'hex_color' ],
+			$text
+		) ?? $text;
+	}
+
+	/**
+	 * Returns the hex color of a matched `rgb()` or `rgba()` color. A color
+	 * with a part above 255 stays as it is.
+	 *
+	 * @param string[] $color Match: the color, its red, green and blue parts, and its alpha and percent sign when set.
+	 * @return string
+	 */
+	private static function hex_color( array $color ): string {
+		$parts = array_map( 'intval', array_slice( $color, 1, 3 ) );
+
+		if ( max( $parts ) > 255 ) {
+			return $color[0];
+		}
+
+		$alpha = '' !== ( $color[4] ?? '' ) ? (float) $color[4] / ( '%' === ( $color[5] ?? '' ) ? 100 : 1 ) : 1.0;
+
+		if ( $alpha < 1 ) {
+			$parts[] = (int) round( $alpha * 255 );
+		}
+
+		return '#' . implode( '', array_map( fn( int $part ) => sprintf( '%02x', $part ), $parts ) );
+	}
+
+	/**
+	 * Returns a note about what the save filters removed from block markup,
+	 * or an empty string when the saved content is the markup, or differs
+	 * only in the notation of its colors, the order of HTML attributes, or
+	 * the last semicolon of a style.
+	 *
+	 * @param string $markup Block markup before the save.
+	 * @param string $saved  Saved content.
+	 * @return string `filtered on save`, with the removed tags, style properties and custom CSS when they are known.
+	 */
+	public static function filter_note( string $markup, string $saved ): string {
+		if ( $saved === $markup || self::comparable( self::hex_colors( $markup ) ) === self::comparable( $saved ) ) {
+			return '';
+		}
+
+		$removed = [];
+		$kept    = self::markup_parts( $saved );
+
+		foreach ( self::markup_parts( $markup ) as $part => $count ) {
+			$lost = $count - ( $kept[ $part ] ?? 0 );
+
+			if ( $lost > 0 ) {
+				$removed[] = 1 === $lost ? $part : "{$part} ({$lost})";
+			}
+		}
+
+		return 'filtered on save' . ( [] !== $removed ? ': removed ' . implode( ', ', $removed ) : '' );
+	}
+
+	/**
+	 * Returns block markup with the attributes of each HTML tag in
+	 * alphabetical order and no semicolon at the end of a style, to compare
+	 * markup before and after kses, which changes both.
+	 *
+	 * @param string $markup Block markup.
+	 * @return string
+	 */
+	private static function comparable( string $markup ): string {
+		return preg_replace_callback(
+			'/<([a-z][a-z0-9-]*)((?:\s+[a-z_:][\w:.-]*="[^"]*")+)(\s*\/?>)/i',
+			function ( array $tag ): string {
+				preg_match_all( '/\s+([a-z_:][\w:.-]*="[^"]*")/i', $tag[2], $attributes );
+				sort( $attributes[1] );
+
+				$attributes[1] = preg_replace( '/^(style="[^"]*?);\s*"$/', '$1"', $attributes[1] ) ?? $attributes[1];
+
+				return '<' . $tag[1] . ' ' . implode( ' ', $attributes[1] ) . $tag[3];
+			},
+			$markup
+		) ?? $markup;
+	}
+
+	/**
+	 * Counts the HTML tags, inline style properties and custom CSS of blocks
+	 * in block markup.
+	 *
+	 * @param string $markup Block markup.
+	 * @return array<string, int> Counts keyed by part, such as `<iframe>`, `style max-width` or `block custom CSS`.
+	 */
+	private static function markup_parts( string $markup ): array {
+		$html  = preg_replace( '/<!--.*?-->/s', '', $markup ) ?? $markup;
+		$parts = [];
+
+		preg_match_all( '/<([a-z][a-z0-9-]*)(?=[\s>\/])/i', $html, $tags );
+
+		foreach ( $tags[1] as $tag ) {
+			$parts[] = '<' . strtolower( $tag ) . '>';
+		}
+
+		preg_match_all( '/\sstyle="([^"]*)"/i', $html, $styles );
+
+		foreach ( $styles[1] as $style ) {
+			preg_match_all( '/(?:^|;)\s*([a-z-]+)\s*:/i', html_entity_decode( $style, ENT_QUOTES, 'UTF-8' ), $properties );
+
+			foreach ( $properties[1] as $property ) {
+				$parts[] = 'style ' . strtolower( $property );
+			}
+		}
+
+		preg_match_all( '/<!--\s+wp:.*?-->/s', $markup, $comments );
+
+		$css = array_filter( $comments[0], fn( string $comment ) => str_contains( $comment, '"css":"' ) );
+
+		return array_count_values( [ ...$parts, ...array_fill( 0, count( $css ), 'block custom CSS' ) ] );
 	}
 
 	/**

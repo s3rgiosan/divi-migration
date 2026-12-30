@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\CustomCss;
@@ -78,6 +79,11 @@ abstract class Module implements Rule {
 	 * Theme kit class of a button or a module on Divi's dark background layout.
 	 */
 	const DARK_LAYOUT_CLASS = 'has-divi-dark-layout';
+
+	/**
+	 * Class of a button with a percentage in its padding.
+	 */
+	const PERCENT_PADDING_CLASS = 'has-divi-percent-padding';
 
 	/**
 	 * Divi's default background layout of the modules whose buttons follow
@@ -620,7 +626,8 @@ abstract class Module implements Rule {
 	/**
 	 * Sets the size that Divi's customizer rules give a module title, as a
 	 * multiple of the heading size option, when the module sets no size of
-	 * its own. A module size wins over the customizer rules in Divi.
+	 * its own. A module size wins over the customizer rules in Divi, and so
+	 * does a size of the module customizer, which the theme styles.
 	 *
 	 * @param Node      $node      Module node.
 	 * @param string    $prefix    Settings prefix of the title, such as `header`.
@@ -630,7 +637,7 @@ abstract class Module implements Rule {
 	 * @return void
 	 */
 	protected function header_rule_size( Node $node, string $prefix, StyleSet $style, Converter $converter, float $factor ): void {
-		if ( [] !== array_filter( Values::responsive( $node, $prefix . '_font_size' ) ) ) {
+		if ( [] !== array_filter( Values::responsive( $node, $prefix . '_font_size' ) ) || ModuleCustomizer::has_theme_size( $node, 'title-size' ) ) {
 			return;
 		}
 
@@ -736,12 +743,41 @@ abstract class Module implements Rule {
 			$style->set_value( [ 'typography', 'fontWeight' ], $font['weight'] );
 		}
 
+		if ( ! empty( $font['italic'] ) ) {
+			$style->set_value( [ 'typography', 'fontStyle' ], 'italic' );
+		}
+
 		if ( ! empty( $font['uppercase'] ) ) {
 			$style->set_value( [ 'typography', 'textTransform' ], 'uppercase' );
 		}
 
+		if ( ! empty( $font['underline'] ) ) {
+			$style->set_value( [ 'typography', 'textDecoration' ], 'underline' );
+		} elseif ( ! empty( $font['strikethrough'] ) ) {
+			$style->set_value( [ 'typography', 'textDecoration' ], 'line-through' );
+		}
+
 		if ( $padding ) {
 			$this->spacing( $node, $prefix . '_custom_padding', [ 'spacing', 'padding' ], $style );
+		}
+	}
+
+	/**
+	 * Sets the text color of a button that has its own background and no text
+	 * color, in a module with the light background layout.
+	 *
+	 * Divi gives this text the accent color. The theme's own text color can
+	 * match the background of the module's button.
+	 *
+	 * @param Node     $node    Module node.
+	 * @param string   $prefix  Attribute prefix, such as `button`.
+	 * @param StyleSet $style   Button styles.
+	 * @param Presets  $presets Theme presets.
+	 * @return void
+	 */
+	protected function light_button_text( Node $node, string $prefix, StyleSet $style, Presets $presets ): void {
+		if ( '' !== $node->attr( $prefix . '_bg_color' ) && '' === $node->attr( $prefix . '_text_color' ) ) {
+			$style->set_value( [ 'color', 'text' ], $presets->color( self::accent_color() ) );
 		}
 	}
 
@@ -763,7 +799,7 @@ abstract class Module implements Rule {
 			->handled( array_map( fn( string $family ) => $family . '_hover', $hovered ), Declaration::DESKTOP, 'the hover value of content saved before Divi 3.16' )
 			->noted( array_map( fn( string $suffix ) => $prefix . $suffix, self::BUTTON_ICON_SUFFIXES ), 'button icon' )
 			->merge( $this->text_shadow_coverage( $prefix ) )
-			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'italic, underline, strikethrough and small caps are lost' );
+			->partial( [ $prefix . '_font' ], Declaration::DESKTOP, 'small caps and the line color and style are lost' );
 	}
 
 	/**
@@ -853,10 +889,15 @@ abstract class Module implements Rule {
 	 * @return array
 	 */
 	protected function button_attributes( Node $node, string $prefix, string $text, string $url, Converter $converter ): array {
-		$style = new StyleSet();
+		$style   = new StyleSet();
+		$is_dark = 'dark' === $node->attr( 'background_layout', self::BUTTON_LAYOUT_DEFAULTS[ $node->tag ] ?? 'light' );
 
 		if ( $node->is_on( 'custom_' . $prefix ) ) {
 			$this->button_styles( $node, $prefix, $style, $converter->presets );
+
+			if ( ! $is_dark ) {
+				$this->light_button_text( $node, $prefix, $style, $converter->presets );
+			}
 		}
 
 		$this->note_button_icon( $node, $prefix, $converter );
@@ -868,11 +909,31 @@ abstract class Module implements Rule {
 		];
 
 		// On a dark background, Divi gives the module's button the module's white text and a lighter hover background.
-		if ( 'dark' === $node->attr( 'background_layout', self::BUTTON_LAYOUT_DEFAULTS[ $node->tag ] ?? 'light' ) ) {
+		if ( $is_dark ) {
 			$attributes['className'] = self::DARK_LAYOUT_CLASS;
 		}
 
-		return $this->with_text_shadow( $node, $prefix, $attributes, $converter->presets );
+		return $this->with_text_shadow( $node, $prefix, self::with_percent_padding( $attributes ), $converter->presets );
+	}
+
+	/**
+	 * Returns the attributes of a Button block with the class that the theme
+	 * kit needs to size a percentage in the button's padding, when the
+	 * padding has one at any viewport.
+	 *
+	 * @param array $attributes Button attributes.
+	 * @return array
+	 */
+	protected static function with_percent_padding( array $attributes ): array {
+		$style = $attributes['style'] ?? [];
+
+		foreach ( [ $style, $style['@tablet'] ?? [], $style['@mobile'] ?? [] ] as $state ) {
+			if ( str_contains( implode( ' ', (array) ( $state['spacing']['padding'] ?? [] ) ), '%' ) ) {
+				return self::with_class_and_css( $attributes, [ 'className' => self::PERCENT_PADDING_CLASS ] );
+			}
+		}
+
+		return $attributes;
 	}
 
 	/**
@@ -941,7 +1002,9 @@ abstract class Module implements Rule {
 	 *
 	 * A row has Divi's default width and maximum width in its CSS. With
 	 * `$defaults`, a viewport that sets only one of the two keeps the
-	 * default of the other, so the size is the smaller of both.
+	 * default of the other, so the size is the smaller of both. A maximum
+	 * width of `none` removes the default maximum. A centred row with the
+	 * default size at every width has no size of its own.
 	 *
 	 * @param Node                  $node            Module node.
 	 * @param bool                  $inherit_desktop Whether a missing desktop width keeps the theme's content size. When false, a missing desktop width is the full width.
@@ -956,6 +1019,7 @@ abstract class Module implements Rule {
 			'phone'   => [],
 		];
 		$defaulted = $lengths;
+		$uncapped  = [];
 
 		/*
 		 * Divi prints a width without responsive values for every viewport.
@@ -969,7 +1033,9 @@ abstract class Module implements Rule {
 			foreach ( array_keys( $lengths ) as $viewport ) {
 				$length = 'desktop' === $viewport || $is_responsive ? $values[ $viewport ] : $values['desktop'];
 
-				if ( Values::is_length( $length ) && 'auto' !== $length ) {
+				if ( 'max_width' === $name && 'none' === $length && isset( $defaults[ $name ] ) ) {
+					$uncapped[ $viewport ] = true;
+				} elseif ( Values::is_length( $length ) && 'auto' !== $length ) {
 					$lengths[ $viewport ][]   = $length;
 					$defaulted[ $viewport ][] = $length;
 				} elseif ( '' === $length && isset( $defaults[ $name ] ) ) {
@@ -980,7 +1046,7 @@ abstract class Module implements Rule {
 
 		// The defaults apply only where the module sets a size.
 		foreach ( $lengths as $viewport => $found ) {
-			if ( [] !== $found ) {
+			if ( [] !== $found || isset( $uncapped[ $viewport ] ) ) {
 				$lengths[ $viewport ] = $defaulted[ $viewport ];
 			}
 		}
@@ -988,7 +1054,11 @@ abstract class Module implements Rule {
 		$size  = array_map( fn( array $found ) => self::smallest_length( $found ), $lengths );
 		$sizes = implode( '', $size );
 
-		if ( '' === $sizes ) {
+		$is_default = [] !== $defaults
+			&& [] === array_diff( $size, [ '', self::smallest_length( array_values( $defaults ) ) ] )
+			&& [] === array_diff( $alignment, [ '', 'center' ] );
+
+		if ( '' === $sizes || $is_default ) {
 			return [];
 		}
 

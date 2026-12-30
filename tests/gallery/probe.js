@@ -28,7 +28,7 @@
  */
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
-const { chromium } = require( '@playwright/test' );
+const chromium = require( './browser' ).loadChromium();
 const { parseArgs, fixtureMarkers } = require( './lib' );
 
 /**

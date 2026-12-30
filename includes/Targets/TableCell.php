@@ -14,7 +14,7 @@ final class TableCell {
 	 *
 	 * @param string $tag        `td` or `th`.
 	 * @param string $content    Cell HTML.
-	 * @param string $styles     The cell's `style` attribute.
+	 * @param string $styles     The cell's `style` attribute, with the width of its `width` attribute.
 	 * @param string $class_name The cell's `class` attribute.
 	 * @param string $id         The cell's `id` attribute.
 	 * @param string $headers    The cell's `headers` attribute.

@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -53,7 +54,7 @@ class NumberCounter extends Module implements Covered {
 
 		// Divi leaves 20px between the number and the title.
 		$style                                   = $number_style->to_style();
-		$style['typography']['fontSize']       ??= self::NUMBER_SIZE;
+		$style['typography']['fontSize']       ??= ModuleCustomizer::has_theme_size( $node, 'number-size' ) ? null : self::NUMBER_SIZE;
 		$style['typography']['lineHeight']     ??= '1';
 		$style['color']['text']                ??= $presets->color( $node->attr( 'counter_color' ) );
 		$style['spacing']['padding']['bottom'] ??= '' !== $title ? self::NUMBER_GAP : '0px';
@@ -76,7 +77,11 @@ class NumberCounter extends Module implements Covered {
 			);
 
 			$title_style = new StyleSet();
-			$title_style->set( [ 'typography', 'fontSize' ], $title_sizes );
+
+			if ( ! ModuleCustomizer::has_theme_size( $node, 'title-size' ) ) {
+				$title_style->set( [ 'typography', 'fontSize' ], $title_sizes );
+			}
+
 			$this->typography( $node, 'title', $title_style, $presets );
 			$title_style->set_value( [ 'typography', 'textAlign' ], 'center' );
 

@@ -187,7 +187,8 @@ class Bloom implements ShortcodeReplacement {
 
 	/**
 	 * Returns the opt-in's title and message HTML, as Bloom prints them,
-	 * filtered like post content.
+	 * filtered like post content. HTML without text or media, such as an
+	 * empty heading, gives an empty string.
 	 *
 	 * @param array $optin Opt-in options.
 	 * @return string
@@ -208,7 +209,9 @@ class Bloom implements ShortcodeReplacement {
 
 		remove_filter( 'safe_style_css', $allow_kerning );
 
-		return trim( $html );
+		$text = trim( str_replace( [ '&nbsp;', "\u{00a0}" ], ' ', wp_strip_all_tags( $html ) ) );
+
+		return '' !== $text || 1 === preg_match( '/<(?:img|video|audio|hr)\b/i', $html ) ? trim( $html ) : '';
 	}
 
 	/**
@@ -390,6 +393,11 @@ class Bloom implements ShortcodeReplacement {
 				}
 
 				$text = array_merge( ...array_map( fn( array $column ) => $column['innerBlocks'], $header ) );
+
+				// An opt-in without a title, a message and an image shows only its form.
+				if ( [] === $text ) {
+					return [ $form ];
+				}
 
 				return [
 					Spec::block(

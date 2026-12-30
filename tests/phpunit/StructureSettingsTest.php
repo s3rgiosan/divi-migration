@@ -542,4 +542,57 @@ class StructureSettingsTest extends WP_UnitTestCase {
 		$this->assertTrue( $column['supports']['color']['gradients'] );
 		$this->assertSame( [ 'name' => 'core/group' ], $kit->add_support( [ 'name' => 'core/group' ] ) );
 	}
+
+	/**
+	 * A row with Divi's default width and maximum width is a row without a
+	 * width of its own, so percentages in its modules use the row's width.
+	 *
+	 * @return void
+	 */
+	public function test_row_with_the_default_size_has_no_size(): void {
+		$row = fn( string $attrs ) => $this->specs( '[et_pb_section][et_pb_row ' . $attrs . '][et_pb_column type="4_4"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0]['attributes'];
+
+		$plain = $row( '' );
+
+		$this->assertSame( $plain, $row( 'width="80%" max_width="1080px"' ) );
+		$this->assertSame( $plain, $row( 'width="80%"' ) );
+		$this->assertSame( 'wide', $row( 'width="80%" max_width="1080px" module_alignment="left"' )['align'] );
+		$this->assertSame( 'wide', $row( 'width="80%" max_width="1080px" max_width_phone="200px" max_width_last_edited="on|phone"' )['align'] );
+
+		update_option( 'et_divi', [ 'content_width' => '1200' ] );
+
+		$this->assertSame( 'wide', $row( 'width="80%" max_width="1080px"' )['align'] );
+		$this->assertArrayNotHasKey( 'align', $row( 'width="80%" max_width="1200px"' ) );
+	}
+
+	/**
+	 * A maximum width of `none` removes Divi's default maximum width, and
+	 * the default width stays.
+	 *
+	 * @return void
+	 */
+	public function test_max_width_none_removes_the_default_maximum(): void {
+		$section = $this->specs( '[et_pb_section specialty="on" inner_width="auto" inner_max_width="none"][et_pb_column type="1_2"][/et_pb_column][et_pb_column type="1_2"][/et_pb_column][/et_pb_section]' );
+		$row     = $this->specs( $this->section( '[et_pb_row max_width="none"][et_pb_column type="4_4"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][/et_pb_row]' ) );
+
+		$this->assertSame( '80%', $section[0]['innerBlocks'][0]['attributes']['layout']['contentSize'] );
+		$this->assertSame( '80%', $row[0]['innerBlocks'][0]['attributes']['layout']['contentSize'] );
+	}
+
+	/**
+	 * The top margin of an image that a Group places goes on the Group, so
+	 * it collapses with the space around the Group.
+	 *
+	 * @return void
+	 */
+	public function test_aligned_image_top_margin_goes_on_the_group(): void {
+		$specs = $this->specs( $this->page( '[et_pb_image src="https://example.org/a.jpg" align="right" custom_margin="-20px||10px||" custom_margin_tablet="-10px||10px||" custom_margin_last_edited="on|tablet" _builder_version="4.9.11"][/et_pb_image]' ) );
+		$image = $this->find( $specs, 'core/image' )[0]['attributes']['style'] ?? [];
+		$group = array_values( array_filter( $this->find( $specs, 'core/group' ), fn( array $spec ) => 'vertical' === ( $spec['attributes']['layout']['orientation'] ?? '' ) ) )[0]['attributes']['style'];
+
+		$this->assertSame( '-20px', $group['spacing']['margin']['top'] );
+		$this->assertSame( '-10px', $group['@tablet']['spacing']['margin']['top'] );
+		$this->assertArrayNotHasKey( 'top', $image['spacing']['margin'] );
+		$this->assertArrayNotHasKey( 'top', $image['@tablet']['spacing']['margin'] ?? [] );
+	}
 }

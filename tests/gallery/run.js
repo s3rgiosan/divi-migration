@@ -21,7 +21,9 @@
  * `convert` runs as an administrator, so a form plugin can create the
  * contact forms, and with `--include-classic-editor-types`, so the gallery
  * pages convert also when the classic editor is on for pages. The run stops
- * when `convert` converts no gallery page.
+ * when `convert` converts no gallery page. It lists the pages with cases
+ * that did not convert, such as sliders without an active carousel block
+ * plugin, because the comparison cannot check those cases.
  *
  * Usage:
  *   node tests/gallery/run.js --source=<URL> --source-wp="<command>"
@@ -49,7 +51,7 @@
 const { execFileSync, spawnSync } = require( 'node:child_process' );
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
-const { parseArgs, splitCommand, convertedIds, seedCounts } = require( './lib' );
+const { parseArgs, splitCommand, convertedIds, seedCounts, conversionGaps } = require( './lib' );
 
 /**
  * Post meta key of the original content that `convert` backs up and `reset`
@@ -265,6 +267,12 @@ function main() {
 
 			fs.writeFileSync( report, output + '\n' );
 			process.stdout.write( `${ converted.length } of ${ pages.length } pages converted as user ${ user }; report: ${ report }\n` );
+
+			const gaps = conversionGaps( output );
+
+			if ( gaps.length ) {
+				process.stderr.write( `WARNING: ${ gaps.length } pages have cases that did not convert. Activate their block plugins on the target, then run again.\n${ gaps.map( ( gap ) => `- ${ gap }\n` ).join( '' ) }` );
+			}
 
 			if ( ! converted.length ) {
 				throw new Error( `Convert converted none of the ${ pages.length } gallery pages. Read the status column in ${ report }.` );

@@ -21,7 +21,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * The grid layout has as many images per row as Divi shows for the column
  * that holds the module, cropped to Divi's landscape or portrait shape, with
- * each image's caption below it. A click opens the image in the lightbox.
+ * each image's title and caption below it. Without pagination, the grid holds
+ * only the images of Divi's first page. A click opens the image in the
+ * lightbox.
  * The slider layout (`fullwidth="on"`) becomes a carousel of the carousel
  * target, one image per slide. With the `core-cover` target, which has no
  * carousel, it stays a Gallery block.
@@ -80,9 +82,8 @@ class Gallery extends Module implements Covered, Targeted {
 	public function coverage( string $tag ): array {
 		$declared = $this->common_coverage()
 			->merge( $this->design_coverage( [ 'height' ] ), $this->sized_layout_coverage() )
-			->handled( [ 'gallery_ids', 'gallery_orderby', 'fullwidth', 'orientation' ] )
-			->partial( [ 'show_title_and_caption' ], Declaration::DESKTOP, 'the captions show; the titles do not' )
-			->partial( [ 'show_pagination', 'posts_number' ], Declaration::DESKTOP, 'every image shows on one page' )
+			->handled( [ 'gallery_ids', 'gallery_orderby', 'fullwidth', 'orientation', 'show_title_and_caption' ] )
+			->partial( [ 'show_pagination', 'posts_number' ], Declaration::DESKTOP, 'with pagination, every image shows on one page' )
 			->noted( [ 'hover_icon', 'zoom_icon_color', 'hover_overlay_color' ], 'overlay icon and color' )
 			->meta( [ 'gallery_captions' ], 'Divi does not read it' );
 
@@ -170,14 +171,19 @@ class Gallery extends Module implements Covered, Targeted {
 		$ratio        = self::ASPECT_RATIOS[ $orientation ];
 		$per_page     = (int) $node->attr( 'posts_number' );
 		$per_page     = $per_page > 0 ? $per_page : self::PER_PAGE;
-		$count        = count( $images );
+
+		if ( $is_grid && 'off' === $node->attr( 'show_pagination', 'on' ) ) {
+			if ( 'rand' === $node->attr( 'gallery_orderby' ) && count( $images ) > $per_page ) {
+				$converter->note( $node->tag, 'not converted: random choice from all gallery images' );
+			}
+
+			$images = array_slice( $images, 0, $per_page );
+		}
+
+		$count = count( $images );
 
 		if ( $is_grid && $count > $per_page ) {
 			$converter->note( $node->tag, 'not converted: gallery pagination' );
-		}
-
-		if ( $show_caption && [] !== array_filter( array_column( $images, 'title' ) ) ) {
-			$converter->note( $node->tag, 'not converted: image titles' );
 		}
 
 		$blocks = [];
@@ -189,7 +195,7 @@ class Gallery extends Module implements Covered, Targeted {
 					'id'              => $image['id'],
 					'url'             => $image['url'],
 					'alt'             => $image['alt'],
-					'caption'         => $show_caption ? wp_kses_post( $image['caption'] ) : '',
+					'caption'         => $show_caption ? self::caption( $image['title'], $image['caption'] ) : '',
 					'sizeSlug'        => 'large',
 					'linkDestination' => 'none',
 					'lightbox'        => [ 'enabled' => true ],
@@ -219,6 +225,21 @@ class Gallery extends Module implements Covered, Targeted {
 		);
 
 		return Spec::block( 'core/gallery', $attributes, $blocks );
+	}
+
+	/**
+	 * Returns an image caption: the title in bold, then the caption text on
+	 * the next line. A part that is empty is left out.
+	 *
+	 * @param string $title Image title.
+	 * @param string $text  Image caption.
+	 * @return string
+	 */
+	private static function caption( string $title, string $text ): string {
+		$title = wp_kses_post( $title );
+		$text  = wp_kses_post( $text );
+
+		return implode( '<br>', array_filter( [ '' !== $title ? '<strong>' . $title . '</strong>' : '', $text ], fn( string $part ) => '' !== $part ) );
 	}
 
 	/**

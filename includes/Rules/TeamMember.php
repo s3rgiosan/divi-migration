@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -56,6 +57,11 @@ class TeamMember extends Module implements Covered {
 	 * Divi's space below the position.
 	 */
 	const POSITION_PADDING = '7px';
+
+	/**
+	 * Class of a position whose size comes from the theme.
+	 */
+	const POSITION_CLASS = 'is-divi-position';
 
 	/**
 	 * Divi's social icon color.
@@ -262,8 +268,9 @@ class TeamMember extends Module implements Covered {
 			$blocks[] = Spec::block(
 				'core/paragraph',
 				[
-					'content' => esc_html( $position ),
-					'style'   => $position_style->to_style(),
+					'content'   => esc_html( $position ),
+					'className' => ModuleCustomizer::has_theme_size( $node, 'position-size' ) ? self::POSITION_CLASS : '',
+					'style'     => $position_style->to_style(),
 				]
 			);
 		}

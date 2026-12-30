@@ -1,0 +1,155 @@
+/*
+ * Module sizes from Divi's module customizer. The sizes are the
+ * `settings.custom.kit` values in theme.json, and Divi's default
+ * applies without one. A converted module that takes a size has the class of
+ * the size. A size that the module sets itself is on the block, and wins.
+ * Classes that end in `-narrow` are for modules in a 1/3 or 1/4 column, where
+ * Divi makes the text smaller. This file comes last in the kit, so its sizes
+ * win over the kit's sizes per module and viewport.
+ */
+.has-divi-accordion-title-size :is(.wp-block-accordion-heading, .wp-block-outstand-accordion-header) {
+	font-size: var(--wp--custom--kit--accordion-title-size, 16px);
+}
+
+.has-divi-toggle-title-size :is(.wp-block-accordion-heading, .wp-block-outstand-accordion-header) {
+	font-size: var(--wp--custom--kit--toggle-title-size, 16px);
+}
+
+.has-divi-accordion-padding :is(.wp-block-accordion-item, .wp-block-outstand-accordion-item) {
+	padding: var(--wp--custom--kit--accordion-padding, 20px);
+}
+
+.has-divi-toggle-padding :is(.wp-block-accordion-item, .wp-block-outstand-accordion-item) {
+	padding: var(--wp--custom--kit--toggle-padding, 20px);
+}
+
+.wp-block-query.has-divi-blog-title-size .wp-block-post-template h2.wp-block-post-title {
+	font-size: var(--wp--custom--kit--blog-title-size, 18px);
+}
+
+.wp-block-query.has-divi-blog-title-size-narrow .wp-block-post-template h2.wp-block-post-title {
+	font-size: calc(var(--wp--custom--kit--blog-title-size, 18px) * 0.8462);
+}
+
+.has-divi-blog-meta-size .is-divi-post-meta {
+	font-size: var(--wp--custom--kit--blog-meta-size, 14px);
+}
+
+.wp-block-query.has-divi-blog-grid-title-size .wp-block-post-template h2.wp-block-post-title {
+	font-size: var(--wp--custom--kit--blog-grid-title-size, 26px);
+}
+
+.has-divi-blog-grid-meta-size .is-divi-post-meta {
+	font-size: var(--wp--custom--kit--blog-grid-meta-size, 14px);
+}
+
+.has-divi-blurb-title-size h4.wp-block-heading {
+	font-size: var(--wp--custom--kit--blurb-title-size, 18px);
+}
+
+.has-divi-contact-form-title-size .wp-block-heading {
+	font-size: var(--wp--custom--kit--contact-form-title-size, 26px);
+}
+
+.has-divi-contact-form-title-size-narrow .wp-block-heading {
+	font-size: calc(var(--wp--custom--kit--contact-form-title-size, 26px) * 0.8462);
+}
+
+.has-divi-counters-title-size > .wp-block-group > p {
+	font-size: var(--wp--custom--kit--counters-title-size, 12px);
+}
+
+.has-divi-cta-title-size h2.wp-block-heading {
+	font-size: var(--wp--custom--kit--cta-title-size, 26px);
+}
+
+.has-divi-cta-title-size-narrow h2.wp-block-heading {
+	font-size: calc(var(--wp--custom--kit--cta-title-size, 26px) * 0.8462);
+}
+
+.wp-block-group.has-divi-cta-padding {
+	padding: var(--wp--custom--kit--cta-padding, 40px) calc(var(--wp--custom--kit--cta-padding, 40px) * 1.5);
+}
+
+:is(.wp-block-query, .wp-block-group).has-divi-portfolio-title-size .wp-block-post-template h2.wp-block-post-title {
+	font-size: var(--wp--custom--kit--portfolio-title-size, 18px);
+}
+
+.has-divi-portfolio-meta-size .wp-block-post-terms {
+	font-size: var(--wp--custom--kit--portfolio-meta-size, 14px);
+}
+
+:is(.wp-block-query, .wp-block-group).has-divi-filterable-portfolio-title-size .wp-block-post-template h2.wp-block-post-title {
+	font-size: var(--wp--custom--kit--filterable-portfolio-title-size, 18px);
+}
+
+.has-divi-filterable-portfolio-meta-size .wp-block-post-terms {
+	font-size: var(--wp--custom--kit--filterable-portfolio-meta-size, 14px);
+}
+
+.has-divi-number-counter-title-size h3.wp-block-heading {
+	font-size: var(--wp--custom--kit--number-counter-title-size, 16px);
+}
+
+.has-divi-number-counter-number-size > p:first-child {
+	font-size: var(--wp--custom--kit--number-counter-number-size, 72px);
+}
+
+.has-divi-team-member-title-size h4.wp-block-heading {
+	font-size: var(--wp--custom--kit--team-member-title-size, 18px);
+}
+
+.has-divi-team-member-position-size .is-divi-position {
+	font-size: var(--wp--custom--kit--team-member-position-size, 14px);
+}
+
+.has-divi-slider-title-size .wp-block-heading.is-divi-slide-title {
+	font-size: var(--wp--custom--kit--slider-title-size, 46px);
+}
+
+.has-divi-slider-title-size-narrow .wp-block-heading.is-divi-slide-title {
+	font-size: calc(var(--wp--custom--kit--slider-title-size, 46px) * 0.5652);
+}
+
+.has-divi-slider-text-size .is-divi-slide-body {
+	font-size: var(--wp--custom--kit--slider-text-size, 16px);
+}
+
+.has-divi-slider-text-size-narrow .is-divi-slide-body {
+	font-size: calc(var(--wp--custom--kit--slider-text-size, 16px) * 0.7778);
+}
+
+.has-divi-slider-padding .is-divi-slide:not(.is-divi-slide-with-image) {
+	padding-block: var(--wp--custom--kit--slider-padding, 14.08%);
+}
+
+.has-divi-slider-padding .is-divi-slide-text {
+	padding-block: var(--wp--custom--kit--slider-padding-text, 16%);
+}
+
+.has-divi-fullwidth-slider-title-size .wp-block-heading.is-divi-slide-title {
+	font-size: var(--wp--custom--kit--fullwidth-slider-title-size, 46px);
+}
+
+.has-divi-fullwidth-slider-text-size .is-divi-slide-body {
+	font-size: var(--wp--custom--kit--fullwidth-slider-text-size, 16px);
+}
+
+.has-divi-fullwidth-slider-padding .is-divi-slide:not(.is-divi-slide-with-image) {
+	padding-block: var(--wp--custom--kit--fullwidth-slider-padding, 14.08%);
+}
+
+.has-divi-fullwidth-slider-padding .is-divi-slide-text {
+	padding-block: var(--wp--custom--kit--fullwidth-slider-padding-text, 16%);
+}
+
+@media (max-width: 767px) {
+
+	:is(.has-divi-slider-title-size, .has-divi-slider-title-size-narrow, .has-divi-fullwidth-slider-title-size) h2.is-divi-slide-title.is-divi-slide-title {
+		font-size: 20px;
+	}
+
+	:is(.has-divi-slider-text-size, .has-divi-slider-text-size-narrow, .has-divi-fullwidth-slider-text-size) .is-divi-slide-body {
+		font-size: 14px;
+	}
+}

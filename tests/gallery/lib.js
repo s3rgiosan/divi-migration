@@ -191,4 +191,34 @@ function seedCounts( csv ) {
 	};
 }
 
-module.exports = { parseArgs, splitCommand, fixtureMarkers, parseCsv, convertedIds, seedCounts };
+/**
+ * Returns the gallery pages that a `convert --format=csv` report lists with
+ * cases that the comparison cannot check: a page that `convert` skipped, and
+ * a page with modules or block types that no active block plugin supports.
+ *
+ * @param {string} csv Report.
+ * @return {string[]} One line per page, with the reasons.
+ */
+function conversionGaps( csv ) {
+	return parseCsv( csv ).flatMap( ( row ) => {
+		const reasons = [];
+
+		if ( 'converted' !== row.status ) {
+			reasons.push( row.status );
+		}
+
+		if ( row.missing ) {
+			reasons.push( `block types not registered: ${ row.missing }` );
+		}
+
+		if ( row.fallback ) {
+			reasons.push( `modules not converted: ${ row.fallback }` );
+		}
+
+		reasons.push( ...( row.notes || '' ).split( '; ' ).filter( ( note ) => / kept: no .* plugin| slides stacked: /.test( note ) ) );
+
+		return reasons.length ? [ `${ row.title || row.ID }: ${ reasons.join( '; ' ) }` ] : [];
+	} );
+}
+
+module.exports = { parseArgs, splitCommand, fixtureMarkers, parseCsv, convertedIds, seedCounts, conversionGaps };

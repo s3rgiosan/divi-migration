@@ -1045,4 +1045,69 @@ class ConvertTest extends TestCase {
 	private function block_editor_warnings(): array {
 		return array_values( array_filter( $this->messages( 'warning' ), fn( string $text ) => str_starts_with( $text, 'Skipped post types that do not use the block editor' ) ) );
 	}
+
+	/**
+	 * For an author without `unfiltered_html`, `rgba()` colors save as hex
+	 * colors in the inline styles and in the block attributes, so they stay
+	 * and the row has no filter note.
+	 *
+	 * @return void
+	 */
+	public function test_convert_keeps_transparent_colors_for_author_without_unfiltered_html(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$id     = $this->insert_post( $this->divi_page( '[et_pb_text background_color="rgba(17,34,51,0.5)"]<p>Lorem rgba(1,2,3,0.5) <span style="color: #445566;">ipsum</span></p>[/et_pb_text]' ), $author );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$content = $this->stored_content( $id );
+
+		$this->assertStringContainsString( '"background":"#11223380"', $content );
+		$this->assertStringContainsString( 'background-color:#11223380', $content );
+		$this->assertStringContainsString( 'background-color:#00000000', $content );
+		$this->assertStringContainsString( 'Lorem rgba(1,2,3,0.5)', $content );
+		$this->assertStringNotContainsString( 'filtered on save', $this->row( $id )['notes'] );
+
+		// The filter of this save does not reach the next author.
+		$admin = $this->insert_post( $this->divi_page( '[et_pb_text background_color="rgba(17,34,51,0.5)"]<p>Lorem</p>[/et_pb_text]' ), self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$this->convert( [ $id, $admin ] );
+		$this->assertStringContainsString( 'rgba(17,34,51,0.5)', $this->stored_content( $admin ) );
+	}
+
+	/**
+	 * Colors change to hex only in the styles of HTML tags, and in the style
+	 * and color attributes of blocks. Visible text and other attributes stay.
+	 *
+	 * @return void
+	 */
+	public function test_hex_colors_changes_only_styles(): void {
+		$text = '<!-- wp:lorem/ipsum {"label":"Type rgb(1,2,3) here"} /--><code>&lt;p style="color: rgb(1,2,3)"&gt;</code> style="color: rgb(1,2,3)"';
+
+		$this->assertSame( $text, Content::hex_colors( $text ) );
+		$this->assertSame(
+			'<!-- wp:cover {"customOverlayColor":"#01020380","style":{"color":{"text":"#010203"}},"label":"rgb(1,2,3)"} --><p style="color:#010203">',
+			Content::hex_colors( '<!-- wp:cover {"customOverlayColor":"rgba(1,2,3,.5)","style":{"color":{"text":"rgb(1,2,3)"}},"label":"rgb(1,2,3)"} --><p style="color:rgb(1,2,3)">' )
+		);
+		$this->assertSame( "<p style='color:#00000080'>", Content::hex_colors( "<p style='color:rgb(0 0 0 / 50%)'>" ) );
+		$this->assertSame( wp_slash( '<p title="Lorem" style="color:#010203">' ), Content::hex_colors_slashed( wp_slash( '<p title="Lorem" style="color:rgb(1,2,3)">' ) ) );
+		$this->assertSame( '', Content::filter_note( '<p style="color:red;">Lorem</p>', '<p style="color:red">Lorem</p>' ) );
+	}
+
+	/**
+	 * The filter note names the removed tags, style properties and custom
+	 * CSS.
+	 *
+	 * @return void
+	 */
+	public function test_filter_note_names_the_removed_parts(): void {
+		$markup = '<!-- wp:group {"style":{"css":"color: red;"}} --><div style="color:#fff;display:grid"><iframe src="#"></iframe><iframe src="#"></iframe></div><!-- /wp:group -->';
+
+		$this->assertSame( '', Content::filter_note( $markup, $markup ) );
+		$this->assertSame( '', Content::filter_note( '<p style="color:rgb(0, 0, 0)">Lorem</p>', '<p style="color:#000000">Lorem</p>' ) );
+		$this->assertSame( 'filtered on save', Content::filter_note( 'Lorem', 'Ipsum' ) );
+		$this->assertSame(
+			'filtered on save: removed <iframe> (2), style display, block custom CSS',
+			Content::filter_note( $markup, '<!-- wp:group --><div style="color:#fff"></div><!-- /wp:group -->' )
+		);
+	}
 }

@@ -55,8 +55,8 @@ A run that includes step 2, or step 10 with `verification_option` set, first che
 2. Clear Divi's static CSS cache (a warning when Divi is not loaded).
 3. Log the Divi Migration version, check that the `plugins` are installed, and activate them.
 4. Check the deploy: the new theme is installed, the `required_files` exist, the map is valid JSON. It logs whether site fixes are hooked.
-5. Show visitors a maintenance page (status 503, administrators see the site) until step 8 ends, and activate the new theme. The command stops when `sidebars_widgets` differs after the switch (the before and after values stay in the log directory).
-6. Deactivate Classic Editor.
+5. Show visitors a maintenance page (status 503, administrators see the site) until step 8 ends, and activate the new theme. The command stops when `sidebars_widgets` differs after the switch (the before and after values stay in the log directory). One difference is accepted: widgets of an area that the new theme does not register, which WordPress moves to the inactive widgets. The log lists them in a warning, and a dry run lists the areas that hold widgets.
+6. Deactivate Classic Editor. A plugin that is active for the network stays active here and in step 11, with a warning, because its deactivation changes every site of the network.
 7. Set the page template of the listed pages and read the stored value with SQL, because WooCommerce filters the value of the shop page.
 8. Convert: `site` (its full output, with the integration code, goes only to a file), a builder dry run, the builder pass, then the classic pass. Each pass uses the map, so its `woocommerce` value decides whether the cart and checkout shortcodes become blocks (woocommerce.md, "Cart, checkout and account pages"). The command stops when a real pass reports a failed post; a failure in a dry pass is a warning. Visitors see the site again after this step.
 9. Create the form markup from `form_shortcode` with `markup --portable`, and log the `form_id` values.

@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -105,7 +106,10 @@ class Accordion extends Module implements Covered, Targeted {
 
 		$item_style = new StyleSet();
 		$this->border_sides( $node, $item_style, $converter );
-		$item_style->set_value( [ 'spacing', 'padding' ], array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], self::ITEM_PADDING ) );
+
+		if ( ! ModuleCustomizer::has_theme_size( $node, 'padding' ) ) {
+			$item_style->set_value( [ 'spacing', 'padding' ], array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], self::ITEM_PADDING ) );
+		}
 
 		$header_style = new StyleSet();
 		$this->typography( $node, $title_prefix, $header_style, $presets );

@@ -598,8 +598,10 @@ class CLI extends BaseModule {
 	 * The markup saves without the kses filters when the post author has the
 	 * `unfiltered_html` capability, and without the filter that strips block
 	 * custom CSS when the author has the `edit_css` capability. These filters
-	 * run on the content only. When they or other save filters change the
-	 * markup, the post gets the note `filtered on save`.
+	 * run on the content only. Before the kses filters, `rgb()` and `rgba()`
+	 * colors in block styles become hex colors, which kses keeps. When the
+	 * filters change the markup, the post gets the note `filtered on save`,
+	 * with the tags, style properties and custom CSS that they removed.
 	 *
 	 * A converted post gets a page template of the theme kit when its Divi
 	 * page layout (`_et_pb_page_layout`) differs from the theme's own
@@ -1592,7 +1594,9 @@ class CLI extends BaseModule {
 			WP_CLI::success( sprintf( 'Wrote %d files to %s.', $written, $options['theme_dir'] ) );
 		}
 
-		foreach ( [ ...$kit->instructions( $options ), ...$kit->slide_title_instructions( Settings::from_options() ) ] as $line ) {
+		$settings = Settings::from_options();
+
+		foreach ( [ ...$kit->instructions( $options ), ...$kit->slide_title_instructions( $settings ), ...$kit->module_size_instructions( ModuleCustomizer::from_options(), $settings ) ] as $line ) {
 			WP_CLI::log( $line );
 		}
 	}
@@ -1932,8 +1936,8 @@ class CLI extends BaseModule {
 				$saved         = $this->save( $post, $markup, $classic );
 				$row['status'] = $saved['status'];
 
-				if ( $saved['filtered'] ) {
-					$notes[] = 'filtered on save';
+				if ( '' !== $saved['filtered'] ) {
+					$notes[] = $saved['filtered'];
 				}
 
 				if ( '' !== $saved['note'] ) {
@@ -2062,9 +2066,9 @@ class CLI extends BaseModule {
 	 * @param WP_Post $post    Post.
 	 * @param string  $markup  Block markup.
 	 * @param bool    $classic Whether the post holds classic content.
-	 * @return array{status: string, filtered: bool, note: string} Status (`converted`, or `failed: <reason>`),
-	 *                                                              whether the saved content differs from the
-	 *                                                              markup, and a note about the save, or an empty string.
+	 * @return array{status: string, filtered: string, note: string} Status (`converted`, or `failed: <reason>`),
+	 *                                                                a note about what the save filters removed,
+	 *                                                                and a note about the save; an empty string without a note.
 	 * @throws \Throwable The error of a save that threw before it wrote the content.
 	 */
 	private function save( WP_Post $post, string $markup, bool $classic = false ): array {
@@ -2073,7 +2077,7 @@ class CLI extends BaseModule {
 		if ( ! Content::backup( $post ) ) {
 			return [
 				'status'   => 'failed: the original content could not be backed up',
-				'filtered' => false,
+				'filtered' => '',
 				'note'     => '',
 			];
 		}
@@ -2106,7 +2110,7 @@ class CLI extends BaseModule {
 
 			return [
 				'status'   => 'failed: ' . $result->get_error_message(),
-				'filtered' => false,
+				'filtered' => '',
 				'note'     => '',
 			];
 		}
@@ -2123,7 +2127,7 @@ class CLI extends BaseModule {
 
 		return [
 			'status'   => 'converted',
-			'filtered' => $saved !== $markup,
+			'filtered' => Content::filter_note( $markup, $saved ),
 			'note'     => implode( '; ', $notes ),
 		];
 	}
@@ -2150,6 +2154,7 @@ class CLI extends BaseModule {
 	 */
 	private function remove_save_filters(): void {
 		kses_remove_filters();
+		remove_filter( 'content_save_pre', [ Content::class, 'hex_colors_slashed' ], 7 );
 		remove_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
 		remove_filter( 'content_filtered_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
 	}

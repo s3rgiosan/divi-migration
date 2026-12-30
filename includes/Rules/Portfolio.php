@@ -4,6 +4,8 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\DiviText;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -18,7 +20,9 @@ defined( 'ABSPATH' ) || exit;
  * shows for the column that holds the module, with cropped images; the
  * full-width layout lists them with whole images. Each project shows its
  * featured image, its title and its project categories, linked as in Divi.
- * The filterable portfolio's category buttons are not converted.
+ * The filterable portfolio gets a list of links above the projects, to the
+ * project archive and to the archive of each category, in place of Divi's
+ * filter buttons.
  *
  * Divi registers the `project` post type and the `project_category`
  * taxonomy, so the site must register them once Divi is gone. The report
@@ -85,6 +89,31 @@ class Portfolio extends Module implements Covered {
 	const META_GAP = '0.4em';
 
 	/**
+	 * Space between grid rows at 980px and below: Divi's 7.5% margin on
+	 * tablets and 11.5% on phones, of a row that is 80% of the window.
+	 */
+	const GRID_ROW_GAPS = [
+		'@tablet' => '6vw',
+		'@mobile' => '9.2vw',
+	];
+
+	/**
+	 * Divi's space between grid columns at 980px and below.
+	 */
+	const GRID_COLUMN_GAP = '5.5%';
+
+	/**
+	 * Class of the list of category links. The theme kit shows it as Divi's
+	 * filter buttons.
+	 */
+	const FILTER_CLASS = 'is-divi-portfolio-filter';
+
+	/**
+	 * Divi's space below the filter.
+	 */
+	const FILTER_MARGIN = '40px';
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
@@ -94,8 +123,10 @@ class Portfolio extends Module implements Covered {
 
 		$converter->note( $node->tag, 'needs the project post type and project_category taxonomy: Divi registers them' );
 
+		$filter = $is_filterable ? $this->filter_list( $node->attr( 'include_categories' ) ) : [];
+
 		if ( $is_filterable ) {
-			$converter->note( $node->tag, 'not converted: category filter buttons' );
+			$converter->note( $node->tag, [] !== $filter ? 'category filter buttons became links to the category archives' : 'not converted: category filter buttons' );
 		}
 
 		$this->note_unconverted( $node, $converter, 'overlay icon and color', [ 'hover_icon', 'zoom_icon_color', 'hover_overlay_color' ] );
@@ -137,8 +168,9 @@ class Portfolio extends Module implements Covered {
 		if ( 'off' !== $node->attr( 'show_categories', 'on' ) ) {
 			$meta_style = new StyleSet();
 			$meta_style->set_value( [ 'spacing', 'margin', 'top' ], self::META_GAP );
-			$meta_style->set_value( [ 'typography', 'fontSize' ], $presets->font_size( self::META_FONT_SIZE ) );
+			$meta_style->set_value( [ 'typography', 'fontSize' ], ModuleCustomizer::has_theme_size( $node, 'meta-size' ) ? '' : $presets->font_size( self::META_FONT_SIZE ) );
 			$this->typography( $node, 'caption', $meta_style, $presets );
+			self::flatten_meta_gap( $meta_style );
 
 			$card[] = Spec::block(
 				'core/post-terms',
@@ -202,13 +234,16 @@ class Portfolio extends Module implements Covered {
 			$query['taxQuery'] = [ self::TAXONOMY => $categories ];
 		}
 
-		$attributes = array_merge( $this->common_attributes( $node ), [ 'query' => $query ] );
+		$common = $this->common_attributes( $node );
+
+		// The links and the projects share a Group with the module's class, anchor and visibility.
+		$attributes = array_merge( [] === $filter ? $common : [], [ 'query' => $query ] );
 
 		// The Query Loop block has no style supports, so the module's styles go on a Group around it.
 		$style = new StyleSet();
 		$this->design( $node, $style, $presets, [], $converter );
 
-		return $this->wrap( $node, [ Spec::block( 'core/query', $attributes, $inner ) ], $style );
+		return $this->wrap( $node, [ ...$filter, Spec::block( 'core/query', $attributes, $inner ) ], $style, [] === $filter ? [] : array_merge( $common, [ 'layout' => [ 'type' => 'default' ] ] ) );
 	}
 
 	/**
@@ -221,6 +256,89 @@ class Portfolio extends Module implements Covered {
 			->noted( [ 'hover_icon', 'zoom_icon_color', 'hover_overlay_color' ], 'overlay icon and color' );
 
 		return [ $tag => $declared ];
+	}
+
+	/**
+	 * Removes the space above the categories at 980px and below, where Divi
+	 * has none.
+	 *
+	 * @param StyleSet $style Styles of the categories.
+	 * @return void
+	 */
+	protected static function flatten_meta_gap( StyleSet $style ): void {
+		$style->set(
+			[ 'spacing', 'margin', 'top' ],
+			[
+				'desktop' => self::META_GAP,
+				'tablet'  => '0px',
+				'phone'   => '0px',
+			]
+		);
+	}
+
+	/**
+	 * Returns the list of links for a filterable portfolio: the project
+	 * archive, then each category by name. Divi lists the included
+	 * categories without their child categories, or every category that has
+	 * projects.
+	 *
+	 * The links need the taxonomy and its archives, so the result is empty
+	 * without them.
+	 *
+	 * @param string $value Comma-separated categories of the module.
+	 * @return array[]
+	 */
+	private function filter_list( string $value ): array {
+		$all = get_post_type_archive_link( self::POST_TYPE );
+
+		if ( ! taxonomy_exists( self::TAXONOMY ) || ! is_taxonomy_viewable( self::TAXONOMY ) ) {
+			return [];
+		}
+
+		$terms = get_terms(
+			[
+				'taxonomy' => self::TAXONOMY,
+				'include'  => array_filter( wp_parse_id_list( $value ) ),
+				'orderby'  => 'name',
+				'order'    => 'ASC',
+			]
+		);
+		$items = [];
+
+		foreach ( is_array( $terms ) ? $terms : [] as $term ) {
+			$url = $term instanceof \WP_Term ? get_term_link( $term ) : '';
+
+			if ( is_string( $url ) && '' !== $url ) {
+				$items[] = self::filter_item( $term->name, $url );
+			}
+		}
+
+		if ( [] === $items ) {
+			return [];
+		}
+
+		// Without a project archive, no page lists every project.
+		if ( is_string( $all ) && '' !== $all ) {
+			array_unshift( $items, self::filter_item( DiviText::translate( 'All' ), $all ) );
+		}
+
+		$attributes = [
+			'className' => self::FILTER_CLASS,
+			'style'     => [ 'spacing' => [ 'margin' => [ 'bottom' => self::FILTER_MARGIN ] ] ],
+		];
+
+		return [ Spec::block( 'core/list', $attributes, $items ) ];
+	}
+
+	/**
+	 * Returns a List Item block with a link.
+	 *
+	 * @param string $text Link text.
+	 * @param string $url  Link URL.
+	 * @return array
+	 */
+	private static function filter_item( string $text, string $url ): array {
+		return Spec::block( 'core/list-item', [ 'content' => sprintf( '<a href="%s">%s</a>', esc_url( $url ), esc_html( $text ) ) ] );
 	}
 
 	/**
@@ -280,6 +398,16 @@ class Portfolio extends Module implements Covered {
 
 		if ( self::GRID_COLUMNS_PHONE !== $desktop ) {
 			$style['@mobile']['layout'] = [ 'columnCount' => self::GRID_COLUMNS_PHONE ];
+		}
+
+		// Gutter width 1 has no space between the items at any width.
+		if ( $converter->settings->gutter_width > 1 ) {
+			foreach ( self::GRID_ROW_GAPS as $state => $gap ) {
+				$style[ $state ]['spacing']['blockGap'] = [
+					'top'  => $gap,
+					'left' => self::GRID_COLUMN_GAP,
+				];
+			}
 		}
 
 		return $style;
