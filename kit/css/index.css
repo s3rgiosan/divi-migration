@@ -4,7 +4,7 @@
  * own block and component styles, so the theme's rules win.
  *
  * Site values (spacing caps, gutter, tablet and phone body sizes) come from
- * the `settings.custom.diviCompat` values in theme.json. Each rule falls back
+ * the `settings.custom.kit` values in theme.json. Each rule falls back
  * to Divi's default when the theme does not set them.
  */
 
@@ -23,6 +23,7 @@
 @import "./blocks/image.css";
 @import "./blocks/module-link.css";
 @import "./blocks/navigation.css";
+@import "./blocks/portfolio-filter.css";
 @import "./blocks/post-comments-form.css";
 @import "./blocks/post-excerpt.css";
 @import "./blocks/post-meta.css";
@@ -31,3 +32,4 @@
 @import "./blocks/query-pagination.css";
 @import "./blocks/slide.css";
 @import "./blocks/social-links.css";
+@import "./blocks/module-sizes.css";

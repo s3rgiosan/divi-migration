@@ -4,7 +4,7 @@
  */
 const test = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
-const { chromium } = require( '@playwright/test' );
+const chromium = require( './browser' ).loadChromium();
 const { collect, PROPERTIES, ROLES, PARTS_PER_ROLE, TEXT_CONTAINERS } = require( './probe' );
 const { compare } = require( './diff' );
 

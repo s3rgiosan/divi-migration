@@ -51,6 +51,10 @@ class Button extends Module implements Covered {
 		// Divi reads the button module's padding from `custom_padding`, above, and not from `button_custom_padding`.
 		if ( $node->is_on( 'custom_button' ) ) {
 			$this->button_styles( $node, 'button', $style, $converter->presets, false );
+
+			if ( 'dark' !== $node->attr( 'background_layout' ) ) {
+				$this->light_button_text( $node, 'button', $style, $converter->presets );
+			}
 		}
 
 		$button['style'] = $style->to_style();

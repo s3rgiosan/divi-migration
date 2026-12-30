@@ -31,3 +31,35 @@
 		width: 100%;
 	}
 }
+
+/*
+ * The title and the caption are text below the image, not text over it. The
+ * title is the bold part of the caption.
+ */
+.wp-block-gallery.has-nested-images figure.wp-block-image:not(#individual-image) > :is(img, a, .wp-lightbox-container, figcaption) {
+	flex: 0 0 auto;
+}
+
+.wp-block-gallery.has-nested-images figure.wp-block-image:not(#individual-image) > figcaption {
+	position: static;
+	max-height: none;
+	margin: 0;
+	padding: 10px 0 15px;
+	overflow: visible;
+	background: none;
+	color: inherit;
+	font-size: 14px;
+	line-height: 1.7;
+	text-align: start;
+	text-shadow: none;
+}
+
+.wp-block-gallery.has-nested-images figure.wp-block-image:not(#individual-image)::before {
+	content: none;
+}
+
+.wp-block-gallery.has-nested-images figure.wp-block-image > figcaption > strong:first-child {
+	font-size: 18px;
+	font-weight: 500;
+	line-height: 1.2;
+}

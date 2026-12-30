@@ -132,6 +132,7 @@ class Converter {
 	 * @param Rules\Rule                $fallback Rule for modules without a rule.
 	 * @param Map                       $map      Migration map.
 	 * @param ModulePresets             $module_presets Divi's Global Presets.
+	 * @param ModuleCustomizer          $module_customizer Sizes of Divi's module customizer.
 	 */
 	public function __construct(
 		public Settings $settings,
@@ -140,6 +141,7 @@ class Converter {
 		private Rules\Rule $fallback,
 		public Map $map = new Map(),
 		public ModulePresets $module_presets = new ModulePresets(),
+		public ModuleCustomizer $module_customizer = new ModuleCustomizer(),
 	) {
 		$this->targets      = new Targets\Targets( $settings->targets );
 		$this->sync_globals = 'inline' !== ( $map->settings['globals'] ?? 'synced' );
@@ -212,6 +214,7 @@ class Converter {
 			new Rules\Fallback(),
 			$map,
 			ModulePresets::from_options(),
+			ModuleCustomizer::from_options(),
 		);
 	}
 
@@ -230,6 +233,7 @@ class Converter {
 		}
 
 		$this->module_presets->apply( $root );
+		$this->customize( $root );
 		Migrations::apply( $root );
 
 		return $this->convert_children( $root );
@@ -775,8 +779,10 @@ class Converter {
 
 		$this->note( $tag, "global module {$layout_id}: synced pattern {$ref}" );
 
-		if ( (string) get_post_field( 'post_content', $ref, 'raw' ) !== $markup ) {
-			$this->note( $tag, "global module {$layout_id}: synced pattern {$ref} filtered on save" );
+		$filtered = Content::filter_note( $markup, (string) get_post_field( 'post_content', $ref, 'raw' ) );
+
+		if ( '' !== $filtered ) {
+			$this->note( $tag, "global module {$layout_id}: synced pattern {$ref} {$filtered}" );
 		}
 
 		return [ Spec::block( 'core/block', [ 'ref' => $ref ] ) ];
@@ -811,9 +817,23 @@ class Converter {
 
 		// The Library item's modules get their presets as the page's modules do.
 		$this->module_presets->apply( $merged );
+		$this->customize( $merged );
 		Migrations::apply( $merged );
 
 		return $merged;
+	}
+
+	/**
+	 * Adds the classes of Divi's module customizer sizes to a node and its
+	 * descendants, and notes the sizes that the theme kit does not style.
+	 *
+	 * @param Node $node Node.
+	 * @return void
+	 */
+	private function customize( Node $node ): void {
+		foreach ( $this->module_customizer->apply( $node, $this->column_types ) as $tag => $settings ) {
+			$this->note( $tag, 'not converted: module customizer ' . implode( ', ', $settings ) );
+		}
 	}
 
 	/**

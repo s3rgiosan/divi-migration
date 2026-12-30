@@ -22,5 +22,5 @@
 }
 
 .wp-block-query-pagination.is-divi-pagenavi :is(.page-numbers.current, a:hover) {
-	color: var(--wp--custom--divi-compat--accent-color, #2ea3f2);
+	color: var(--wp--custom--kit--accent-color, #2ea3f2);
 }

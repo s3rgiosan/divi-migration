@@ -136,7 +136,7 @@ The summary line (`Converted N posts, skipped N, failed N.`) is a WP-CLI success
 
 `--force` saves these posts too: a missing block becomes a hidden placeholder, an empty conversion is saved, and a post edited after its conversion is converted again, which discards the edits.
 
-A post saves unfiltered when its author has the `unfiltered_html` capability, and block custom CSS saves when the author has `edit_css`. The posts of other authors go through the editor's filters, and a post whose saved content differs from the markup gets the note `filtered on save`.
+A post saves unfiltered when its author has the `unfiltered_html` capability, and block custom CSS saves when the author has `edit_css`. The posts of other authors go through the editor's filters, and a post whose saved content differs from the markup gets the note `filtered on save`, with what the filters removed: `filtered on save: removed <iframe> (2), style display, block custom CSS`. The kses filters drop `rgb()` and `rgba()` colors, so these save as hex colors for such an author, which is not a difference.
 
 A post that fails gets the status `failed: <reason>`. The other posts still convert, and the command exits with code 1.
 
@@ -181,7 +181,7 @@ Project decisions live in a JSON file passed with `--map`. All keys optional:
 ```
 
 - `gutter`, `classNames`, `imageSizes`, `sidebarPart`, `targets`, `menus`: the settings (see Settings). `gutter` is a whole number from 1 to 4, `classNames`, `imageSizes` and `sidebarPart` take strings, and `targets` takes `auto` or a registered target name for each known kind (`carousel`, `accordion`, `table`, `form`). The map is rejected with an error otherwise. `accepted` is a list of `{ "module", "family", "variant", "reason" }` objects that mark coverage rows as accepted losses (`variant` is optional, `family` may be `*`); it changes only the coverage report. `imageSizes` accepts only the keys `card` and `wide`. A key that is not listed here is an error too (`Unknown map keys`).
-- `emptyParagraphs`: `keep` (default) or `drop` the empty paragraphs classic content uses as spacers. Keep them while matching the old site.
+- `emptyParagraphs`: `keep` (default) or `drop` the empty paragraphs classic content uses as spacers. Keep them while matching the old site. A `<p>` with no content at all gives no block in both modes.
 - `excerpts`: `keep` (default) leaves the excerpts as they are. `divi` makes `convert` write Divi's archive excerpt into the empty excerpt of each converted post and page.
 - `globals`: `synced` (default) turns each Divi global module into a synced pattern, and each page gets a reference to it. `inline` gives each page its own copy.
 - `pageTemplates`: the page template per kind (`page`, `single`) and Divi page layout (`et_right_sidebar`, `et_left_sidebar`, `et_no_sidebar`, `et_full_width_page`, `none` for a post without a layout): a kit template slug, or `default` for the theme's own template. It replaces the template that `convert` picks from Divi's layout, for a child theme whose templates differ from Divi's. `analyze` warns when the active child theme has `single.php`, `single-post.php`, `page.php` or `single-<type>.php`.
@@ -227,7 +227,7 @@ The `ws-form` target creates one WS Form form per source form, with its fields, 
 
 By default (`auto`) the first target whose blocks are registered wins, so a site without the block plugin gets the core target. The conversion report names the target used for each module.
 
-Tables convert to the core Table block unless the map picks `flexible-table`. Core keeps each cell's content, tag, spans and text alignment, as the editor does, plus the caption the editor drops. Flexible Table keeps the inline styles of the table, its cells and its caption, each cell's class, ID, headers and scope, and the automatic layout of HTML tables.
+Tables convert to the core Table block unless the map picks `flexible-table`. Core keeps each cell's content, tag, spans and text alignment, as the editor does, plus the caption the editor drops. Cell widths (a `width` style or attribute) become custom CSS of the block, per column, from the first row with a width and no cell over several columns. Flexible Table keeps the inline styles of the table, its cells and its caption, each cell's class, ID, headers and scope, and the automatic layout of HTML tables.
 
 The layout blocks carry the class names `is-style-section`, `is-style-section-fullwidth`, `is-style-row`, `is-style-row-inner`, `is-style-text` and `is-style-testimonial` (the Testimonial module's group). Register block style variations with those names in the theme to give them Divi's spacing.
 
@@ -284,7 +284,7 @@ add_filter(
 2. Clear the Divi static CSS cache.
 3. Check that the site plugins are installed, then activate them.
 4. Check the deploy: the new theme, the required files and the map.
-5. Activate the new theme. Stop if the sidebar widgets change.
+5. Activate the new theme. Stop if the sidebar widgets change, except for widgets that WordPress moves to the inactive widgets because the new theme does not have their area: the log lists them in a warning. A dry run lists the areas that hold widgets.
 6. Deactivate Classic Editor.
 7. Set the page template of the listed pages.
 8. Convert the site settings and the content: builder dry run, builder pass, classic pass.
@@ -388,7 +388,7 @@ wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme
 - Stylesheets go to `assets/css/divi-compat/` (`--css-dir`), partials to `styles/`. The copy also writes `index.bundle.css`, one file with all the imported styles, for a theme without a build.
 - `--woocommerce=classic` (the default when WooCommerce is active) writes theme templates for the shop, products, product categories, tags and attributes, and product search. They hold the `woocommerce/legacy-template` block, which renders WooCommerce's classic templates. `--woocommerce=blocks` writes none, so WooCommerce's block templates render. The theme's `woocommerce/` overrides stay. With `--map`, the map's `woocommerce` value is the default mode, and a different `--woocommerce` stops the command. The map's value also sets what `convert` does with the cart, checkout and account shortcodes.
 - The command writes nothing when a file exists with other contents, unless `--force` is passed. A file with the same contents is `unchanged`. A template or template part of the theme with other contents is `kept`: the copy leaves it, also with `--force`. To get the kit's copy, delete the file and run the command again.
-- It does not change `functions.php` or `theme.json`. It prints the lines to add, and the path of `kit/theme.json` to merge. Set the fragment's `settings.custom.diviCompat` values to the Divi site's options.
+- It does not change `functions.php` or `theme.json`. It prints the lines to add, and the path of `kit/theme.json` to merge. Set the fragment's `settings.custom.kit` values to the Divi site's options. The command prints the values of the slide titles and of Divi's module customizer: the converted blocks hold no customizer sizes, only classes such as `has-divi-cta-title-size`, and `blocks/module-sizes.css` styles them with these values.
 
 The skill's `references/theme-kit.md` lists each file and the Divi default it uses.
 

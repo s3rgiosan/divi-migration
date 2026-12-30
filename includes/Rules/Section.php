@@ -106,6 +106,12 @@ class Section extends Module implements Covered {
 	}
 
 	/**
+	 * Class of the row of a specialty section. Divi gives this row no
+	 * padding, and each inner row its own. The theme kit does the same.
+	 */
+	const SPECIALTY_CLASS = 'is-divi-specialty-row';
+
+	/**
 	 * Converts a specialty section's columns into one Columns block, with
 	 * the section's text outside the columns before and after it.
 	 *
@@ -119,11 +125,13 @@ class Section extends Module implements Covered {
 		$columns = ( new Row() )->columns( $node, $converter, $gap );
 		$layout  = $this->sized_layout( self::inner_sizing( $node ), true, Row::size_defaults( $converter->settings ) );
 
+		$class_name = trim( $converter->settings->class_name( 'row' ) . ' ' . self::SPECIALTY_CLASS );
+
 		if ( [] === $layout ) {
 			$columns_block = Spec::block(
 				'core/columns',
 				[
-					'className' => $converter->settings->class_name( 'row' ),
+					'className' => $class_name,
 					'style'     => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ],
 				],
 				$columns
@@ -134,7 +142,7 @@ class Section extends Module implements Covered {
 
 		// The specialty row with its own width is a Group that holds the size around the columns, as a row with its own width.
 		$attributes = [
-			'className' => $converter->settings->class_name( 'row' ),
+			'className' => $class_name,
 			'align'     => Row::SIZED_ALIGN,
 			'layout'    => $layout['base'],
 		];
@@ -144,7 +152,7 @@ class Section extends Module implements Covered {
 		}
 
 		if ( isset( $layout['base']['contentSize'] ) ) {
-			$columns = Row::sized_module_margins( $columns, $gap );
+			$columns = Row::sized_module_margins( $columns, $gap, $converter->settings->class_name( 'row_inner' ) );
 		}
 
 		$columns_block = Spec::block( 'core/columns', [ 'style' => [ 'spacing' => [ 'blockGap' => Row::gap( $gap ) ] ] ], $columns );
@@ -157,7 +165,8 @@ class Section extends Module implements Covered {
 	 * row under the names `sized_layout()` reads.
 	 *
 	 * Divi sizes the row of a specialty section with the section's inner
-	 * width, inner maximum width and row alignment, per viewport.
+	 * width, inner maximum width and row alignment, per viewport. An inner
+	 * width of `auto` is Divi's default, which keeps the row's default width.
 	 *
 	 * @param Node $node Section node.
 	 * @return Node
@@ -169,7 +178,7 @@ class Section extends Module implements Covered {
 			foreach ( [ '', '_tablet', '_phone', '_last_edited' ] as $suffix ) {
 				$value = $node->attr( 'inner_' . $name . $suffix );
 
-				if ( '' !== $value ) {
+				if ( '' !== $value && 'auto' !== $value ) {
 					$attrs[ $name . $suffix ] = $value;
 				}
 			}

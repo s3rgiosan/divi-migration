@@ -232,14 +232,15 @@ class Row extends Module implements Covered {
 	 *
 	 * @param array[] $columns Block specs of the columns.
 	 * @param string  $gap     Column gap, as a percentage of the row.
+	 * @param string  $skip    Class name of blocks that get no space, such as inner rows, or an empty string.
 	 * @return array[]
 	 */
-	public static function sized_module_margins( array $columns, string $gap ): array {
+	public static function sized_module_margins( array $columns, string $gap, string $skip = '' ): array {
 		foreach ( $columns as &$column ) {
 			$width = (float) ( $column['attributes']['width'] ?? 0 );
 
 			if ( 'core/column' === ( $column['name'] ?? '' ) && $width > 0 ) {
-				$column['innerBlocks'] = self::module_margins( $column['innerBlocks'] ?? [], self::module_gap( $gap, $width )['desktop'] );
+				$column['innerBlocks'] = self::module_margins( $column['innerBlocks'] ?? [], self::module_gap( $gap, $width )['desktop'], $skip );
 			}
 		}
 		unset( $column );
@@ -521,13 +522,18 @@ class Row extends Module implements Covered {
 	 *
 	 * @param array[] $specs   Block specs of a column.
 	 * @param string  $desktop Desktop space between modules.
+	 * @param string  $skip    Class name of blocks that get no space, or an empty string.
 	 * @return array[]
 	 */
-	private static function module_margins( array $specs, string $desktop ): array {
+	private static function module_margins( array $specs, string $desktop, string $skip = '' ): array {
 		$last = array_key_last( $specs );
 
 		foreach ( $specs as $index => &$spec ) {
 			if ( $index === $last || isset( $spec['attributes']['style']['spacing']['margin']['bottom'] ) || ! self::has_bottom_margin( $spec ) ) {
+				continue;
+			}
+
+			if ( '' !== $skip && in_array( $skip, explode( ' ', $spec['attributes']['className'] ?? '' ), true ) ) {
 				continue;
 			}
 

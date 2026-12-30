@@ -1148,7 +1148,7 @@ class ThemeKitTest extends TestCase {
 		$css = ( new WP_Theme_JSON( $data, 'theme' ) )->get_stylesheet( [ 'variables' ] );
 
 		foreach ( [ 'section-padding', 'section-padding-tablet', 'section-padding-phone', 'row-padding', 'row-padding-tablet', 'row-padding-phone', 'module-gap', 'gutter', 'body-font-size-tablet', 'body-font-size-phone' ] as $name ) {
-			$this->assertStringContainsString( '--wp--custom--divi-compat--' . $name . ':', $css );
+			$this->assertStringContainsString( '--wp--custom--kit--' . $name . ':', $css );
 		}
 
 		$kit_css = '';
@@ -1157,10 +1157,14 @@ class ThemeKitTest extends TestCase {
 			$kit_css .= $this->read_kit( $file );
 		}
 
-		preg_match_all( '/--wp--custom--divi-compat--[a-z-]+[a-z]/', $kit_css, $matches );
+		preg_match_all( '/--wp--custom--kit--[a-z-]+[a-z]/', $kit_css, $matches );
 
 		// The slide title sizes are set only where the Divi site changes them, so the stylesheet falls back to Divi's sizes.
-		$optional = [ '--wp--custom--divi-compat--slide-title-size', '--wp--custom--divi-compat--slide-title-size-tablet', '--wp--custom--divi-compat--slide-title-size-phone' ];
+		$optional = [ '--wp--custom--kit--slide-title-size', '--wp--custom--kit--slide-title-size-tablet', '--wp--custom--kit--slide-title-size-phone' ];
+
+		// The module sizes too: Divi's module customizer sets them.
+		preg_match_all( '/--wp--custom--kit--[a-z-]+[a-z]/', $this->read_kit( 'css/blocks/module-sizes.css' ), $module_sizes );
+		$optional = array_unique( [ ...$optional, ...$module_sizes[0] ] );
 
 		foreach ( array_diff( array_unique( $matches[0] ), $optional ) as $property ) {
 			$this->assertStringContainsString( $property . ':', $css, $property );
@@ -1207,7 +1211,7 @@ class ThemeKitTest extends TestCase {
 		$this->assertStringContainsString( '@import "./blocks/query-pagination.css";', $this->read_kit( 'css/index.css' ) );
 		$this->assertMatchesRegularExpression( '/\n\.wp-block-query-pagination\.is-divi-pagenavi \{\s*border-top: 1px solid #e2e2e2;\s*font-size: 14px;/', $css );
 		$this->assertMatchesRegularExpression( '/\.wp-block-query-pagination-next\) \{\s*color: #666;\s*margin: 0 5px;/', $css );
-		$this->assertMatchesRegularExpression( '/\.page-numbers\.current, a:hover\) \{\s*color: var\(--wp--custom--divi-compat--accent-color, #2ea3f2\);/', $css );
+		$this->assertMatchesRegularExpression( '/\.page-numbers\.current, a:hover\) \{\s*color: var\(--wp--custom--kit--accent-color, #2ea3f2\);/', $css );
 	}
 
 	/**
@@ -1220,12 +1224,12 @@ class ThemeKitTest extends TestCase {
 		$css = $this->read_kit( 'css/blocks/slide.css' );
 
 		$this->assertStringContainsString( '@import "./blocks/slide.css";', $this->read_kit( 'css/index.css' ) );
-		$this->assertMatchesRegularExpression( '/\n\.wp-block-heading\.is-divi-slide-title \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size, 46px\);\s*font-weight: 300;\s*\}/', $css );
+		$this->assertMatchesRegularExpression( '/\n\.wp-block-heading\.is-divi-slide-title \{\s*font-size: var\(--wp--custom--kit--slide-title-size, 46px\);\s*font-weight: 300;\s*\}/', $css );
 		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title\.is-divi-slide-title-medium \{\s*font-size: 26px;\s*font-weight: 400;\s*\}/', $css );
 		$this->assertMatchesRegularExpression( '/\nh2\.is-divi-slide-title\.is-divi-slide-title-small \{\s*font-size: 22px;\s*font-weight: 400;\s*\}/', $css );
 		$this->assertMatchesRegularExpression( '/@media \(min-width: 981px\) and \(max-width: 1100px\) \{\s*h2\.is-divi-slide-title\.is-divi-slide-title-compact \{\s*font-size: 18px;/', $css );
-		$this->assertMatchesRegularExpression( '/@media \(max-width: 980px\) \{[^@]*font-weight: 500;[^@]*\.wp-block-heading\.is-divi-slide-title:not\(h2\) \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-tablet, var\(--wp--custom--divi-compat--slide-title-size, 46px\)\);[^@]*h2\.is-divi-slide-title:not\(\.is-divi-slide-title-medium, \.is-divi-slide-title-small\),\s*h2\.is-divi-slide-title\.is-divi-slide-title-medium \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-tablet, 26px\);[^@]*-small \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-tablet, 22px\);/', $css );
-		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{\s*\.wp-block-heading\.is-divi-slide-title:not\(h2\) \{\s*font-size: var\(--wp--custom--divi-compat--slide-title-size-phone, var\(--wp--custom--divi-compat--slide-title-size-tablet, var\(--wp--custom--divi-compat--slide-title-size, 46px\)\)\);\s*\}\s*h2\.is-divi-slide-title\.is-divi-slide-title \{\s*font-size: 20px;/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 980px\) \{[^@]*font-weight: 500;[^@]*\.wp-block-heading\.is-divi-slide-title:not\(h2\) \{\s*font-size: var\(--wp--custom--kit--slide-title-size-tablet, var\(--wp--custom--kit--slide-title-size, 46px\)\);[^@]*h2\.is-divi-slide-title:not\(\.is-divi-slide-title-medium, \.is-divi-slide-title-small\),\s*h2\.is-divi-slide-title\.is-divi-slide-title-medium \{\s*font-size: var\(--wp--custom--kit--slide-title-size-tablet, 26px\);[^@]*-small \{\s*font-size: var\(--wp--custom--kit--slide-title-size-tablet, 22px\);/', $css );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\) \{\s*\.wp-block-heading\.is-divi-slide-title:not\(h2\) \{\s*font-size: var\(--wp--custom--kit--slide-title-size-phone, var\(--wp--custom--kit--slide-title-size-tablet, var\(--wp--custom--kit--slide-title-size, 46px\)\)\);\s*\}\s*h2\.is-divi-slide-title\.is-divi-slide-title \{\s*font-size: 20px;/', $css );
 		$this->assertMatchesRegularExpression( '/\.is-divi-slide-title a \{\s*color: inherit;\s*text-decoration: none;\s*\}/', $css );
 	}
 
@@ -1247,10 +1251,10 @@ class ThemeKitTest extends TestCase {
 			)
 		);
 
-		$this->assertSame( [ 'Slide titles keep Divi\'s sizes: leave slideTitleSize, slideTitleSizeTablet and slideTitleSizePhone out of settings.custom.diviCompat.' ], $with( 30, 30, 30 ) );
+		$this->assertSame( [ 'Slide titles keep Divi\'s sizes: leave slideTitleSize, slideTitleSizeTablet and slideTitleSizePhone out of settings.custom.kit.' ], $with( 30, 30, 30 ) );
 		$this->assertSame(
 			[
-				'Set the slide title sizes from Divi\'s heading size option in settings.custom.diviCompat:',
+				'Set the slide title sizes from Divi\'s heading size option in settings.custom.kit:',
 				"\t\"slideTitleSize\": \"36px\"",
 				"\tLeave slideTitleSizeTablet and slideTitleSizePhone out.",
 			],
@@ -1258,7 +1262,7 @@ class ThemeKitTest extends TestCase {
 		);
 		$this->assertSame(
 			[
-				'Set the slide title sizes from Divi\'s heading size option in settings.custom.diviCompat:',
+				'Set the slide title sizes from Divi\'s heading size option in settings.custom.kit:',
 				"\t\"slideTitleSizeTablet\": \"30px\"",
 				"\t\"slideTitleSizePhone\": \"27px\"",
 				"\tLeave slideTitleSize out.",
@@ -1687,5 +1691,49 @@ class ThemeKitTest extends TestCase {
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
 		return (string) file_get_contents( S3S_DIVI_MIGRATION_PATH . 'kit/' . $file );
+	}
+
+	/**
+	 * An empty line separates the partials in the bundle, so a comment at
+	 * the start of a partial has an empty line before it.
+	 *
+	 * @return void
+	 */
+	public function test_css_bundle_separates_the_partials(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		$bundle = $this->read( 'assets/css/divi-compat/index.bundle.css' );
+
+		$this->assertDoesNotMatchRegularExpression( '#\}\n/\*#', $bundle );
+		$this->assertDoesNotMatchRegularExpression( '/\n\n\n\z|\n\n\z/', $bundle );
+	}
+
+	/**
+	 * Only desktops have space below the content of a layout with a sidebar.
+	 *
+	 * @return void
+	 */
+	public function test_sidebar_layout_space_below_the_content(): void {
+		[ $base, $desktop ] = explode( '@media (min-width: 981px) {', $this->read_kit( 'css/base/sidebar-layout.css' ), 2 );
+
+		$this->assertStringNotContainsString( 'padding-bottom: 23px', $base );
+		$this->assertStringContainsString( 'padding-bottom: 23px', $desktop );
+	}
+
+	/**
+	 * The titles of a post list are 18px at 767px and below, and 16px at
+	 * 479px and below. The narrower rule comes last, so it wins on phones.
+	 *
+	 * @return void
+	 */
+	public function test_post_list_title_rules_keep_their_order(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+
+		$bundle = $this->read( 'assets/css/divi-compat/index.bundle.css' );
+
+		preg_match_all( '/@media \(max-width: (\d+)px\) \{\s*\.wp-block-post-template\.is-divi-post-list h2\.wp-block-post-title \{[^}]*font-size: (\d+)px/', $bundle, $rules );
+
+		$this->assertSame( [ '767', '479' ], $rules[1] );
+		$this->assertSame( [ '18', '16' ], $rules[2] );
 	}
 }

@@ -10,7 +10,7 @@
       "fluid": false
     },
     "custom": {
-      "diviCompat": {
+      "kit": {
         "sectionPadding": "min(4vw, 54px)",
         "sectionPaddingTablet": "50px",
         "sectionPaddingPhone": "50px",
@@ -67,16 +67,16 @@
             "@tablet": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--section-padding-tablet, 50px)",
-                  "bottom": "var(--wp--custom--divi-compat--section-padding-tablet, 50px)"
+                  "top": "var(--wp--custom--kit--section-padding-tablet, 50px)",
+                  "bottom": "var(--wp--custom--kit--section-padding-tablet, 50px)"
                 }
               }
             },
             "@mobile": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--section-padding-phone, 50px)",
-                  "bottom": "var(--wp--custom--divi-compat--section-padding-phone, 50px)"
+                  "top": "var(--wp--custom--kit--section-padding-phone, 50px)",
+                  "bottom": "var(--wp--custom--kit--section-padding-phone, 50px)"
                 }
               }
             }
@@ -85,16 +85,16 @@
             "@tablet": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-tablet, 30px)"
                 }
               }
             },
             "@mobile": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-phone, 30px)"
                 }
               }
             }
@@ -103,16 +103,16 @@
             "@tablet": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-tablet, 30px)"
                 }
               }
             },
             "@mobile": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-phone, 30px)"
                 }
               }
             }
@@ -125,22 +125,22 @@
             "spacing": {
               "blockGap": {
                 "top": "30px",
-                "left": "var(--wp--custom--divi-compat--gutter, 5.5%)"
+                "left": "var(--wp--custom--kit--gutter, 5.5%)"
               }
             },
             "@tablet": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-tablet, 30px)"
                 }
               }
             },
             "@mobile": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-phone, 30px)"
                 }
               }
             }
@@ -149,22 +149,22 @@
             "spacing": {
               "blockGap": {
                 "top": "30px",
-                "left": "var(--wp--custom--divi-compat--gutter, 5.5%)"
+                "left": "var(--wp--custom--kit--gutter, 5.5%)"
               }
             },
             "@tablet": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-tablet, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-tablet, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-tablet, 30px)"
                 }
               }
             },
             "@mobile": {
               "spacing": {
                 "padding": {
-                  "top": "var(--wp--custom--divi-compat--row-padding-phone, 30px)",
-                  "bottom": "var(--wp--custom--divi-compat--row-padding-phone, 30px)"
+                  "top": "var(--wp--custom--kit--row-padding-phone, 30px)",
+                  "bottom": "var(--wp--custom--kit--row-padding-phone, 30px)"
                 }
               }
             }

@@ -22,6 +22,16 @@ defined( 'ABSPATH' ) || exit;
 class Blurb extends Module implements Covered {
 
 	/**
+	 * Divi's width of an image beside the text.
+	 */
+	const SIDE_IMAGE_WIDTH = '32px';
+
+	/**
+	 * Divi's space between the text and an image beside it.
+	 */
+	const SIDE_IMAGE_GAP = '15px';
+
+	/**
 	 * Divi's space below a blurb image placed above the text.
 	 */
 	const IMAGE_GAP = '30px';
@@ -96,6 +106,7 @@ class Blurb extends Module implements Covered {
 							'flexWrap'          => 'nowrap',
 							'verticalAlignment' => 'top',
 						],
+						'style'  => [ 'spacing' => [ 'blockGap' => self::SIDE_IMAGE_GAP ] ],
 					],
 					[
 						...$image,
@@ -186,6 +197,8 @@ class Blurb extends Module implements Covered {
 
 		if ( '' !== $max_width ) {
 			$attributes['width'] = $max_width;
+		} elseif ( ! $is_top ) {
+			$attributes['width'] = self::SIDE_IMAGE_WIDTH;
 		}
 
 		if ( '' !== $url ) {

@@ -60,6 +60,11 @@ class Cutover {
 	const FIXES_HOOK = 's3s_divi_migration_cutover_fixes';
 
 	/**
+	 * Key of the inactive widgets in the `sidebars_widgets` option.
+	 */
+	const INACTIVE_WIDGETS = 'wp_inactive_widgets';
+
+	/**
 	 * Site values, see Config::normalize().
 	 *
 	 * @var array
@@ -475,7 +480,7 @@ class Cutover {
 	 *
 	 * @param string|null $saved   Saved JSON value, or null when no saved value exists.
 	 * @param string      $current Current JSON value.
-	 * @return string `missing`, `changed` or `same`.
+	 * @return string `missing`, `changed`, `same`, or `moved` when the only change is the one that moved_widgets() accepts.
 	 */
 	public static function compare_widgets( ?string $saved, string $current ): string {
 		if ( null === $saved ) {
@@ -484,7 +489,80 @@ class Cutover {
 
 		$same = trim( $saved ) === trim( $current );
 
-		return $same ? 'same' : 'changed';
+		if ( $same ) {
+			return 'same';
+		}
+
+		return null !== self::moved_widgets( $saved, $current ) ? 'moved' : 'changed';
+	}
+
+	/**
+	 * Returns the widgets that a theme switch moved to the inactive widgets,
+	 * keyed by widget ID, with the area that held each widget.
+	 *
+	 * WordPress moves the widgets of an area that the new theme does not
+	 * register. The result is null when a widget is lost or new, changed its
+	 * position, or left an area that still exists.
+	 *
+	 * @param string $saved   Saved JSON value.
+	 * @param string $current Current JSON value.
+	 * @return array<string, string>|null
+	 */
+	public static function moved_widgets( string $saved, string $current ): ?array {
+		$old = json_decode( $saved, true );
+		$new = json_decode( $current, true );
+
+		if ( ! is_array( $old ) || ! is_array( $new ) ) {
+			return null;
+		}
+
+		$old          = array_filter( $old, 'is_array' );
+		$new          = array_filter( $new, 'is_array' );
+		$old_inactive = $old[ self::INACTIVE_WIDGETS ] ?? [];
+		$new_inactive = $new[ self::INACTIVE_WIDGETS ] ?? [];
+		$moved        = [];
+
+		unset( $old[ self::INACTIVE_WIDGETS ], $new[ self::INACTIVE_WIDGETS ] );
+
+		foreach ( $old as $area => $widgets ) {
+			if ( isset( $new[ $area ] ) ) {
+				if ( array_values( $widgets ) !== array_values( $new[ $area ] ) ) {
+					return null;
+				}
+
+				continue;
+			}
+
+			$moved += array_fill_keys( $widgets, (string) $area );
+		}
+
+		foreach ( array_diff_key( $new, $old ) as $widgets ) {
+			if ( [] !== $widgets ) {
+				return null;
+			}
+		}
+
+		$expected = [ ...array_values( $old_inactive ), ...array_keys( $moved ) ];
+
+		sort( $expected );
+		sort( $new_inactive );
+
+		return $expected === $new_inactive ? $moved : null;
+	}
+
+	/**
+	 * Returns the number of widgets of each area that holds widgets, without
+	 * the inactive widgets.
+	 *
+	 * @param mixed $value Value of the `sidebars_widgets` option.
+	 * @return array<string, int>
+	 */
+	public static function widget_areas_in_use( mixed $value ): array {
+		$areas = array_filter( is_array( $value ) ? $value : [], fn( $widgets ) => is_array( $widgets ) && [] !== $widgets );
+
+		unset( $areas[ self::INACTIVE_WIDGETS ] );
+
+		return array_map( 'count', $areas );
 	}
 
 	/**
@@ -632,6 +710,11 @@ class Cutover {
 	/**
 	 * Activates the new theme. Stops when the sidebar widgets change.
 	 *
+	 * WordPress moves the widgets of an area that the new theme does not
+	 * register to the inactive widgets. The step accepts this change and logs
+	 * a warning with the widgets. A dry run warns about the areas that hold
+	 * widgets.
+	 *
 	 * When the new theme is active already, an earlier run activated it. Then
 	 * the step compares the widgets with the snapshot that the earlier run
 	 * saved before the switch, and warns when they differ.
@@ -645,6 +728,12 @@ class Cutover {
 
 		if ( $this->dry_run ) {
 			$this->log->line( "[dry-run] would save sidebars_widgets, run: wp theme activate {$theme}, read sidebars_widgets again and compare." );
+
+			$areas = self::widget_areas_in_use( get_option( 'sidebars_widgets' ) );
+			if ( [] !== $areas ) {
+				$list = implode( ', ', array_map( fn( $area, int $count ) => "{$area} ({$count})", array_keys( $areas ), $areas ) );
+				$this->log->line( "WARNING: these areas hold widgets: {$list}. WordPress moves the widgets of each area that '{$theme}' does not register to the inactive widgets." );
+			}
 			return;
 		}
 
@@ -664,7 +753,13 @@ class Cutover {
 		$new = $this->out;
 		$this->write_file( $after, $new . "\n" );
 
-		if ( $old !== $new ) {
+		$result = self::compare_widgets( $old, $new );
+		if ( 'moved' === $result ) {
+			$this->warn_moved_widgets( $old, $new );
+			return;
+		}
+
+		if ( 'same' !== $result ) {
 			$this->stop( "sidebars_widgets changed when '{$theme}' was activated. Compare {$before} and {$after}." );
 		}
 
@@ -1028,12 +1123,35 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 			case 'same':
 				$this->log->line( "sidebars_widgets is the same as in {$earlier}, the snapshot from before the switch." );
 				break;
+			case 'moved':
+				$this->warn_moved_widgets( (string) $saved, $current );
+				break;
 			case 'changed':
 				$this->log->line( "WARNING: sidebars_widgets differs from the snapshot from before the switch. Compare {$earlier} and {$after}. The run continues." );
 				break;
 			default:
 				$this->log->line( "WARNING: no readable sidebars_widgets snapshot from before the switch is in {$this->log_dir}. The widget check cannot run." );
 		}
+	}
+
+	/**
+	 * Logs a warning with the widgets that the theme switch moved to the
+	 * inactive widgets, and the area that held each widget.
+	 *
+	 * @param string $saved   `sidebars_widgets` JSON from before the switch.
+	 * @param string $current Current `sidebars_widgets` JSON.
+	 * @return void
+	 */
+	private function warn_moved_widgets( string $saved, string $current ): void {
+		$moved = self::moved_widgets( $saved, $current ) ?? [];
+
+		if ( [] === $moved ) {
+			$this->log->line( 'The widgets are the same after the switch. Only empty widget areas changed.' );
+			return;
+		}
+
+		$list = implode( ', ', array_map( fn( $widget, string $area ) => "{$widget} ({$area})", array_keys( $moved ), $moved ) );
+		$this->log->line( "WARNING: the new theme does not have the area of these widgets, so WordPress moved them to the inactive widgets: {$list}. The run continues." );
 	}
 
 	/**
@@ -1061,12 +1179,19 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	}
 
 	/**
-	 * Deactivates a plugin when it is active.
+	 * Deactivates a plugin when it is active on this site. A plugin that is
+	 * active for the network stays active, because its deactivation changes
+	 * every site of the network. The log then gives a warning.
 	 *
 	 * @param string $plugin Plugin slug.
 	 * @return void
 	 */
 	private function deactivate_if_active( string $plugin ): void {
+		if ( is_multisite() && 0 === $this->wp( [ 'plugin', 'is-active', $plugin, '--network' ] ) ) {
+			$this->log->line( "WARNING: {$plugin} is active for the network, so it stays active on this site. To deactivate it on every site of the network, run: wp plugin deactivate {$plugin} --network" );
+			return;
+		}
+
 		$code = $this->wp( [ 'plugin', 'is-active', $plugin ] );
 		if ( 0 !== $code ) {
 			$this->log->line( "{$plugin} is not active. Nothing to do." );

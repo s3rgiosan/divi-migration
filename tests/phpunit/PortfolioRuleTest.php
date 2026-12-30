@@ -197,7 +197,7 @@ class PortfolioRuleTest extends WP_UnitTestCase {
 		$third = $this->find( $this->in_column( '[et_pb_portfolio fullwidth="off"][/et_pb_portfolio]', '1_3', '2_3' ), 'core/post-template' )[0];
 
 		$this->assertSame( 1, $third['attributes']['layout']['columnCount'] );
-		$this->assertArrayNotHasKey( '@mobile', $third['attributes']['style'] );
+		$this->assertArrayNotHasKey( 'layout', $third['attributes']['style']['@mobile'] );
 		$this->assertArrayNotHasKey( 'left', $third['attributes']['style']['spacing']['blockGap'] );
 	}
 
@@ -330,5 +330,81 @@ class PortfolioRuleTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<!-- wp:query {"query":{"perPage":10,"postType":"project","order":"desc","orderBy":"date","inherit":false}} -->', $markup );
 		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"project_category"', $markup );
 		$this->assertStringContainsString( '<div class="wp-block-query">', $markup );
+	}
+
+	/**
+	 * The filterable portfolio gets a list of links: the project archive,
+	 * then the included categories by name, without their child categories.
+	 * A category without projects is not in the list.
+	 *
+	 * @return void
+	 */
+	public function test_filterable_portfolio_links_to_the_categories(): void {
+		register_post_type(
+			'project',
+			[
+				'public'      => true,
+				'has_archive' => true,
+			]
+		);
+		register_taxonomy(
+			'project_category',
+			'project',
+			[
+				'public'       => true,
+				'hierarchical' => true,
+			]
+		);
+
+		$term    = fn( string $name, int $parent_id = 0 ) => self::factory()->term->create(
+			[
+				'taxonomy' => 'project_category',
+				'name'     => $name,
+				'parent'   => $parent_id,
+			]
+		);
+		$lorem   = $term( 'Lorem & co' );
+		$dolor   = $term( 'Dolor' );
+		$child   = $term( 'Child', $lorem );
+		$empty   = $term( 'Empty' );
+		$project = self::factory()->post->create( [ 'post_type' => 'project' ] );
+
+		wp_set_object_terms( $project, [ $lorem, $dolor, $child ], 'project_category' );
+
+		$links = function ( string $categories ): array {
+			$converter = Converter::create();
+			$specs     = $converter->convert_content( sprintf( '[et_pb_filterable_portfolio include_categories="%s"][/et_pb_filterable_portfolio]', $categories ) );
+			$report    = $converter->report()['et_pb_filterable_portfolio'];
+
+			$this->assertArrayNotHasKey( 'not converted: category filter buttons', $report );
+			$this->assertSame( 1, $report['category filter buttons became links to the category archives'] );
+			$this->assertStringContainsString( 'is-divi-portfolio-filter', $this->find( $specs, 'core/list' )[0]['attributes']['className'] );
+			$this->assertCount( 1, $this->find( $specs, 'core/query' ) );
+
+			return array_map( fn( array $item ) => $item['attributes']['content'], $this->find( $specs, 'core/list-item' ) );
+		};
+		$link  = fn( int $id, string $name ) => sprintf( '<a href="%s">%s</a>', esc_url( get_term_link( $id, 'project_category' ) ), $name );
+		$all   = sprintf( '<a href="%s">All</a>', esc_url( get_post_type_archive_link( 'project' ) ) );
+
+		$this->assertSame( [ $all, $link( $dolor, 'Dolor' ), $link( $lorem, 'Lorem &amp; co' ) ], $links( "{$lorem},{$dolor},{$empty}" ) );
+		$this->assertSame( [ $all, $link( $child, 'Child' ), $link( $dolor, 'Dolor' ), $link( $lorem, 'Lorem &amp; co' ) ], $links( '' ) );
+	}
+
+	/**
+	 * On tablets and phones, the categories have no space above them, and
+	 * the grid rows have Divi's space for these widths.
+	 *
+	 * @return void
+	 */
+	public function test_tablet_and_phone_spaces(): void {
+		$specs = Converter::create()->convert_content( '[et_pb_portfolio fullwidth="off"][/et_pb_portfolio]' );
+		$terms = $this->find( $specs, 'core/post-terms' )[0]['attributes']['style'];
+		$grid  = $this->find( $specs, 'core/post-template' )[0]['attributes']['style'];
+
+		$this->assertSame( '0.4em', $terms['spacing']['margin']['top'] );
+		$this->assertSame( '0px', $terms['@tablet']['spacing']['margin']['top'] );
+		$this->assertSame( '0px', $terms['@mobile']['spacing']['margin']['top'] ?? $terms['@tablet']['spacing']['margin']['top'] );
+		$this->assertSame( '6vw', $grid['@tablet']['spacing']['blockGap']['top'] );
+		$this->assertSame( '9.2vw', $grid['@mobile']['spacing']['blockGap']['top'] );
 	}
 }

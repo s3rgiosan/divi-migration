@@ -18,6 +18,15 @@ class OutstandCarousel implements CarouselTarget {
 	const SPEED = 700;
 
 	/**
+	 * Icons and icon size of Divi's arrows.
+	 */
+	const ARROWS = [
+		'previousIcon' => 'core/chevron-left',
+		'nextIcon'     => 'core/chevron-right',
+		'iconSize'     => 48,
+	];
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function blocks(): array {
@@ -39,7 +48,7 @@ class OutstandCarousel implements CarouselTarget {
 		$count  = count( $slides );
 
 		if ( $carousel->arrows && $count > 1 ) {
-			$inner[] = Spec::block( 'outstand/carousel-navigation', [ 'style' => [ 'color' => [ 'text' => $carousel->arrow_color ] ] ] );
+			$inner[] = Spec::block( 'outstand/carousel-navigation', array_merge( self::ARROWS, [ 'style' => [ 'color' => [ 'text' => $carousel->arrow_color ] ] ] ) );
 		}
 
 		if ( $carousel->dots && $count > 1 ) {

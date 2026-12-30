@@ -161,7 +161,9 @@ class Image extends Module implements Covered {
 	 *
 	 * Divi aligns the image in its module with `text-align` per viewport.
 	 * The Image block has one alignment for all viewports, and a left or
-	 * right Image block floats, so the Group places the image instead.
+	 * right Image block floats, so the Group places the image instead. The
+	 * image's top margin moves to the Group, because a margin inside a flex
+	 * container does not collapse with the space around it.
 	 *
 	 * @param array                                                 $image      Image block spec.
 	 * @param array{desktop: string, tablet: string, phone: string} $alignments Alignment per viewport.
@@ -179,6 +181,23 @@ class Image extends Module implements Covered {
 
 			if ( $value !== $desktop ) {
 				$style[ $state ]['layout']['justifyContent'] = $value;
+			}
+		}
+
+		foreach ( [ null, '@tablet', '@mobile' ] as $state ) {
+			$own = null === $state ? ( $image['attributes']['style'] ?? [] ) : ( $image['attributes']['style'][ $state ] ?? [] );
+			$top = $own['spacing']['margin']['top'] ?? null;
+
+			if ( null === $top ) {
+				continue;
+			}
+
+			if ( null === $state ) {
+				$style['spacing']['margin']['top'] = $top;
+				unset( $image['attributes']['style']['spacing']['margin']['top'] );
+			} else {
+				$style[ $state ]['spacing']['margin']['top'] = $top;
+				unset( $image['attributes']['style'][ $state ]['spacing']['margin']['top'] );
 			}
 		}
 

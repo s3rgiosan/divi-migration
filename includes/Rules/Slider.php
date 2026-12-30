@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
@@ -76,6 +77,11 @@ class Slider extends Module implements Covered, Targeted {
 		'bottom' => '16%',
 		'left'   => '8%',
 	];
+
+	/**
+	 * Class of a slide's text whose size comes from the theme.
+	 */
+	const TEXT_CLASS = 'is-divi-slide-body';
 
 	/**
 	 * Background settings that a slider passes to its slides, with Divi's
@@ -328,10 +334,10 @@ class Slider extends Module implements Covered, Targeted {
 			$converter->note( $slide->tag, 'not converted: background blend' );
 		}
 
-		$blocks = $this->content( $merged, $converter );
+		$blocks = $this->content( $merged, $slider, $converter );
 
 		// The text of a slide with an image sits in a group with the text box padding, before the image.
-		if ( ! $text_style->is_empty() && 'core/image' === ( end( $blocks )['name'] ?? '' ) ) {
+		if ( ( ! $text_style->is_empty() || ModuleCustomizer::has_theme_size( $slider, 'padding' ) ) && 'core/image' === ( end( $blocks )['name'] ?? '' ) ) {
 			$image  = array_pop( $blocks );
 			$blocks = [
 				Spec::block(
@@ -389,10 +395,11 @@ class Slider extends Module implements Covered, Targeted {
 	 * Returns the blocks inside a slide: heading, text, button and image.
 	 *
 	 * @param Node      $slide     Slide node, with the slider's text settings merged in.
+	 * @param Node      $slider    Slider node.
 	 * @param Converter $converter Converter.
 	 * @return array[]
 	 */
-	private function content( Node $slide, Converter $converter ): array {
+	private function content( Node $slide, Node $slider, Converter $converter ): array {
 		$blocks  = [];
 		$columns = $converter->column_types();
 		$aligns  = self::text_alignments( $this->alignment( $slide, 'text_orientation', $converter )['desktop'], '' !== $slide->attr( 'image' ), $columns );
@@ -427,11 +434,14 @@ class Slider extends Module implements Covered, Targeted {
 		$text = trim( $slide->content );
 
 		if ( '' !== $text ) {
-			$apply      = [ 'core/paragraph' => [ 'style' => $align_style->to_style() ] ];
+			$apply = [ 'core/paragraph' => [ 'style' => $align_style->to_style() ] ];
+
+			$has_theme_size = '' === $slide->attr( 'body_font_size' ) && ModuleCustomizer::has_theme_size( $slider, 'text-size' );
+
 			$text_group = [
-				'className' => $converter->settings->class_name( 'text' ),
+				'className' => trim( $converter->settings->class_name( 'text' ) . ( $has_theme_size ? ' ' . self::TEXT_CLASS : '' ) ),
 				'layout'    => [ 'type' => 'default' ],
-				'style'     => $this->text_style( $slide, $converter )->to_style(),
+				'style'     => $this->text_style( $slide, $converter, $has_theme_size )->to_style(),
 			];
 
 			$blocks[] = Spec::block( 'core/group', $this->with_text_shadow( $slide, 'body', $text_group, $converter->presets ), [ Spec::raw( wpautop( $text ), $apply ) ] );
@@ -705,6 +715,9 @@ class Slider extends Module implements Covered, Targeted {
 	 * that group, because the image takes its place from the slide's content
 	 * box.
 	 *
+	 * When the theme sets the top and bottom padding of the slider, the
+	 * blocks hold only the sides that the slider or the slide sets.
+	 *
 	 * @param Node     $slide    Slide node.
 	 * @param Node     $slider   Slider node.
 	 * @param StyleSet $style    Slide styles.
@@ -716,7 +729,8 @@ class Slider extends Module implements Covered, Targeted {
 		$cap        = self::content_cap( $settings );
 		$text_style = new StyleSet();
 
-		$has_image = '' !== $slide->attr( 'image' );
+		$has_image      = '' !== $slide->attr( 'image' );
+		$has_theme_size = ModuleCustomizer::has_theme_size( $slider, 'padding' );
 
 		if ( $has_image ) {
 			$defaults['right'] = '0px';
@@ -733,11 +747,12 @@ class Slider extends Module implements Covered, Targeted {
 
 			$is_vertical = in_array( $side, [ 'top', 'bottom' ], true );
 			$on_text     = $has_image && ( $is_vertical || $cap > 0 );
+			$fallback    = $is_vertical && $has_theme_size ? '' : $default;
 
 			foreach ( [ 'desktop', 'tablet', 'phone' ] as $viewport ) {
-				$value = self::cascade( $sources, $viewport, $side, $default );
+				$value = self::cascade( $sources, $viewport, $side, $fallback );
 
-				$per_viewport[ $viewport ] = $on_text ? $value : self::slide_padding( $side, $value, $cap );
+				$per_viewport[ $viewport ] = $on_text || '' === $value ? $value : self::slide_padding( $side, $value, $cap );
 			}
 
 			if ( $on_text ) {
@@ -773,11 +788,12 @@ class Slider extends Module implements Covered, Targeted {
 	 * height set on the slide or slider applies at every viewport, unless it
 	 * has its own tablet or phone value.
 	 *
-	 * @param Node      $slide     Slide node, with the slider's text settings merged in.
-	 * @param Converter $converter Converter.
+	 * @param Node      $slide          Slide node, with the slider's text settings merged in.
+	 * @param Converter $converter      Converter.
+	 * @param bool      $has_theme_size Whether the theme sets the size of the text.
 	 * @return StyleSet
 	 */
-	private function text_style( Node $slide, Converter $converter ): StyleSet {
+	private function text_style( Node $slide, Converter $converter, bool $has_theme_size ): StyleSet {
 		$settings = $converter->settings;
 		$style    = new StyleSet();
 
@@ -785,7 +801,7 @@ class Slider extends Module implements Covered, Targeted {
 		$line_height = $slide->attr( 'body_line_height' );
 		$layout      = $slide->attr( 'background_layout', 'dark' );
 
-		if ( '' === $font_size ) {
+		if ( '' === $font_size && ! $has_theme_size ) {
 			$sizes = self::text_sizes( $settings );
 
 			// With Divi's default body size, slide text is 13px on tablets, except in narrow columns.
@@ -983,6 +999,18 @@ class Slider extends Module implements Covered, Targeted {
 		}
 
 		return $fallback;
+	}
+
+	/**
+	 * Returns the top and bottom padding of a slide for a padding of its
+	 * text box, for the theme.
+	 *
+	 * @param string   $value    Text box padding, such as `10%`.
+	 * @param Settings $settings Settings read from Divi's theme options.
+	 * @return string
+	 */
+	public static function theme_padding( string $value, Settings $settings ): string {
+		return self::slide_padding( 'top', $value, self::content_cap( $settings ) );
 	}
 
 	/**

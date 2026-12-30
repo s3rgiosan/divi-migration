@@ -129,8 +129,8 @@ test( 'slide titles read the slide title sizes per viewport, and keep Divi sizes
 			<h3 class="wp-block-heading is-divi-slide-title">Lorem</h3>
 			<h2 class="wp-block-heading is-divi-slide-title is-divi-slide-title-medium">Lorem</h2>
 			<h2 class="wp-block-heading is-divi-slide-title is-divi-slide-title-small">Lorem</h2>`;
-		const sizes = ':root { --wp--custom--divi-compat--slide-title-size: 36px; --wp--custom--divi-compat--slide-title-size-tablet: 30px; --wp--custom--divi-compat--slide-title-size-phone: 27px; }';
-		const desktop = ':root { --wp--custom--divi-compat--slide-title-size: 36px; }';
+		const sizes = ':root { --wp--custom--kit--slide-title-size: 36px; --wp--custom--kit--slide-title-size-tablet: 30px; --wp--custom--kit--slide-title-size-phone: 27px; }';
+		const desktop = ':root { --wp--custom--kit--slide-title-size: 36px; }';
 		const expected = [
 			[ '', 1440, [ '46px', '46px', '26px', '22px' ] ],
 			[ '', 900, [ '26px', '46px', '26px', '22px' ] ],

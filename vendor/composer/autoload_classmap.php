@@ -13,6 +13,7 @@ return array(
     'S3S\\WP\\DiviMigration\\Converter' => $baseDir . '/includes/Converter.php',
     'S3S\\WP\\DiviMigration\\DiviVersion' => $baseDir . '/includes/DiviVersion.php',
     'S3S\\WP\\DiviMigration\\Map' => $baseDir . '/includes/Map.php',
+    'S3S\\WP\\DiviMigration\\ModuleCustomizer' => $baseDir . '/includes/ModuleCustomizer.php',
     'S3S\\WP\\DiviMigration\\ModulePresets' => $baseDir . '/includes/ModulePresets.php',
     'S3S\\WP\\DiviMigration\\Parser\\DynamicContent' => $baseDir . '/includes/Parser/DynamicContent.php',
     'S3S\\WP\\DiviMigration\\Parser\\Node' => $baseDir . '/includes/Parser/Node.php',

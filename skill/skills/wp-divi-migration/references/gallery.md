@@ -31,7 +31,7 @@ Seed only copies. Never seed production. Remove the gallery from both copies bef
 
 ## Tools
 
-The probe, the diff and the one-command run are Node scripts in the plugin repository: `tests/gallery/probe.js`, `tests/gallery/diff.js` and `tests/gallery/run.js`. The release ZIP leaves `tests/` out, so run them from a checkout of the plugin at the same version as the plugin on the sites. They use the repository's `@playwright/test` dev dependency and its Chromium:
+The probe, the diff and the one-command run are Node scripts in the plugin repository: `tests/gallery/probe.js`, `tests/gallery/diff.js` and `tests/gallery/run.js`. The release ZIP leaves `tests/` out, so run them from a checkout of the plugin at the same version as the plugin on the sites. They use the first of `@playwright/test`, `playwright` and `playwright-core` that is installed, and its Chromium. The repository has `@playwright/test` as a dev dependency:
 
 ```bash
 npm install
@@ -60,6 +60,7 @@ npm run gallery -- --source=<URL> --source-wp="wp --path=<WordPress path>" --the
 - One site: give `--theme`. The command seeds and captures the site with its active theme (Divi), activates the block theme, converts and captures, compares, then restores the gallery pages (`reset --force`) and the theme it found. It stops when the block theme is already active. The restore skips the gallery pages that have no backup (pages that `convert` did not convert) and prints their IDs.
 - `convert` runs with `--include-classic-editor-types`, so the gallery pages convert also on a site where the classic editor is on for pages (Classic Editor with `classic-editor-replace` set to `replace`). It runs as the user in `--user` (ID, login or email), by default the first administrator by ID, which is also the author that `gallery seed` gives the gallery. WS Form creates the contact forms only for a user who may.
 - The command stops with exit code 2 when the target has no gallery pages, and when `convert` converts none of them; `convert.csv` gives the status of each page. It prints how many pages converted, and as which user.
+- A warning lists the pages with cases that did not convert, with the reason: a block type that is not registered, or no plugin for the module. The comparison cannot check those cases. Activate the plugins of the site's targets (carousel, accordion, forms, tables) on the target, then run again.
 - `--skip-source` reuses `<out>/source.json`, for a new converter version while the source and the fixtures stay the same.
 - It passes the probe options (`--widths`, `--pages`, `--hide`, `--auth`, `--concurrency`, `--timeout`) and the diff options (`--tolerance`, `--box-tolerance`, `--ignore`) on.
 - The seed line counts only gallery items. A kind that the seed skips, such as the projects on a site without Divi's `project` post type, is named after the counts.

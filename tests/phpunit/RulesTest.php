@@ -1116,7 +1116,7 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( '30px', $gutter_1['@tablet']['spacing']['margin']['bottom'] );
 		$this->assertSame( '30px', $gutter_1['@mobile']['spacing']['margin']['bottom'] );
 
-		$tablet  = 'width_tablet="80%" width_phone="" width_last_edited="on|tablet"';
+		$tablet  = 'width_tablet="70%" width_phone="" width_last_edited="on|tablet"';
 		$single  = $this->specs( '[et_pb_row ' . $tablet . '][et_pb_column type="4_4"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][/et_pb_row]' )[0];
 		$columns = $this->specs( '[et_pb_row ' . $tablet . '][et_pb_column type="1_2"][et_pb_text]A[/et_pb_text][et_pb_text]B[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]C[/et_pb_text][/et_pb_column][/et_pb_row]' )[0];
 
@@ -2339,5 +2339,39 @@ class RulesTest extends WP_UnitTestCase {
 
 			$this->assertSame( 1, substr_count( $output, 'Lorem' ), $content );
 		}
+	}
+
+	/**
+	 * Divi does not print a line height that equals the body line height
+	 * option, so the text inherits the body line height in pixels.
+	 *
+	 * @return void
+	 */
+	public function test_text_default_line_height_is_not_written(): void {
+		$style = fn( string $attrs ) => $this->specs( '[et_pb_text ' . $attrs . ']<p>Lorem</p>[/et_pb_text]' )[0]['attributes']['style'] ?? [];
+
+		$this->assertSame( [], $style( 'text_line_height="1.7em"' ) );
+		$this->assertSame( $style( 'text_font_size="20px"' ), $style( 'text_font_size="20px" text_line_height="1.7em"' ) );
+		$this->assertSame( '1.5', $style( 'text_line_height="1.5em"' )['typography']['lineHeight'] );
+
+		update_option( 'et_divi', [ 'body_font_height' => '1.5' ] );
+
+		$this->assertSame( [], $style( 'text_line_height="1.5em"' ) );
+		$this->assertSame( '1.7', $style( 'text_line_height="1.7em"' )['typography']['lineHeight'] );
+	}
+
+	/**
+	 * A call to action has 20px between its text and its button, also
+	 * without a body text. The title keeps its own alignment.
+	 *
+	 * @return void
+	 */
+	public function test_cta_space_before_the_button(): void {
+		$empty = $this->specs( '[et_pb_cta title="Lorem ipsum" button_text="Dolor" button_url="#" header_text_align="center" text_orientation="left"][/et_pb_cta]' );
+		$body  = $this->specs( '[et_pb_cta title="Lorem ipsum" button_text="Dolor" button_url="#"]Sit amet[/et_pb_cta]' );
+
+		$this->assertSame( '20px', $this->find( $empty, 'core/buttons' )[0]['attributes']['style']['spacing']['margin']['top'] );
+		$this->assertSame( '20px', $this->find( $body, 'core/buttons' )[0]['attributes']['style']['spacing']['margin']['top'] );
+		$this->assertSame( 'center', $this->find( $empty, 'core/heading' )[0]['attributes']['style']['typography']['textAlign'] );
 	}
 }

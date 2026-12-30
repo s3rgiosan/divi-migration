@@ -4,6 +4,7 @@ namespace S3S\WP\DiviMigration\Rules;
 
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
@@ -66,7 +67,7 @@ class Counters extends Module implements Covered {
 
 		$title_style = new StyleSet();
 
-		foreach ( self::TITLE_TYPOGRAPHY as $property => $value ) {
+		foreach ( ModuleCustomizer::has_theme_size( $node, 'title-size' ) ? array_diff_key( self::TITLE_TYPOGRAPHY, [ 'fontSize' => true ] ) : self::TITLE_TYPOGRAPHY as $property => $value ) {
 			$title_style->set_value( [ 'typography', $property ], $value );
 		}
 

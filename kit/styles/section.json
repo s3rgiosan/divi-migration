@@ -9,8 +9,8 @@
   "styles": {
     "spacing": {
       "padding": {
-        "top": "var(--wp--custom--divi-compat--section-padding, min(4vw, 54px))",
-        "bottom": "var(--wp--custom--divi-compat--section-padding, min(4vw, 54px))"
+        "top": "var(--wp--custom--kit--section-padding, min(4vw, 54px))",
+        "bottom": "var(--wp--custom--kit--section-padding, min(4vw, 54px))"
       },
       "blockGap": "0"
     }

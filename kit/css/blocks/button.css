@@ -10,3 +10,17 @@
 :where(.wp-block-button.has-divi-dark-layout > .wp-block-button__link):hover {
 	background-color: rgba(255, 255, 255, 0.2);
 }
+
+/*
+ * In a Buttons block, a percentage in a button's padding is a share of the
+ * width of the Buttons block. The button's wrapper has no box, because a
+ * flex item as wide as its content gives the percentage no fixed width.
+ */
+.wp-block-buttons > .wp-block-button:has(> .wp-block-button__link[style*="padding"][style*="%"]) {
+	display: contents;
+}
+
+.wp-block-buttons > .wp-block-button > .wp-block-button__link[style*="padding"][style*="%"] {
+	width: fit-content;
+	height: auto;
+}

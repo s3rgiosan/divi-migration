@@ -29,8 +29,9 @@ class PostTitle extends Module implements Covered {
 	const DATE_FORMAT = 'M j, Y';
 
 	/**
-	 * Class of the title. The theme kit gives it Divi's 26px, 18px at 767px
-	 * and below, and 18px in a narrow column.
+	 * Class of an h1 title. The theme kit gives it Divi's 26px, 18px at 767px
+	 * and below, and 18px in a narrow column. Divi's rules select only h1, so
+	 * a title of another level keeps the theme's size for that level.
 	 */
 	const TITLE_CLASS = 'is-divi-post-title';
 
@@ -73,16 +74,18 @@ class PostTitle extends Module implements Covered {
 
 			// Divi's customizer sets the heading size option on the title at every width; its tablet and phone rules do not reach it.
 			$narrow = [] !== array_intersect( Column::class_types( $converter->column_types() ), self::NARROW_COLUMNS );
+			$level  = $this->heading_level( $node, 'title_level', 1 );
+			$is_h1  = 1 === $level;
 
-			if ( ! $narrow && [] === array_filter( Values::responsive( $node, 'title_font_size' ) ) ) {
+			if ( $is_h1 && ! $narrow && [] === array_filter( Values::responsive( $node, 'title_font_size' ) ) ) {
 				$title_style->set_value( [ 'typography', 'fontSize' ], self::customizer_size( $converter ) );
 			}
 
 			$inner[] = Spec::block(
 				'core/post-title',
 				[
-					'level'     => 1,
-					'className' => self::TITLE_CLASS,
+					'level'     => $level,
+					'className' => $is_h1 ? self::TITLE_CLASS : '',
 					'style'     => $title_style->to_style(),
 				]
 			);
@@ -167,7 +170,7 @@ class PostTitle extends Module implements Covered {
 		return [
 			$tag => $this->common_coverage()
 				->merge( $this->design_coverage(), $this->typography_coverage( 'title' ), $this->alignment_coverage( 'text_orientation' ) )
-				->handled( [ 'featured_placement', 'featured_image', 'title', 'meta', 'author', 'date', 'date_format', 'categories', 'comments', 'title_all_caps' ] ),
+				->handled( [ 'featured_placement', 'featured_image', 'title', 'meta', 'author', 'date', 'date_format', 'categories', 'comments', 'title_all_caps', 'title_level' ] ),
 		];
 	}
 }

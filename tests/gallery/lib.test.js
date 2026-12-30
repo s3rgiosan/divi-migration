@@ -3,7 +3,7 @@
  */
 const test = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
-const { parseCsv, convertedIds, seedCounts } = require( './lib' );
+const { parseCsv, convertedIds, seedCounts, conversionGaps } = require( './lib' );
 
 const REPORT = [
 	'ID,post_type,title,status,fallback,missing,notes',
@@ -47,4 +47,20 @@ test( 'seedCounts leaves out the row of a skipped kind', () => {
 
 	assert.deepEqual( seedCounts( csv ), { items: 2, created: 1, skipped: [ 'project' ] } );
 	assert.deepEqual( seedCounts( 'ID,kind,name,status,url\n' ), { items: 0, created: 0, skipped: [] } );
+} );
+
+test( 'conversionGaps names the pages with skipped cases and the reasons', () => {
+	const csv = [
+		'ID,post_type,title,status,fallback,missing,notes',
+		'101,page,"Gallery: text",converted,,,"excerpt not written"',
+		'102,page,"Gallery: slider",skipped,,outstand/carousel,',
+		'103,page,"Gallery: accordion",converted,et_pb_accordion,,"lorem; et_pb_accordion kept: no accordion plugin"',
+		'',
+	].join( '\n' );
+
+	assert.deepEqual( conversionGaps( csv ), [
+		'Gallery: slider: skipped; block types not registered: outstand/carousel',
+		'Gallery: accordion: modules not converted: et_pb_accordion; et_pb_accordion kept: no accordion plugin',
+	] );
+	assert.deepEqual( conversionGaps( 'ID,status\n' ), [] );
 } );

@@ -284,4 +284,34 @@ class TargetsTest extends TestCase {
 			}
 		};
 	}
+
+	/**
+	 * The arrows of the carousel are Divi's chevrons at Divi's 48px.
+	 *
+	 * @return void
+	 */
+	public function test_outstand_carousel_arrows_are_chevrons(): void {
+		$slide    = new Slide( blocks: [], background: [], style: [], attributes: [] );
+		$carousel = new CarouselData(
+			slides: [ $slide, $slide ],
+			autoplay: false,
+			interval: 7000,
+			pause_on_hover: true,
+			height: '',
+			arrows: true,
+			dots: false,
+			arrow_color: '#112233',
+			dot_color: '',
+			fullwidth: false,
+			attributes: [],
+		);
+
+		$navigation = ( new OutstandCarousel() )->build( $carousel )[0]['innerBlocks'][1];
+
+		$this->assertSame( 'outstand/carousel-navigation', $navigation['name'] );
+		$this->assertSame( 'core/chevron-left', $navigation['attributes']['previousIcon'] );
+		$this->assertSame( 'core/chevron-right', $navigation['attributes']['nextIcon'] );
+		$this->assertSame( 48, $navigation['attributes']['iconSize'] );
+		$this->assertSame( '#112233', $navigation['attributes']['style']['color']['text'] );
+	}
 }

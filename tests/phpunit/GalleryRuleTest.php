@@ -118,7 +118,7 @@ class GalleryRuleTest extends TestCase {
 
 		$this->assertSame( wp_get_attachment_image_url( $ids[1], 'large' ), $first['url'] );
 		$this->assertSame( 'Ipsum alt', $first['alt'] );
-		$this->assertSame( 'Ipsum caption', $first['caption'] );
+		$this->assertSame( '<strong>Ipsum title</strong><br>Ipsum caption', $first['caption'] );
 		$this->assertSame( [ 'enabled' => true ], $first['lightbox'] );
 		$this->assertSame( '400/284', $first['aspectRatio'] );
 		$this->assertSame( 'cover', $first['scale'] );
@@ -159,29 +159,42 @@ class GalleryRuleTest extends TestCase {
 	}
 
 	/**
-	 * With titles and captions shown, the captions show and the report notes
-	 * the titles. With them hidden, the images have no caption.
+	 * With titles and captions shown, the title is in bold above the caption
+	 * text. With them hidden, the images have no caption.
 	 *
 	 * @return void
 	 */
 	public function test_titles_and_captions(): void {
-		$ids       = $this->images( [ 'Lorem' ] );
-		$converter = Converter::create();
+		$ids     = $this->images( [ 'Lorem' ] );
+		$caption = fn( string $attrs = '' ) => Converter::create()->convert_content( $this->module( $ids, $attrs ) )[0]['innerBlocks'][0]['attributes']['caption'] ?? null;
 
-		$converter->convert_content( $this->module( $ids ) );
+		$this->assertSame( '<strong>Lorem title</strong><br>Lorem caption', $caption() );
+		$this->assertNull( $caption( 'show_title_and_caption="off"' ) );
 
-		$this->assertSame( 1, $converter->report()['et_pb_gallery']['not converted: image titles'] );
+		wp_update_post(
+			[
+				'ID'           => $ids[0],
+				'post_title'   => 'Lorem & "ipsum"',
+				'post_excerpt' => '',
+			]
+		);
 
-		$hidden = Converter::create();
-		$specs  = $hidden->convert_content( $this->module( $ids, 'show_title_and_caption="off"' ) );
+		$this->assertSame( '<strong>Lorem &amp; "ipsum"</strong>', $caption() );
 
-		$this->assertArrayNotHasKey( 'caption', $specs[0]['innerBlocks'][0]['attributes'] );
-		$this->assertArrayNotHasKey( 'not converted: image titles', $hidden->report()['et_pb_gallery'] );
+		wp_update_post(
+			[
+				'ID'           => $ids[0],
+				'post_title'   => '',
+				'post_excerpt' => 'Dolor',
+			]
+		);
+
+		$this->assertSame( 'Dolor', $caption() );
 	}
 
 	/**
-	 * Every image shows on one page, and the report notes the pagination
-	 * when Divi shows fewer images per page.
+	 * With the pagination on, every image shows on one page, and the report
+	 * notes the pagination when Divi shows fewer images per page.
 	 *
 	 * @return void
 	 */
@@ -197,6 +210,22 @@ class GalleryRuleTest extends TestCase {
 		$all->convert_content( $this->module( $ids ) );
 
 		$this->assertArrayNotHasKey( 'not converted: gallery pagination', $all->report()['et_pb_gallery'] );
+	}
+
+	/**
+	 * Without pagination, Divi shows only the images of the first page in
+	 * the grid. The slider layout shows every image.
+	 *
+	 * @return void
+	 */
+	public function test_grid_without_pagination_shows_the_first_page(): void {
+		$ids       = $this->images( [ 'Lorem', 'Ipsum', 'Dolor' ] );
+		$converter = Converter::create();
+		$specs     = $converter->convert_content( $this->module( $ids, 'posts_number="2" show_pagination="off"' ) );
+
+		$this->assertSame( array_slice( $ids, 0, 2 ), array_map( fn( array $image ) => $image['attributes']['id'], $specs[0]['innerBlocks'] ) );
+		$this->assertArrayNotHasKey( 'not converted: gallery pagination', $converter->report()['et_pb_gallery'] );
+		$this->assertCount( 3, $this->find( Converter::create()->convert_content( $this->module( $ids, 'posts_number="2" show_pagination="off" fullwidth="on"' ) ), 'core/image' ) );
 	}
 
 	/**
@@ -299,6 +328,6 @@ class GalleryRuleTest extends TestCase {
 		$markup    = $converter->serializer()->serialize( $converter->convert_content( $this->module( $ids ) ) );
 
 		$this->assertStringContainsString( '<figure class="wp-block-gallery has-nested-images columns-4 is-cropped', $markup );
-		$this->assertStringContainsString( sprintf( '<figure class="wp-block-image size-large"><img src="%s" alt="Lorem alt" class="wp-image-%d" style="aspect-ratio:400/284;object-fit:cover"/><figcaption class="wp-element-caption">Lorem caption</figcaption></figure>', wp_get_attachment_image_url( $ids[0], 'large' ), $ids[0] ), $markup );
+		$this->assertStringContainsString( sprintf( '<figure class="wp-block-image size-large"><img src="%s" alt="Lorem alt" class="wp-image-%d" style="aspect-ratio:400/284;object-fit:cover"/><figcaption class="wp-element-caption"><strong>Lorem title</strong><br>Lorem caption</figcaption></figure>', wp_get_attachment_image_url( $ids[0], 'large' ), $ids[0] ), $markup );
 	}
 }

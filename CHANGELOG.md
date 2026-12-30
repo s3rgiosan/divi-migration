@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking for a theme with the kit:** the kit's theme.json values move from `settings.custom.diviCompat` to `settings.custom.kit`, and its CSS properties from `--wp--custom--divi-compat--*` to `--wp--custom--kit--*`. Rename the key in the theme's `theme.json`, and the properties in the theme's own CSS, when you copy the new kit files. A theme that keeps its old kit files needs no change.
+- Sliders on the Outstand Carousel get 48px chevron arrows, as in Divi.
+- A paragraph with no content gives no block. A paragraph with a no-break space stays.
+
+### Added
+
+- Sizes of Divi's module customizer move to the theme. The blocks hold no customizer sizes: a module that takes one gets a class, such as `has-divi-cta-title-size`, the kit's new `blocks/module-sizes.css` styles it, and `theme-kit` prints the theme.json values. The report notes a customizer size that the kit does not style.
+- The filterable portfolio gets a list of links to the project archive and the category archives, in place of Divi's filter buttons. The kit's new `blocks/portfolio-filter.css` styles it.
+- The note `filtered on save` names what the filters removed: tags, style properties and block custom CSS.
+- Cell widths of tables become custom CSS of the core Table block, one width per column.
+- `npm run gallery` lists the pages with cases that did not convert, such as a slider without its carousel plugin. The gallery scripts also work with the `playwright` or `playwright-core` package.
+
+### Fixed
+
+- `rgb()` and `rgba()` colors stay when the post author may not save unfiltered HTML. They save as hex colors, because kses removes the other notation.
+- `cutover` does not stop when the new theme lacks a widget area. It logs the widgets that WordPress moved to the inactive widgets, and a dry run lists the areas that hold widgets. A plugin that is active for the network stays active, with a warning.
+- Specialty sections: the outer row has no padding, and the inner rows have Divi's padding by column type and no space between them.
+- A module with Divi's default size and centre alignment gets no size of its own, `max_width="none"` gives no width limit, and a section ignores an inner width of `auto`.
+- The top margin of an image in an alignment Group goes on the Group, so it collapses with the space above it, as in Divi.
+- A Post Title module follows its `title_level`, and takes the title class and size only as an h1.
+- Text modules keep no line height that equals Divi's default.
+- Galleries without pagination convert only their first page of images, and the title shows in bold on its own line above the caption, below the image.
+- Calls to action have 20px above their button. A side image of a blurb without a width is 32px wide, 15px from the text.
+- Italic, underlined and struck-through module text keeps its style. A button with its own background and no text color, in a module with a light layout, gets Divi's accent color as text color.
+- Portfolio categories have no space above them on tablets and phones, and the grid rows have Divi's space there.
+- A Bloom opt-in without a title, a message and an image gives no empty header.
+- Theme kit: a percentage in a button's padding is a share of the Buttons block, the space below the content and the sidebar of the sidebar templates follows Divi, and an empty line separates the files in `index.bundle.css`.
+
 ## [1.14.4] - 2026-12-29
 
 ### Fixed

@@ -5,6 +5,7 @@ namespace S3S\WP\DiviMigration\Rules;
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\DiviText;
+use S3S\WP\DiviMigration\ModuleCustomizer;
 use S3S\WP\DiviMigration\Parser\Node;
 use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
@@ -264,7 +265,7 @@ class Blog extends Module implements Covered {
 							'spacing'    => [
 								'margin' => [ 'bottom' => self::META_GAP ],
 							],
-							'typography' => [ 'fontSize' => $presets->font_size( self::META_FONT_SIZE ) ],
+							'typography' => ModuleCustomizer::has_theme_size( $node, 'meta-size' ) ? [] : [ 'fontSize' => $presets->font_size( self::META_FONT_SIZE ) ],
 							'color'      => [ 'text' => $presets->color( '#666666' ) ],
 						],
 						$post_text,

@@ -572,4 +572,46 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category","prefix":"| "} /-->', $markup );
 		$this->assertLessThan( strpos( $markup, '<!-- wp:post-featured-image /-->' ), strpos( $markup, '<!-- wp:post-title ' ) );
 	}
+
+	/**
+	 * The title takes the level of the module. Divi sizes only an h1 title in
+	 * this module, so a title of another level has the theme's size.
+	 *
+	 * @return void
+	 */
+	public function test_post_title_level(): void {
+		update_option( 'et_divi', [ 'body_header_size' => '24' ] );
+
+		$title = fn( string $attrs ) => $this->specs( '[et_pb_post_title ' . $attrs . '][/et_pb_post_title]' )[0]['innerBlocks'][0]['attributes'];
+		$h2    = $title( 'title_level="h2"' );
+
+		$this->assertSame( 2, $h2['level'] );
+		$this->assertArrayNotHasKey( 'className', $h2 );
+		$this->assertArrayNotHasKey( 'fontSize', $h2['style']['typography'] );
+		$this->assertSame( 1, $title( 'title_level="h1"' )['level'] );
+		$this->assertSame( 'is-divi-post-title', $title( 'title_level="h1"' )['className'] );
+	}
+
+	/**
+	 * A custom button with a background and no text color has Divi's accent
+	 * color as its text color on a light layout. The underline of the button
+	 * font carries over.
+	 *
+	 * @return void
+	 */
+	public function test_button_with_background_keeps_a_visible_text_color(): void {
+		update_option( 'et_divi', [ 'accent_color' => '#112233' ] );
+
+		$presets = Converter::create()->presets;
+		$style   = fn( string $attrs ) => $this->find_block( $this->specs( '[et_pb_button button_text="Lorem" button_url="#" ' . $attrs . '][/et_pb_button]' ), 'core/button' )['attributes']['style'] ?? [];
+
+		$white = $style( 'custom_button="on" button_bg_color="#ffffff" button_font="|||on|on||||"' );
+
+		$this->assertSame( $presets->color( '#112233' ), $white['color']['text'] );
+		$this->assertSame( 'underline', $white['typography']['textDecoration'] );
+		$this->assertSame( $presets->color( '#445566' ), $style( 'custom_button="on" button_bg_color="#ffffff" button_text_color="#445566"' )['color']['text'] );
+		$this->assertArrayNotHasKey( 'text', $style( 'custom_button="on" button_bg_color="#ffffff" background_layout="dark"' )['color'] );
+		$this->assertArrayNotHasKey( 'color', $style( 'custom_button="on" button_border_width="1px"' ) );
+		$this->assertSame( [], $style( 'button_bg_color="#ffffff"' ) );
+	}
 }

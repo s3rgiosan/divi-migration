@@ -346,7 +346,7 @@ final class RawHandler {
 			$trimmed = trim( $pending );
 
 			if ( '' !== $trimmed ) {
-				array_push( $specs, ...array_filter( $this->raw( $pending ), fn( array $spec ) => ! $this->drop_empty || ! $this->is_empty_paragraph( $spec ) ) );
+				array_push( $specs, ...array_filter( $this->raw( $pending ), fn( array $spec ) => ! $this->is_dropped_paragraph( $spec, $pending ) ) );
 			}
 
 			$pending = '';
@@ -2689,7 +2689,7 @@ final class RawHandler {
 				fn( DOMElement $cell ) => new TableCell(
 					tag: $this->tag( $cell ),
 					content: $this->inner_html( $cell ),
-					styles: $cell->getAttribute( 'style' ),
+					styles: $this->cell_styles( $cell ),
 					class_name: $cell->getAttribute( 'class' ),
 					id: $cell->getAttribute( 'id' ),
 					headers: $cell->getAttribute( 'headers' ),
@@ -2702,6 +2702,27 @@ final class RawHandler {
 		}
 
 		return $cells;
+	}
+
+	/**
+	 * Returns the inline styles of a table cell. The `width` attribute of the
+	 * cell becomes a style when the cell has no width style, which wins in
+	 * browsers.
+	 *
+	 * @param DOMElement $cell Table cell.
+	 * @return string
+	 */
+	private function cell_styles( DOMElement $cell ): string {
+		$styles = $cell->getAttribute( 'style' );
+		$found  = preg_match( '/^\s*(\d*\.?\d+)\s*(%|px)?\s*$/i', $cell->getAttribute( 'width' ), $matches );
+
+		if ( 1 !== $found || (float) $matches[1] <= 0 || isset( $this->declarations( $styles )['width'] ) ) {
+			return $styles;
+		}
+
+		$width = 'width:' . $matches[1] . ( '%' === ( $matches[2] ?? '' ) ? '%' : 'px' );
+
+		return implode( ';', array_filter( [ rtrim( trim( $styles ), ';' ), $width ] ) );
 	}
 
 	/**
@@ -2907,6 +2928,31 @@ final class RawHandler {
 		$text       = preg_replace( '/[\s\x{00a0}]|&nbsp;/u', '', wp_strip_all_tags( $html ) );
 
 		return ! $has_object && '' === $text;
+	}
+
+	/**
+	 * Whether a block is a Paragraph block to leave out: one without any
+	 * content, or, with `$drop_empty`, one that shows nothing. A paragraph
+	 * with a no-break space shows an empty line, so it stays. The empty
+	 * paragraphs around a caption box are in the page that WordPress
+	 * renders, so they stay too.
+	 *
+	 * @param array  $spec Block spec.
+	 * @param string $html HTML that the block comes from.
+	 * @return bool
+	 */
+	private function is_dropped_paragraph( array $spec, string $html ): bool {
+		if ( $this->drop_empty ) {
+			return $this->is_empty_paragraph( $spec );
+		}
+
+		if ( 1 === preg_match( '/\[(wp_)?caption\b/i', $html ) ) {
+			return false;
+		}
+
+		$content = trim( (string) ( $spec['attributes']['content'] ?? '' ) );
+
+		return 'core/paragraph' === ( $spec['name'] ?? '' ) && '' === $content && ! isset( $spec['attributes']['metadata']['bindings'] );
 	}
 
 	/**

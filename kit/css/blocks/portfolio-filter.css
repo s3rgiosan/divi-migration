@@ -1,0 +1,47 @@
+/*
+ * The links above a filterable portfolio (`.is-divi-portfolio-filter`) are a
+ * row of joined buttons, and two per row at 767px and below.
+ */
+ul.wp-block-list.is-divi-portfolio-filter {
+	display: flex;
+	flex-wrap: wrap;
+	padding: 0;
+	font-size: 14px;
+	line-height: 1;
+	list-style: none;
+}
+
+.is-divi-portfolio-filter a {
+	display: block;
+	margin: -1px -1px 0 0;
+	padding: 10px 20px;
+	border: 1px solid #e2e2e2;
+	background-color: #fff;
+	color: #666;
+	text-decoration: none;
+}
+
+.is-divi-portfolio-filter a:hover {
+	background-color: #f4f4f4;
+}
+
+.is-divi-portfolio-filter > li:first-child a {
+	border-start-start-radius: 3px;
+	border-end-start-radius: 3px;
+}
+
+.is-divi-portfolio-filter > li:last-child a {
+	border-start-end-radius: 3px;
+	border-end-end-radius: 3px;
+}
+
+@media (max-width: 767px) {
+
+	.is-divi-portfolio-filter > li {
+		width: 50%;
+	}
+
+	.is-divi-portfolio-filter > li a {
+		border-radius: 0;
+	}
+}

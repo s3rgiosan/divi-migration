@@ -2,6 +2,8 @@
 
 namespace S3S\WP\DiviMigration;
 
+use S3S\WP\DiviMigration\Rules\Slider;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -302,11 +304,11 @@ class ThemeKit {
 			'And add it to the editor styles, in an after_setup_theme callback:',
 			sprintf( "\tadd_editor_style( '%s' );", $bundle ),
 			sprintf( 'Merge %s/theme.json into the theme.json:', $this->kit_dir ),
-			"\tsettings.viewport, settings.typography.fluid, settings.custom.diviCompat,",
+			"\tsettings.viewport, settings.typography.fluid, settings.custom.kit,",
 			"\tstyles.spacing.blockGap, styles.elements.heading and button,",
 			"\tstyles.blocks core/group and core/columns variations,",
 			"\tcustomTemplates and templateParts for the page templates and parts.",
-			"\tSet settings.custom.diviCompat to the Divi site's values: spacing caps from content_width, gutter, sidebar width, tablet and phone body sizes.",
+			"\tSet settings.custom.kit to the Divi site's values: spacing caps from content_width, gutter, sidebar width, tablet and phone body sizes.",
 			'Replace parts/sidebar.html with the blocks of the sidebar-1 widget area, and parts/post-header.html and parts/post-comments.html with the blocks of the site\'s single template.',
 			...$this->woocommerce_instructions( $options ),
 		];
@@ -328,10 +330,10 @@ class ThemeKit {
 		$values = array_filter( $settings->slide_title_sizes() );
 
 		if ( [] === $values ) {
-			return [ 'Slide titles keep Divi\'s sizes: leave slideTitleSize, slideTitleSizeTablet and slideTitleSizePhone out of settings.custom.diviCompat.' ];
+			return [ 'Slide titles keep Divi\'s sizes: leave slideTitleSize, slideTitleSizeTablet and slideTitleSizePhone out of settings.custom.kit.' ];
 		}
 
-		$lines = [ 'Set the slide title sizes from Divi\'s heading size option in settings.custom.diviCompat:' ];
+		$lines = [ 'Set the slide title sizes from Divi\'s heading size option in settings.custom.kit:' ];
 
 		foreach ( $values as $viewport => $size ) {
 			$lines[] = sprintf( "\t\"%s\": \"%s\"", $names[ $viewport ], $size );
@@ -341,6 +343,39 @@ class ThemeKit {
 
 		if ( [] !== $missing ) {
 			$lines[] = sprintf( "\tLeave %s out.", implode( ' and ', $missing ) );
+		}
+
+		return $lines;
+	}
+
+	/**
+	 * Returns the lines that give the theme.json values of the module sizes
+	 * from Divi's module customizer. The converted blocks have classes for
+	 * these sizes, and the kit styles the classes.
+	 *
+	 * @param ModuleCustomizer $customizer Sizes of Divi's module customizer.
+	 * @param Settings         $settings   Settings read from Divi's theme options.
+	 * @return string[]
+	 */
+	public function module_size_instructions( ModuleCustomizer $customizer, Settings $settings ): array {
+		$values = $customizer->theme_values();
+
+		// The slide holds the padding of its text box, except next to an image.
+		foreach ( [ 'sliderPadding', 'fullwidthSliderPadding' ] as $name ) {
+			if ( isset( $values[ $name ] ) ) {
+				$values[ $name . 'Text' ] = $values[ $name ];
+				$values[ $name ]          = Slider::theme_padding( $values[ $name ], $settings );
+			}
+		}
+
+		if ( [] === $values ) {
+			return [];
+		}
+
+		$lines = [ 'Set the module sizes from Divi\'s module customizer in settings.custom.kit:' ];
+
+		foreach ( $values as $name => $value ) {
+			$lines[] = sprintf( "\t\"%s\": \"%s\"", $name, $value );
 		}
 
 		return $lines;
@@ -535,7 +570,7 @@ class ThemeKit {
 
 	/**
 	 * Returns the index stylesheet with each `@import` line replaced by the
-	 * contents of its file.
+	 * contents of its file. An empty line separates the files.
 	 *
 	 * @param string $index   Contents of the index stylesheet.
 	 * @param array  $options Options from options().
@@ -543,11 +578,13 @@ class ThemeKit {
 	 * @throws \RuntimeException When an imported file cannot be read.
 	 */
 	private function bundle( string $index, array $options ): string {
-		return (string) preg_replace_callback(
+		$bundle = (string) preg_replace_callback(
 			'/^@import "\.\/([^"]+)";\R?/m',
-			fn( array $matches ) => $this->contents( $this->kit_dir . '/' . dirname( self::CSS_INDEX ) . '/' . $matches[1], $options ),
+			fn( array $matches ) => $this->contents( $this->kit_dir . '/' . dirname( self::CSS_INDEX ) . '/' . $matches[1], $options ) . "\n",
 			$index
 		);
+
+		return rtrim( $bundle ) . "\n";
 	}
 
 	/**

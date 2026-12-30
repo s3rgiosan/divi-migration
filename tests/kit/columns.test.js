@@ -12,7 +12,7 @@ const { chromium } = require( '@playwright/test' );
 
 const KIT = path.join( __dirname, '../../kit' );
 const CSS = fs.readFileSync( path.join( KIT, 'css/blocks/columns.css' ), 'utf8' );
-const ROW_PADDING = JSON.parse( fs.readFileSync( path.join( KIT, 'theme.json' ), 'utf8' ) ).settings.custom.diviCompat.rowPadding;
+const ROW_PADDING = JSON.parse( fs.readFileSync( path.join( KIT, 'theme.json' ), 'utf8' ) ).settings.custom.kit.rowPadding;
 
 // The Columns block styles of the block library.
 const CORE = `
