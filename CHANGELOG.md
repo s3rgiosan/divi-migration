@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-31
+
 ### Changed
 
 - `theme-kit` does not copy missing templates and template parts to a theme that already has the kit, so removed files do not come back. It lists them as `skipped`. The new `--templates` option copies them. `--woocommerce=classic` copies the WooCommerce templates when the theme has none of them.
@@ -623,7 +625,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.0.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.1.0...HEAD
+[2.1.0]: https://github.com/s3rgiosan/divi-migration/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/s3rgiosan/divi-migration/compare/1.14.4...2.0.0
 [1.14.4]: https://github.com/s3rgiosan/divi-migration/compare/1.14.3...1.14.4
 [1.14.3]: https://github.com/s3rgiosan/divi-migration/compare/1.14.2...1.14.3
