@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A row with a side margin on desktops keeps its place on tablets, phones and desktops. It sits in a wide-aligned Group that has the margin as its padding. The report notes a negative side margin and a side margin of a row with its own width.
+
 ## [2.1.0] - 2026-12-31
 
 ### Changed

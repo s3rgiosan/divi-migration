@@ -1206,6 +1206,127 @@ class RulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row with a side margin on desktops sits in a wide-aligned Group that
+	 * has the margin as its padding and puts the row on that side. The content
+	 * size is Divi's row size, a share of the width without the padding. A
+	 * right margin takes only the space that the row leaves free. The row
+	 * keeps its other margins, and a centred row is not wrapped.
+	 *
+	 * @return void
+	 */
+	public function test_row_desktop_side_margin(): void {
+		$column  = '[et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row]';
+		$section = $this->specs( '[et_pb_section][et_pb_row custom_margin="10px|118px||auto||"]' . $column . '[et_pb_row custom_margin="|auto||auto||"]' . $column . '[/et_pb_section]' )[0];
+
+		[ $wrapper, $row ] = $section['innerBlocks'];
+
+		$this->assertSame( 'var(--wp--style--global--content-size)', $section['attributes']['layout']['contentSize'] );
+		$this->assertSame( '100%', $section['attributes']['layout']['wideSize'] );
+
+		$this->assertSame( 'core/group', $wrapper['name'] );
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [
+					'type'           => 'constrained',
+					'contentSize'    => 'min(calc(80% + 94.4px), 1080px)',
+					'justifyContent' => 'right',
+				],
+				'style'  => [ 'spacing' => [ 'padding' => [ 'right' => 'min(118px, max(20%, 100% - 1080px))' ] ] ],
+			],
+			$wrapper['attributes']
+		);
+		$this->assertSame( [ 'top' => '10px' ], $wrapper['innerBlocks'][0]['attributes']['style']['spacing']['margin'] );
+
+		$this->assertSame( 'auto', $row['attributes']['style']['spacing']['margin']['left'] );
+	}
+
+	/**
+	 * The left margin places a row that has both side margins, as in a page
+	 * written from left to right. A percentage takes its share of the section
+	 * width, and a margin of 0 puts the row at the edge.
+	 *
+	 * @return void
+	 */
+	public function test_row_desktop_side_margin_values(): void {
+		$attributes = fn( string $margin ) => $this->specs( '[et_pb_section][et_pb_row custom_margin="' . $margin . '"][et_pb_column type="1_2"]Lorem[/et_pb_column][et_pb_column type="1_2"]Ipsum[/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0]['attributes'];
+
+		$both    = $attributes( '|30px||50px' );
+		$percent = $attributes( '|||20%' );
+		$zero    = $attributes( '|||0' );
+
+		$this->assertSame( 'left', $both['layout']['justifyContent'] );
+		$this->assertSame( 'min(calc(80% + 40px), 1080px)', $both['layout']['contentSize'] );
+		$this->assertSame( [ 'left' => '50px' ], $both['style']['spacing']['padding'] );
+
+		$this->assertSame( 'min(100%, 1080px)', $percent['layout']['contentSize'] );
+		$this->assertSame( [ 'left' => '20%' ], $percent['style']['spacing']['padding'] );
+
+		$this->assertSame( 'left', $zero['layout']['justifyContent'] );
+		$this->assertSame( 'min(80%, 1080px)', $zero['layout']['contentSize'] );
+	}
+
+	/**
+	 * A tablet or phone margin replaces the desktop one per side, also when it
+	 * centres the row or moves it to the other side.
+	 *
+	 * @return void
+	 */
+	public function test_row_desktop_side_margin_per_viewport(): void {
+		$wrapper = $this->specs( '[et_pb_section][et_pb_row custom_margin="|118px||auto" custom_margin_tablet="|auto||40px" custom_margin_phone="|auto||auto" custom_margin_last_edited="on|phone"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0];
+		$style   = $wrapper['attributes']['style'];
+
+		$this->assertSame( [ 'right' => 'min(118px, max(20%, 100% - 1080px))' ], $style['spacing']['padding'] );
+		$this->assertSame(
+			[
+				'spacing' => [
+					'padding' => [
+						'left'  => '40px',
+						'right' => '0px',
+					],
+				],
+				'layout'  => [
+					'contentSize'    => 'min(calc(80% + 32px), 1080px)',
+					'justifyContent' => 'left',
+				],
+			],
+			$style['@tablet']
+		);
+		$this->assertSame(
+			[
+				'spacing' => [ 'padding' => [ 'right' => '0px' ] ],
+				'layout'  => [
+					'contentSize'    => 'min(80%, 1080px)',
+					'justifyContent' => 'center',
+				],
+			],
+			$style['@mobile']
+		);
+		$this->assertArrayNotHasKey( '@tablet', $wrapper['innerBlocks'][0]['attributes']['style'] ?? [] );
+		$this->assertArrayNotHasKey( '@mobile', $wrapper['innerBlocks'][0]['attributes']['style'] ?? [] );
+	}
+
+	/**
+	 * The report notes a side margin that the blocks cannot show: a negative
+	 * margin, and a margin of a row with its own width.
+	 *
+	 * @return void
+	 */
+	public function test_row_desktop_side_margin_note(): void {
+		foreach ( [ 'custom_margin="|-20px||auto"', 'custom_margin="|118px||auto" max_width="600px"' ] as $settings ) {
+			$converter = Converter::create();
+			$converter->convert_content( '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' );
+
+			$this->assertSame( 1, $converter->report()['et_pb_row']['not converted: side margin'] ?? 0, $settings );
+		}
+
+		$converter = Converter::create();
+		$converter->convert_content( '[et_pb_section][et_pb_row custom_margin="|auto||auto"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' );
+
+		$this->assertArrayNotHasKey( 'not converted: side margin', $converter->report()['et_pb_row'] );
+	}
+
+	/**
 	 * A blurb's content is centred and at most 550px wide, as in Divi, or the
 	 * blurb's content width per viewport. A bare number is in pixels, and a
 	 * tablet width without a phone width applies to phones too.
