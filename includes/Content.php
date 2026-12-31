@@ -384,9 +384,9 @@ class Content {
 
 		$markup = wp_unslash( $content );
 		$result = preg_replace_callback(
-			'/(<!--\s+wp:table\s+)(\{.*?\})(\s+-->)/s',
+			'/(<!--\s+wp:table)(\s+)(\{.*?\})(\s+\/?-->)/s',
 			function ( array $found ) use ( $from, $to, $value ): string {
-				$attributes = json_decode( $found[2], true );
+				$attributes = json_decode( $found[3], true );
 				$current    = $attributes['style'][ $from ] ?? null;
 				$new        = is_string( $current ) ? $value( $current ) : null;
 
@@ -405,8 +405,10 @@ class Content {
 				}
 
 				$attributes['style'] = $style;
+				$attributes          = array_filter( $attributes, fn( mixed $attribute ) => [] !== $attribute );
 
-				return $found[1] . serialize_block_attributes( array_filter( $attributes, fn( mixed $attribute ) => [] !== $attribute ) ) . $found[3];
+				// WordPress does not read a block comment with an empty attribute list as a block.
+				return $found[1] . ( [] !== $attributes ? $found[2] . serialize_block_attributes( $attributes ) : '' ) . $found[4];
 			},
 			$markup
 		);

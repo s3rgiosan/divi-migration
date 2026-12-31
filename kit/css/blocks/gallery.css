@@ -64,10 +64,30 @@
 	line-height: 1.2;
 }
 
-/* On tablets and phones, a title without a caption has 10px below it. */
+/* On tablets and phones, a title has 10px below it, also above a caption. */
 @media (max-width: 980px) {
 
 	.wp-block-gallery.has-nested-images figure.wp-block-image:not(#individual-image) > figcaption:has(> strong:only-child) {
 		padding-bottom: 10px;
+	}
+
+	.wp-block-gallery.has-nested-images figure.wp-block-image > figcaption > strong:first-child:has(+ br) {
+		display: block;
+		padding-bottom: 10px;
+	}
+
+	.wp-block-gallery.has-nested-images figure.wp-block-image > figcaption > strong:first-child + br {
+		display: none;
+	}
+}
+
+/*
+ * Space below the last row of a converted gallery grid. The converter uses the
+ * property in the bottom padding of the block on phones, and 11.5% without it.
+ */
+@media (min-width: 480px) and (max-width: 767px) {
+
+	.wp-block-gallery {
+		--divi-gallery-end-space: 9.5%;
 	}
 }

@@ -33,6 +33,13 @@ class Node {
 	public array $segments = [];
 
 	/**
+	 * Names of the settings that the module's Global Preset sets.
+	 *
+	 * @var string[]
+	 */
+	public array $preset_settings = [];
+
+	/**
 	 * Creates a node.
 	 *
 	 * @param string $tag   Shortcode tag, such as `et_pb_text`.

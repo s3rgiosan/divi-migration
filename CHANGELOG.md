@@ -9,19 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `theme-kit` does not copy missing templates and template parts to a theme that already has the kit, so removed files do not come back. It lists them as `skipped`. The new `--templates` option copies them.
-- `convert` moves an old synced pattern of a global module to the trash when the module converts into other blocks. A pattern that was edited or is still in use stays.
+- `theme-kit` does not copy missing templates and template parts to a theme that already has the kit, so removed files do not come back. It lists them as `skipped`. The new `--templates` option copies them. `--woocommerce=classic` copies the WooCommerce templates when the theme has none of them.
+- `convert` moves an old synced pattern of a global module to the trash when the module converts into other blocks. A pattern that was edited stays, and so does one that a post, post meta, an option or a file of an installed theme uses.
 
 ### Fixed
 
 - The note `filtered on save` does not show when the filters only change `<img />` to `<img>`.
-- Cell widths of tables stay when the post author has no `edit_css` capability.
+- Cell widths of tables stay when the post author has no `edit_css` capability. A synced pattern that lost them gets them back in the next `convert` run.
 - Headings in the text of calls to action, blurbs, slides, team members and full-width headers take the text alignment of the module. The report notes a list in centered or right-aligned text.
-- A Button module with its own background and no text color gets Divi's link color. Without color options, button text gets Divi's default `#2ea3f2`.
+- A button with its own background and no text color gets the customizer's button text color. Without it, a Button module gets Divi's link color. Without color options, button text gets Divi's default `#2ea3f2`.
 - A button whose icon always shows keeps Divi's padding for the icon.
-- Text modules drop a line height of `1.7em` also when the site's body line height option differs, as Divi does.
+- Text modules drop a line height of `1.7em` also when the site's body line height option differs, as Divi does. The value stays when a Global Preset sets the line height.
 - Video URLs with HTML entities between their parameters are decoded.
-- Gallery grids have Divi's space below the last row, and gallery titles have Divi's space below them.
+- Gallery grids have Divi's space below the last row, on top of their own bottom padding, and gallery titles have Divi's space below them.
 - Project titles in a blog list or grid have the blog's title sizes on phones.
 - A column without inner rows in a specialty section has Divi's top and bottom padding on desktops.
 - Slider arrows are at the edge of the slider on phones.

@@ -362,6 +362,7 @@ class GalleryRuleTest extends TestCase {
 	 */
 	public function test_grid_leaves_a_space_at_the_end(): void {
 		$ids   = $this->images( [ 'Lorem' ] );
+		$phone = 'var(--divi-gallery-end-space, 11.5%)';
 		$style = function ( string $type, string $attrs = '' ) use ( $ids ): array {
 			$specs = Converter::create()->convert_content( sprintf( '[et_pb_section][et_pb_row][et_pb_column type="%s"]%s[/et_pb_column][/et_pb_row][/et_pb_section]', $type, $this->module( $ids, $attrs ) ) );
 			$style = $this->find( $specs, 'core/gallery' )[0]['attributes']['style'] ?? [];
@@ -369,13 +370,40 @@ class GalleryRuleTest extends TestCase {
 			return array_map( fn( array $state ) => $state['spacing']['padding']['bottom'] ?? '', [ $style, $style['@tablet'] ?? [], $style['@mobile'] ?? [] ] );
 		};
 
-		$this->assertSame( [ '18.539%', '7.5%', '11.5%' ], $style( '1_3' ) );
-		$this->assertSame( [ '', '7.5%', '11.5%' ], $style( '1_2' ) );
-		$this->assertSame( [ '20px', '', '' ], $style( '1_3', 'custom_padding="||20px||false|false"' ) );
+		$this->assertSame( [ '18.539%', '7.5%', $phone ], $style( '1_3' ) );
+		$this->assertSame( [ '', '7.5%', $phone ], $style( '1_2' ) );
+		$this->assertSame( [ 'calc(20px + 18.539%)', 'calc(20px + 7.5%)', "calc(20px + {$phone})" ], $style( '1_3', 'custom_padding="||20px||false|false"' ) );
+		$this->assertSame( [ '18.539%', 'calc(9px + 7.5%)', "calc(9px + {$phone})" ], $style( '1_3', 'custom_padding_tablet="||9px||false|false" custom_padding_last_edited="on|tablet"' ) );
+		$this->assertSame( [ '20px', 'calc(20px + 7.5%)', "calc(20px + {$phone})" ], $style( '1_2', 'custom_padding="||20px||false|false"' ) );
+		$this->assertSame( [ '18.539%', '7.5%', $phone ], $style( '1_3', 'custom_padding="||0px||false|false"' ) );
 		$this->assertSame( [ '', '', '' ], $style( '1_3', 'fullwidth="on"' ) );
 
 		update_option( 'et_divi', [ 'gutter_width' => '1' ] );
 
 		$this->assertSame( [ '', '', '' ], $style( '1_3' ) );
+	}
+
+	/**
+	 * A narrow column of a row with several narrow columns has the larger
+	 * space on tablets. A gallery that is not the last module of its column
+	 * keeps the space of its last row on desktops.
+	 *
+	 * @return void
+	 */
+	public function test_grid_end_space_follows_the_row_and_the_place(): void {
+		$gallery = $this->module( $this->images( [ 'Lorem' ] ) );
+		$bottom  = function ( string $row ): array {
+			$style = $this->find( Converter::create()->convert_content( "[et_pb_section][et_pb_row]{$row}[/et_pb_row][/et_pb_section]" ), 'core/gallery' )[0]['attributes']['style'] ?? [];
+
+			return array_map( fn( array $state ) => $state['spacing']['padding']['bottom'] ?? '', [ $style, $style['@tablet'] ?? [], $style['@mobile'] ?? [] ] );
+		};
+		$column  = fn( string $type, string $content = '[et_pb_text]Lorem[/et_pb_text]' ) => sprintf( '[et_pb_column type="%s"]%s[/et_pb_column]', $type, $content );
+		$phone   = 'var(--divi-gallery-end-space, 11.5%)';
+
+		$this->assertSame( [ '26.347%', '11.5%', '11.5%' ], $bottom( $column( '1_4', $gallery ) . str_repeat( $column( '1_4' ), 3 ) ) );
+		$this->assertSame( [ '26.347%', '7.5%', $phone ], $bottom( $column( '1_4', $gallery ) . $column( '3_4' ) ) );
+		$this->assertSame( [ '', '7.5%', $phone ], $bottom( $column( '1_2', $gallery ) . $column( '1_4' ) . $column( '1_4' ) ) );
+		$this->assertSame( [ '', '7.5%', $phone ], $bottom( $column( '4_4', '[et_pb_text]Lorem[/et_pb_text]' . $gallery ) ) );
+		$this->assertSame( [ '5.5%', '7.5%', $phone ], $bottom( $column( '4_4', $gallery . '[et_pb_text]Lorem[/et_pb_text]' ) ) );
 	}
 }

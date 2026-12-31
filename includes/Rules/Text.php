@@ -174,14 +174,19 @@ class Text extends Module implements Covered {
 	 * Returns the node without a line height that equals Divi's body line
 	 * height option or Divi's own default of the setting, `1.7em`.
 	 *
-	 * Divi prints no style for a desktop value that equals one of them.
+	 * Divi prints no style for a desktop value that equals one of them. It
+	 * prints `1.7em` when the module's Global Preset sets a line height.
 	 *
 	 * @param Node      $node      Text module node.
 	 * @param Converter $converter Converter.
 	 * @return Node
 	 */
 	private static function without_default_line_height( Node $node, Converter $converter ): Node {
-		$defaults = [ $converter->settings->body_font['line_height'] . 'em', Settings::DEFAULT_BODY_LINE_HEIGHT . 'em' ];
+		$defaults = [ $converter->settings->body_font['line_height'] . 'em' ];
+
+		if ( ! in_array( 'text_line_height', $node->preset_settings, true ) ) {
+			$defaults[] = Settings::DEFAULT_BODY_LINE_HEIGHT . 'em';
+		}
 
 		if ( ! in_array( trim( $node->attr( 'text_line_height' ) ), $defaults, true ) ) {
 			return $node;

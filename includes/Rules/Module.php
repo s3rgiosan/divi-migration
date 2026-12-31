@@ -778,8 +778,9 @@ abstract class Module implements Rule {
 	 * Sets the text color of a button that has its own background and no text
 	 * color, in a module with the light background layout.
 	 *
-	 * Divi gives this text the accent color, and the text of a Button module
-	 * the link color. The theme's own text color can match the background of
+	 * Divi gives this text the customizer's button text color. Without it,
+	 * the text has the accent color, and the text of a Button module has the
+	 * link color. The theme's own text color can match the background of
 	 * the module's button.
 	 *
 	 * @param Node     $node    Module node.
@@ -796,7 +797,7 @@ abstract class Module implements Rule {
 		$accent = self::color_option( 'accent_color', self::DEFAULT_LINK_COLOR );
 		$color  = 'et_pb_button' === $node->tag ? self::color_option( 'link_color', $accent ) : $accent;
 
-		$style->set_value( [ 'color', 'text' ], $presets->color( $color ) );
+		$style->set_value( [ 'color', 'text' ], $presets->color( self::color_option( 'all_buttons_text_color', $color ) ) );
 	}
 
 	/**
@@ -1573,9 +1574,7 @@ abstract class Module implements Rule {
 	protected function text_block_attributes( Node $node, string $html, string $align, Converter $converter, array $paragraph = [] ): array {
 		$aligned = '' !== $align ? [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] : [];
 
-		if ( in_array( $align, [ 'center', 'right' ], true ) && 1 === preg_match( '/<(ul|ol)[\s>]/i', $html ) ) {
-			$converter->note( $node->tag, 'not converted: list text alignment' );
-		}
+		self::note_list_alignment( $node, $html, $align, $converter );
 
 		return array_filter(
 			[
@@ -1583,6 +1582,22 @@ abstract class Module implements Rule {
 				'core/heading'   => $aligned,
 			]
 		);
+	}
+
+	/**
+	 * Notes a list in the text of a module that Divi centers or aligns to
+	 * the right.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $html      Text of the module.
+	 * @param string    $align     Text alignment, or an empty string.
+	 * @param Converter $converter Converter, for the report.
+	 * @return void
+	 */
+	protected static function note_list_alignment( Node $node, string $html, string $align, Converter $converter ): void {
+		if ( in_array( $align, [ 'center', 'right' ], true ) && 1 === preg_match( '/<(ul|ol)[\s>]/i', $html ) ) {
+			$converter->note( $node->tag, 'not converted: list text alignment' );
+		}
 	}
 
 	/**

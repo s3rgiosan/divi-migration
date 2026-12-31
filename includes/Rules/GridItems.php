@@ -2,6 +2,7 @@
 
 namespace S3S\WP\DiviMigration\Rules;
 
+use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -32,6 +33,27 @@ trait GridItems {
 		[ '1_4', 1, [ 0, 13.187, 26.347, 42.105 ] ],
 		[ '1_5', 1, [ 0, 17.045, 35.256, 58.824 ] ],
 		[ '1_6', 1, [ 0, 21.176, 45.517, 80 ] ],
+	];
+
+	/**
+	 * Column types of the rows whose narrow columns show one item per row at
+	 * 980px and below, with a larger space between the items.
+	 *
+	 * @var string[]
+	 */
+	private static array $narrow_item_rows = [
+		'1-2 1-4 1-4',
+		'1-4 1-4',
+		'1-4 1-4 1-2',
+		'1-4 1-4 1-4 1-4',
+		'1-5 1-5 3-5',
+		'3-5 1-5 1-5',
+		'1-5 1-5 1-5 1-5 1-5',
+		'1-2 1-6 1-6 1-6',
+		'1-6 1-6 1-6',
+		'1-6 1-6 1-6 1-2',
+		'1-6 1-6 1-6 1-6',
+		'1-6 1-6 1-6 1-6 1-6 1-6',
 	];
 
 	/**
@@ -69,23 +91,29 @@ trait GridItems {
 	 * per viewport, in percent of the column width.
 	 *
 	 * Each item has a bottom margin. On desktops, Divi removes the margin of
-	 * the last row in a grid with more than one item per row.
+	 * the last row when the grid has more than one item per row and is the
+	 * last module of its column. On phones, the theme kit gives the custom
+	 * property Divi's smaller space from 480px up.
 	 *
-	 * @param string[] $types    Column types, innermost last.
-	 * @param Settings $settings Converter settings.
+	 * @param Converter $converter Converter, for the columns around the module.
 	 * @return array{desktop: string, tablet: string, phone: string}
 	 */
-	protected static function grid_end_space( array $types, Settings $settings ): array {
-		[ , $columns, $gaps ] = self::grid_item_rule( $types );
+	protected static function grid_end_space( Converter $converter ): array {
+		[ , $columns, $gaps ] = self::grid_item_rule( $converter->column_types() );
 
-		if ( 1 === $settings->gutter_width ) {
+		$gutter = $converter->settings->gutter_width;
+
+		if ( 1 === $gutter ) {
 			return array_fill_keys( [ 'desktop', 'tablet', 'phone' ], '' );
 		}
 
+		$row       = str_replace( '_', '-', implode( ' ', $converter->row_types() ) );
+		$is_narrow = in_array( $row, self::$narrow_item_rows, true ) && in_array( ( $converter->column_types()[ array_key_last( $converter->column_types() ) ] ?? '' ), [ '1_4', '1_5', '1_6' ], true );
+
 		return [
-			'desktop' => 1 === $columns ? ( $gaps[ $settings->gutter_width - 1 ] ?? $gaps[2] ) . '%' : '',
-			'tablet'  => '7.5%',
-			'phone'   => '11.5%',
+			'desktop' => $columns > 1 && $converter->is_last_child() ? '' : ( $gaps[ $gutter - 1 ] ?? $gaps[2] ) . '%',
+			'tablet'  => $is_narrow ? '11.5%' : '7.5%',
+			'phone'   => $is_narrow ? '11.5%' : 'var(--divi-gallery-end-space, 11.5%)',
 		];
 	}
 

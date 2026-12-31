@@ -1154,6 +1154,7 @@ class ConvertTest extends TestCase {
 		$widths = "& tbody > tr:nth-child(2) > :nth-child(1){width: 1.5em;}\n& tbody > tr:nth-child(2) > :nth-child(2){width: 20px;}";
 		$block  = fn( array $style ) => wp_slash( '<!-- wp:table ' . serialize_block_attributes( [ 'style' => $style ] ) . ' --><p>"Lorem"</p><!-- /wp:table -->' );
 		$held   = Content::hold_table_widths( $block( [ 'css' => $widths ] ) );
+		$void   = wp_slash( '<!-- wp:table {"className":"lorem"} /-->' );
 
 		$this->assertStringNotContainsString( 'css', $held );
 		$this->assertSame( $block( [ 'css' => $widths ] ), Content::restore_table_widths( $held ) );
@@ -1163,6 +1164,11 @@ class ConvertTest extends TestCase {
 			$this->assertStringNotContainsString( 'css', Content::restore_table_widths( $block( [ 's3sTableWidths' => bin2hex( $css ) ] ) ) );
 		}
 
-		$this->assertStringNotContainsString( 's3sTableWidths', Content::restore_table_widths( $block( [ 's3sTableWidths' => 'lorem' ] ) ) );
+		$restored = wp_unslash( Content::restore_table_widths( $block( [ 's3sTableWidths' => 'lorem' ] ) ) );
+
+		$this->assertSame( '<!-- wp:table --><p>"Lorem"</p><!-- /wp:table -->', $restored );
+		$this->assertSame( 'core/table', parse_blocks( $restored )[0]['blockName'] );
+
+		$this->assertSame( $void . $held, Content::hold_table_widths( $void . $block( [ 'css' => $widths ] ) ) );
 	}
 }

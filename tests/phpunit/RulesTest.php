@@ -2445,5 +2445,38 @@ class RulesTest extends WP_UnitTestCase {
 		$converter->convert_content( '[et_pb_cta]<ul><li>Lorem</li></ul>[/et_pb_cta]' );
 
 		$this->assertStringContainsString( 'not converted: list text alignment', (string) wp_json_encode( $converter->report() ) );
+
+		$converter = Converter::create();
+		$converter->convert_content( '[et_pb_slider][et_pb_slide heading="Dolor"]<ul><li>Lorem</li></ul>[/et_pb_slide][/et_pb_slider]' );
+
+		$this->assertArrayHasKey( 'not converted: list text alignment', $converter->report()['et_pb_slide'] );
+	}
+
+	/**
+	 * A text module keeps a line height of 1.7em when its Global Preset sets
+	 * a line height.
+	 *
+	 * @return void
+	 */
+	public function test_preset_line_height_is_written(): void {
+		$style = function ( string $line_height, string $attrs = '' ): array {
+			update_option(
+				'et_divi',
+				[
+					'body_font_height'       => '1.5',
+					'builder_global_presets' => (object) [
+						'et_pb_text' => (object) [
+							'default' => 'lorem',
+							'presets' => (object) [ 'lorem' => (object) [ 'settings' => (object) [ 'text_line_height' => $line_height ] ] ],
+						],
+					],
+				]
+			);
+
+			return $this->specs( '[et_pb_text ' . $attrs . ']<p>Lorem</p>[/et_pb_text]' )[0]['attributes']['style'] ?? [];
+		};
+
+		$this->assertSame( '1.7', $style( '1.7em' )['typography']['lineHeight'] );
+		$this->assertSame( '1.7', $style( '2em', 'text_line_height="1.7em"' )['typography']['lineHeight'] );
 	}
 }

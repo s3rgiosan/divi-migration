@@ -601,7 +601,14 @@ class CLI extends BaseModule {
 	 * run on the content only. Before the kses filters, `rgb()` and `rgba()`
 	 * colors in block styles become hex colors, which kses keeps. When the
 	 * filters change the markup, the post gets the note `filtered on save`,
-	 * with the tags, style properties and custom CSS that they removed.
+	 * with the tags, style properties and custom CSS that they removed. The
+	 * cell widths of Table blocks, which are custom CSS, stay for every
+	 * author.
+	 *
+	 * When a Divi global module converts into other blocks than in an earlier
+	 * run, it gets a new synced pattern. The old pattern goes to the trash,
+	 * unless someone edited it or something on the site refers to it. When
+	 * WordPress has no trash (`EMPTY_TRASH_DAYS` is 0), old patterns stay.
 	 *
 	 * A converted post gets a page template of the theme kit when its Divi
 	 * page layout (`_et_pb_page_layout`) differs from the theme's own
@@ -1494,7 +1501,9 @@ class CLI extends BaseModule {
 	 * `unchanged`. A template or template part of the theme with other
 	 * contents is `kept`. When the theme already has the kit, a template or
 	 * part that the theme does not have is `skipped`, so a file that you
-	 * removed does not come back. Pass `--templates` to copy it.
+	 * removed does not come back. Pass `--templates` to copy it. When the
+	 * theme has none of the WooCommerce templates, `--woocommerce=classic`
+	 * copies them also without `--templates`.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1616,7 +1625,7 @@ class CLI extends BaseModule {
 
 		$settings = Settings::from_options();
 
-		foreach ( [ ...$kit->instructions( $options ), ...$kit->slide_title_instructions( $settings ), ...$kit->module_size_instructions( ModuleCustomizer::from_options(), $settings ) ] as $line ) {
+		foreach ( [ ...$kit->instructions( $options, $skipped ), ...$kit->slide_title_instructions( $settings ), ...$kit->module_size_instructions( ModuleCustomizer::from_options(), $settings ) ] as $line ) {
 			WP_CLI::log( $line );
 		}
 	}

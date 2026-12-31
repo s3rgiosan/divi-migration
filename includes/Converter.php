@@ -101,6 +101,21 @@ class Converter {
 	private array $column_types = [];
 
 	/**
+	 * Column types of each row being converted, innermost last.
+	 *
+	 * @var array<int, string[]>
+	 */
+	private array $row_types = [];
+
+	/**
+	 * Whether each module being converted is the last one of its container,
+	 * innermost last.
+	 *
+	 * @var bool[]
+	 */
+	private array $last_children = [];
+
+	/**
 	 * Whether a global module becomes a synced pattern. Theme files cannot
 	 * hold a pattern ID, so `markup` turns it off.
 	 *
@@ -399,7 +414,14 @@ class Converter {
 
 		foreach ( $node->children as $index => $child ) {
 			array_push( $specs, ...$this->text_before( $node, $index ) );
-			array_push( $specs, ...$this->convert_node( $child ) );
+
+			$this->last_children[] = array_key_last( $node->children ) === $index;
+
+			try {
+				array_push( $specs, ...$this->convert_node( $child ) );
+			} finally {
+				array_pop( $this->last_children );
+			}
 		}
 
 		array_push( $specs, ...$this->text_before( $node, count( $node->children ) ) );
@@ -666,6 +688,42 @@ class Converter {
 	 */
 	public function column_types(): array {
 		return $this->column_types;
+	}
+
+	/**
+	 * Runs a conversion inside a row whose columns have these types.
+	 *
+	 * @param string[] $types   Column types of the row, in order.
+	 * @param callable $convert Conversion; returns block specs.
+	 * @return array[]
+	 */
+	public function with_row_types( array $types, callable $convert ): array {
+		$this->row_types[] = $types;
+
+		try {
+			return $convert();
+		} finally {
+			array_pop( $this->row_types );
+		}
+	}
+
+	/**
+	 * Returns the column types of the innermost row being converted, in
+	 * order. The list is empty outside a row with several columns.
+	 *
+	 * @return string[]
+	 */
+	public function row_types(): array {
+		return [] !== $this->row_types ? $this->row_types[ array_key_last( $this->row_types ) ] : [];
+	}
+
+	/**
+	 * Whether the module being converted is the last one of its container.
+	 *
+	 * @return bool
+	 */
+	public function is_last_child(): bool {
+		return [] === $this->last_children || $this->last_children[ array_key_last( $this->last_children ) ];
 	}
 
 	/**

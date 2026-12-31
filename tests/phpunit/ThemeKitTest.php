@@ -1743,4 +1743,58 @@ class ThemeKitTest extends TestCase {
 		$this->assertSame( [ '767', '479' ], $rules[1] );
 		$this->assertSame( [ '18', '16' ], $rules[2] );
 	}
+
+	/**
+	 * A theme that got the kit without WooCommerce gets the classic templates
+	 * with `--woocommerce=classic`. A template that the site removed later
+	 * does not come back.
+	 *
+	 * @return void
+	 */
+	public function test_woocommerce_templates_after_the_first_copy(): void {
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+		$this->assertFileDoesNotExist( $this->theme_dir . '/templates/single-product.html' );
+
+		wp_delete_file( $this->theme_dir . '/parts/sidebar.html' );
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'woocommerce' => 'classic' ] ) );
+		$this->assertFileExists( $this->theme_dir . '/templates/single-product.html' );
+		$this->assertFileDoesNotExist( $this->theme_dir . '/parts/sidebar.html' );
+
+		wp_delete_file( $this->theme_dir . '/templates/single-product.html' );
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'woocommerce' => 'classic' ] ) );
+		$this->assertFileDoesNotExist( $this->theme_dir . '/templates/single-product.html' );
+
+		$lines = ( new ThemeKit() )->woocommerce_instructions( [ 'woocommerce' => 'classic' ], [ 'templates/single-product.html' ] );
+
+		$this->assertStringNotContainsString( 'single-product', $lines[0] );
+		$this->assertStringContainsString( 'archive-product', $lines[0] );
+	}
+
+	/**
+	 * A copy that fails on a template can run again with all its files.
+	 *
+	 * @return void
+	 */
+	public function test_failed_copy_can_run_again(): void {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A temporary test file.
+		file_put_contents( $this->theme_dir . '/templates', 'Lorem' );
+
+		$kit     = new ThemeKit();
+		$options = $kit->options( $this->theme_dir, $this->flags() );
+		$failed  = false;
+
+		try {
+			$kit->write( $kit->plan( $options, false ) );
+		} catch ( \RuntimeException $e ) {
+			$failed = true;
+		}
+
+		$this->assertTrue( $failed );
+
+		wp_delete_file( $this->theme_dir . '/templates' );
+
+		$this->assertNotContains( 'skipped', array_column( $kit->plan( $options, false ), 'status' ) );
+	}
 }

@@ -628,6 +628,18 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 		$this->assertSame( $presets->color( '#000000' ), $style( 'custom_button="on" button_bg_color="#ffffff"' )['color']['text'] );
 		$this->assertSame( $presets->color( '#112233' ), $cta() );
 
+		update_option(
+			'et_divi',
+			[
+				'accent_color'           => '#112233',
+				'link_color'             => '#000000',
+				'all_buttons_text_color' => '#778899',
+			]
+		);
+
+		$this->assertSame( $presets->color( '#778899' ), $style( 'custom_button="on" button_bg_color="#ffffff"' )['color']['text'] );
+		$this->assertSame( $presets->color( '#778899' ), $cta() );
+
 		delete_option( 'et_divi' );
 
 		$this->assertSame( $presets->color( '#2ea3f2' ), $style( 'custom_button="on" button_bg_color="#ffffff"' )['color']['text'] );

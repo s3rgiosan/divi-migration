@@ -208,12 +208,17 @@ class Gallery extends Module implements Covered, Targeted {
 		$style = new StyleSet();
 		$this->design( $node, $style, $converter->presets, [ 'height' ], $converter );
 
-		$own     = $style->to_style();
-		$own_end = array_filter( [ $own, $own['@tablet'] ?? [], $own['@mobile'] ?? [] ], fn( array $state ) => isset( $state['spacing']['padding']['bottom'] ) );
+		if ( $is_grid ) {
+			$own    = $style->to_style();
+			$bottom = $own['spacing']['padding']['bottom'] ?? '';
+			$ends   = self::grid_end_space( $converter );
 
-		// The items leave a space at the end of the grid. A bottom padding of the module takes its place.
-		if ( $is_grid && [] === $own_end ) {
-			$style->set( [ 'spacing', 'padding', 'bottom' ], self::grid_end_space( $converter->column_types(), $converter->settings ) );
+			// The space of the last items comes on top of the module's own bottom padding.
+			foreach ( array_combine( array_keys( $ends ), [ $own, $own['@tablet'] ?? [], $own['@mobile'] ?? [] ] ) as $viewport => $state ) {
+				$ends[ $viewport ] = self::css_sum( $state['spacing']['padding']['bottom'] ?? $bottom, $ends[ $viewport ] );
+			}
+
+			$style->set( [ 'spacing', 'padding', 'bottom' ], $ends );
 		}
 
 		// The slider layout shows one image at a time, so without a carousel the images stack.
@@ -330,5 +335,19 @@ class Gallery extends Module implements Covered, Targeted {
 		}
 
 		return $source[1] . '/' . $source[2];
+	}
+
+	/**
+	 * Returns the sum of two CSS lengths. An empty or zero length does not
+	 * count.
+	 *
+	 * @param string $first  Length, or an empty string.
+	 * @param string $second Length, or an empty string.
+	 * @return string
+	 */
+	private static function css_sum( string $first, string $second ): string {
+		$lengths = array_filter( [ $first, $second ], fn( string $length ) => '' !== $length && 1 !== preg_match( '/^0(?:\.0+)?[a-z%]*$/i', $length ) );
+
+		return count( $lengths ) > 1 ? 'calc(' . implode( ' + ', $lengths ) . ')' : (string) ( reset( $lengths ) ?: $first );
 	}
 }
