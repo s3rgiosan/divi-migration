@@ -121,7 +121,7 @@ class ThemeKit {
 	 *                          `prefix`, `php-dir`, `css-dir`, `woocommerce`
 	 *                          (`classic` or `blocks`) and `map-woocommerce`
 	 *                          (the map's `woocommerce` value).
-	 * @return array{theme_dir: string, namespace: string, text_domain: string, prefix: string, php_dir: string, css_dir: string, woocommerce: string, map_woocommerce: string}
+	 * @return array{theme_dir: string, namespace: string, text_domain: string, prefix: string, php_dir: string, css_dir: string, woocommerce: string, map_woocommerce: string, add_woocommerce: bool}
 	 * @throws \InvalidArgumentException When an option is not valid.
 	 */
 	public function options( string $theme_dir, array $values ): array {
@@ -190,6 +190,7 @@ class ThemeKit {
 			'css_dir'         => self::relative_dir( (string) ( $values['css-dir'] ?? self::CSS_DIR ), 'css-dir' ),
 			'woocommerce'     => $woocommerce,
 			'map_woocommerce' => $from_map,
+			'add_woocommerce' => 'classic' === trim( (string) ( $values['woocommerce'] ?? '' ) ),
 		];
 	}
 
@@ -198,15 +199,21 @@ class ThemeKit {
 	 * `create` (new file), `unchanged` (same contents), `overwrite` (other
 	 * contents, with `$force`) or `exists` (other contents, without `$force`).
 	 * A template or template part of the theme with other contents is `kept`,
-	 * also with `$force`: the site owns it. The list also holds CSS_BUNDLE,
-	 * which has the contents of CSS_INDEX with each import in place.
+	 * also with `$force`: the site owns it. In a theme that already has the
+	 * kit, a missing template or template part is `skipped` without
+	 * `$templates`: the site removed it. The WooCommerce templates are not
+	 * `skipped` when the theme has none of them and the command asks for the
+	 * `classic` mode: the first copy can be older than WooCommerce. The list
+	 * also holds CSS_BUNDLE, which has the contents of CSS_INDEX with each
+	 * import in place.
 	 *
-	 * @param array $options Options from options().
-	 * @param bool  $force   Whether to overwrite files with other contents.
+	 * @param array $options   Options from options().
+	 * @param bool  $force     Whether to overwrite files with other contents.
+	 * @param bool  $templates Whether to copy missing templates and template parts to a theme that already has the kit.
 	 * @return array<int, array{file: string, target: string, status: string, contents: string}>
 	 * @throws \RuntimeException When a kit file cannot be read.
 	 */
-	public function plan( array $options, bool $force ): array {
+	public function plan( array $options, bool $force, bool $templates = false ): array {
 		$plan = [];
 
 		$sources = $this->sources();
@@ -227,10 +234,15 @@ class ThemeKit {
 
 		// The site edits these folders, so a copy never replaces their files.
 		$site_folders = [ self::TEMPLATES_DIR, self::PARTS_DIR, self::WOOCOMMERCE_DIR ];
+		$has_kit      = is_file( $options['theme_dir'] . '/' . $options['php_dir'] . '/Kit.php' );
+		$add_shop     = ( $options['add_woocommerce'] ?? false ) && [] === array_filter( $this->woocommerce_templates(), fn( string $file ) => file_exists( $options['theme_dir'] . '/' . $file ) );
 
 		foreach ( $files as $relative => $contents ) {
-			$target = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
-			$status = 'create';
+			$target       = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
+			$folder       = strstr( $relative, '/', true );
+			$is_site_file = in_array( $folder, $site_folders, true );
+			$is_wanted    = $templates || ( $add_shop && self::WOOCOMMERCE_DIR === $folder );
+			$status       = $has_kit && $is_site_file && ! $is_wanted ? 'skipped' : 'create';
 
 			if ( file_exists( $target ) ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
@@ -238,7 +250,7 @@ class ThemeKit {
 
 				if ( $current === $contents ) {
 					$status = 'unchanged';
-				} elseif ( in_array( strstr( $relative, '/', true ), $site_folders, true ) ) {
+				} elseif ( $is_site_file ) {
 					$status = 'kept';
 				} else {
 					$status = $force && is_file( $target ) ? 'overwrite' : 'exists';
@@ -258,12 +270,16 @@ class ThemeKit {
 
 	/**
 	 * Writes the files of a plan whose status is `create` or `overwrite`.
+	 * Kit.php goes last: it marks a theme that has the kit, so a copy that
+	 * fails can run again with all its files.
 	 *
 	 * @param array $plan Plan from plan().
 	 * @return void
 	 * @throws \RuntimeException When a folder or a file cannot be written.
 	 */
 	public function write( array $plan ): void {
+		usort( $plan, fn( array $a, array $b ) => ( 'Kit.php' === basename( $a['target'] ) ) <=> ( 'Kit.php' === basename( $b['target'] ) ) );
+
 		foreach ( $plan as $row ) {
 			if ( ! in_array( $row['status'], [ 'create', 'overwrite' ], true ) ) {
 				continue;
@@ -285,10 +301,11 @@ class ThemeKit {
 	/**
 	 * Returns the lines that tell what the theme must add to load the kit.
 	 *
-	 * @param array $options Options from options().
+	 * @param array    $options Options from options().
+	 * @param string[] $skipped Files of the plan that the copy skipped, relative to the theme.
 	 * @return string[]
 	 */
-	public function instructions( array $options ): array {
+	public function instructions( array $options, array $skipped = [] ): array {
 		$class  = '\\' . $options['namespace'] . '\\' . self::NAMESPACE_TOKEN . '\\Kit';
 		$css    = $this->target_path( self::CSS_INDEX, $options );
 		$bundle = $this->target_path( self::CSS_BUNDLE, $options );
@@ -310,7 +327,7 @@ class ThemeKit {
 			"\tcustomTemplates and templateParts for the page templates and parts.",
 			"\tSet settings.custom.kit to the Divi site's values: spacing caps from content_width, gutter, sidebar width, tablet and phone body sizes.",
 			'Replace parts/sidebar.html with the blocks of the sidebar-1 widget area, and parts/post-header.html and parts/post-comments.html with the blocks of the site\'s single template.',
-			...$this->woocommerce_instructions( $options ),
+			...$this->woocommerce_instructions( $options, $skipped ),
 		];
 	}
 
@@ -388,15 +405,21 @@ class ThemeKit {
 	 * `woocommerce/legacy-template` block are listed: they render the classic
 	 * templates until someone deletes them.
 	 *
-	 * @param array $options Options from options().
+	 * @param array    $options Options from options().
+	 * @param string[] $skipped Files of the plan that the copy skipped, relative to the theme.
 	 * @return string[]
 	 */
-	public function woocommerce_instructions( array $options ): array {
-		$mode = $options['woocommerce'] ?? 'none';
+	public function woocommerce_instructions( array $options, array $skipped = [] ): array {
+		$mode      = $options['woocommerce'] ?? 'none';
+		$templates = array_diff( $this->woocommerce_templates(), $skipped );
+
+		if ( 'classic' === $mode && [] === $templates ) {
+			return [ 'WooCommerce: the theme has no classic template, so WooCommerce\'s block templates render. Pass --woocommerce=classic to copy the classic templates.' ];
+		}
 
 		if ( 'classic' === $mode ) {
 			return [
-				sprintf( 'WooCommerce: classic templates. %s hold the woocommerce/legacy-template block, which renders WooCommerce\'s classic templates. A template the theme already has with other contents is kept. Cart, checkout and account pages keep their shortcodes.', implode( ', ', $this->woocommerce_templates() ) ),
+				sprintf( 'WooCommerce: classic templates. %s hold the woocommerce/legacy-template block, which renders WooCommerce\'s classic templates. A template the theme already has with other contents is kept. Cart, checkout and account pages keep their shortcodes.', implode( ', ', $templates ) ),
 			];
 		}
 

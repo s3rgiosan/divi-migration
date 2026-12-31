@@ -601,7 +601,14 @@ class CLI extends BaseModule {
 	 * run on the content only. Before the kses filters, `rgb()` and `rgba()`
 	 * colors in block styles become hex colors, which kses keeps. When the
 	 * filters change the markup, the post gets the note `filtered on save`,
-	 * with the tags, style properties and custom CSS that they removed.
+	 * with the tags, style properties and custom CSS that they removed. The
+	 * cell widths of Table blocks, which are custom CSS, stay for every
+	 * author.
+	 *
+	 * When a Divi global module converts into other blocks than in an earlier
+	 * run, it gets a new synced pattern. The old pattern goes to the trash,
+	 * unless someone edited it or something on the site refers to it. When
+	 * WordPress has no trash (`EMPTY_TRASH_DAYS` is 0), old patterns stay.
 	 *
 	 * A converted post gets a page template of the theme kit when its Divi
 	 * page layout (`_et_pb_page_layout`) differs from the theme's own
@@ -717,6 +724,8 @@ class CLI extends BaseModule {
 			( new FailedEmbeds() )->listen();
 		}
 
+		SyncedPatterns::reset_used();
+
 		$rows   = [];
 		$counts = [
 			'converted' => 0,
@@ -758,6 +767,9 @@ class CLI extends BaseModule {
 
 				$rows[] = $row;
 			}
+
+			// The trash saves each pattern again, so it runs without the save filters too.
+			$old_patterns = $dry_run ? [] : SyncedPatterns::trash_unused();
 		} finally {
 			$this->restore_save_filters();
 		}
@@ -765,6 +777,10 @@ class CLI extends BaseModule {
 		WP_CLI\Utils\format_items( $assoc_args['format'], $rows, [ 'ID', 'post_type', 'title', 'status', 'fallback', 'missing', 'notes' ] );
 
 		$this->warn_no_block_editor( $rows );
+
+		if ( [] !== $old_patterns ) {
+			WP_CLI::warning( sprintf( 'Moved old synced patterns of global modules to the trash, because no content uses them: %s.', implode( ', ', $old_patterns ) ) );
+		}
 
 		if ( 'divi' === ( $map->settings['excerpts'] ?? 'keep' ) && 'table' === $assoc_args['format'] ) {
 			$outcomes = array_count_values( array_filter( array_column( $rows, 'excerpt' ) ) );
@@ -1482,8 +1498,12 @@ class CLI extends BaseModule {
 	 *
 	 * The command stops without writing when a file exists with other
 	 * contents, unless `--force` is passed. A file with the same contents is
-	 * `unchanged`. A WooCommerce template of the theme with other contents is
-	 * `kept`.
+	 * `unchanged`. A template or template part of the theme with other
+	 * contents is `kept`. When the theme already has the kit, a template or
+	 * part that the theme does not have is `skipped`, so a file that you
+	 * removed does not come back. Pass `--templates` to copy it. When the
+	 * theme has none of the WooCommerce templates, `--woocommerce=classic`
+	 * copies them also without `--templates`.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1526,7 +1546,10 @@ class CLI extends BaseModule {
 	 * : List the files and what would happen to each. Write nothing.
 	 *
 	 * [--force]
-	 * : Overwrite files that exist with other contents. The theme's own templates and template parts are not overwritten: delete a file to get the kit's copy.
+	 * : Overwrite files that exist with other contents. The theme's own templates and template parts are not overwritten: delete a file and pass `--templates` to get the kit's copy.
+	 *
+	 * [--templates]
+	 * : Also copy the templates and template parts that a theme with the kit does not have.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -1551,7 +1574,7 @@ class CLI extends BaseModule {
 
 		try {
 			$options = $kit->options( (string) $args[0], $values );
-			$plan    = $kit->plan( $options, $force );
+			$plan    = $kit->plan( $options, $force, self::flag( $assoc_args, 'templates' ) );
 		} catch ( \InvalidArgumentException | \RuntimeException $e ) {
 			WP_CLI::error( $e->getMessage() );
 		}
@@ -1565,7 +1588,13 @@ class CLI extends BaseModule {
 		$kept = array_column( array_filter( $plan, fn( array $row ) => 'kept' === $row['status'] ), 'file' );
 
 		if ( [] !== $kept ) {
-			WP_CLI::warning( sprintf( 'These theme templates and parts differ from the kit and stay as they are: %s. To get the copy of the kit, delete the file and run the command again.', implode( ', ', $kept ) ) );
+			WP_CLI::warning( sprintf( 'These theme templates and parts differ from the kit and stay as they are: %s. To get the copy of the kit, delete the file and run the command again with --templates.', implode( ', ', $kept ) ) );
+		}
+
+		$skipped = array_column( array_filter( $plan, fn( array $row ) => 'skipped' === $row['status'] ), 'file' );
+
+		if ( [] !== $skipped ) {
+			WP_CLI::warning( sprintf( 'The theme has the kit, but not these templates and parts of the kit: %s. Pass --templates to copy them.', implode( ', ', $skipped ) ) );
 		}
 
 		$conflicts = array_column( array_filter( $plan, fn( array $row ) => 'exists' === $row['status'] ), 'file' );
@@ -1596,7 +1625,7 @@ class CLI extends BaseModule {
 
 		$settings = Settings::from_options();
 
-		foreach ( [ ...$kit->instructions( $options ), ...$kit->slide_title_instructions( $settings ), ...$kit->module_size_instructions( ModuleCustomizer::from_options(), $settings ) ] as $line ) {
+		foreach ( [ ...$kit->instructions( $options, $skipped ), ...$kit->slide_title_instructions( $settings ), ...$kit->module_size_instructions( ModuleCustomizer::from_options(), $settings ) ] as $line ) {
 			WP_CLI::log( $line );
 		}
 	}
@@ -2155,6 +2184,8 @@ class CLI extends BaseModule {
 	private function remove_save_filters(): void {
 		kses_remove_filters();
 		remove_filter( 'content_save_pre', [ Content::class, 'hex_colors_slashed' ], 7 );
+		remove_filter( 'content_save_pre', [ Content::class, 'hold_table_widths' ], 7 );
+		remove_filter( 'content_save_pre', [ Content::class, 'restore_table_widths' ], 11 );
 		remove_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
 		remove_filter( 'content_filtered_save_pre', 'wp_strip_custom_css_from_blocks', 8 );
 	}

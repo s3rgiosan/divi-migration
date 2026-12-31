@@ -1104,10 +1104,71 @@ class ConvertTest extends TestCase {
 
 		$this->assertSame( '', Content::filter_note( $markup, $markup ) );
 		$this->assertSame( '', Content::filter_note( '<p style="color:rgb(0, 0, 0)">Lorem</p>', '<p style="color:#000000">Lorem</p>' ) );
+		$this->assertSame( '', Content::filter_note( '<img src="a.jpg" alt="" /><br/><hr />', '<img src="a.jpg" alt=""><br><hr>' ) );
 		$this->assertSame( 'filtered on save', Content::filter_note( 'Lorem', 'Ipsum' ) );
 		$this->assertSame(
 			'filtered on save: removed <iframe> (2), style display, block custom CSS',
 			Content::filter_note( $markup, '<!-- wp:group --><div style="color:#fff"></div><!-- /wp:group -->' )
 		);
+	}
+
+	/**
+	 * The cell widths of a table stay for an author without `edit_css` and
+	 * `unfiltered_html`, and other custom CSS goes.
+	 *
+	 * @return void
+	 */
+	public function test_convert_keeps_table_widths_for_author_without_edit_css(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$table  = '<table><tbody><tr><td style="width: 25%;">Lorem &amp; "ipsum"</td><td style="width: 75%;">Dolor</td></tr></tbody></table>';
+		$id     = $this->insert_post( $this->divi_page( '[et_pb_text]' . $table . '[/et_pb_text]' ), $author );
+
+		$this->assertFalse( user_can( $author, 'edit_css' ) );
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$blocks = parse_blocks( $this->stored_content( $id ) );
+		$find   = function ( array $blocks ) use ( &$find ): ?array {
+			foreach ( $blocks as $block ) {
+				$found = 'core/table' === $block['blockName'] ? $block : $find( $block['innerBlocks'] );
+
+				if ( null !== $found ) {
+					return $found;
+				}
+			}
+
+			return null;
+		};
+
+		$this->assertSame( [ 'css' => "& tr > :nth-child(1){width: 25%;}\n& tr > :nth-child(2){width: 75%;}" ], $find( $blocks )['attrs']['style'] );
+		$this->assertStringNotContainsString( 'filtered on save', $this->row( $id )['notes'] );
+		$this->assertFalse( has_filter( 'content_save_pre', [ Content::class, 'hold_table_widths' ] ) );
+		$this->assertFalse( has_filter( 'content_save_pre', [ Content::class, 'restore_table_widths' ] ) );
+	}
+
+	/**
+	 * Only the custom CSS that sets cell widths passes the save filters.
+	 *
+	 * @return void
+	 */
+	public function test_other_table_css_does_not_pass_the_filters(): void {
+		$widths = "& tbody > tr:nth-child(2) > :nth-child(1){width: 1.5em;}\n& tbody > tr:nth-child(2) > :nth-child(2){width: 20px;}";
+		$block  = fn( array $style ) => wp_slash( '<!-- wp:table ' . serialize_block_attributes( [ 'style' => $style ] ) . ' --><p>"Lorem"</p><!-- /wp:table -->' );
+		$held   = Content::hold_table_widths( $block( [ 'css' => $widths ] ) );
+		$void   = wp_slash( '<!-- wp:table {"className":"lorem"} /-->' );
+
+		$this->assertStringNotContainsString( 'css', $held );
+		$this->assertSame( $block( [ 'css' => $widths ] ), Content::restore_table_widths( $held ) );
+
+		foreach ( [ 'color: red;', $widths . "\ncolor: red;", $widths . "\n", '& tr > :nth-child(1){width: 5px;background: url(//example.com);}' ] as $css ) {
+			$this->assertSame( $block( [ 'css' => $css ] ), Content::hold_table_widths( $block( [ 'css' => $css ] ) ) );
+			$this->assertStringNotContainsString( 'css', Content::restore_table_widths( $block( [ 's3sTableWidths' => bin2hex( $css ) ] ) ) );
+		}
+
+		$restored = wp_unslash( Content::restore_table_widths( $block( [ 's3sTableWidths' => 'lorem' ] ) ) );
+
+		$this->assertSame( '<!-- wp:table --><p>"Lorem"</p><!-- /wp:table -->', $restored );
+		$this->assertSame( 'core/table', parse_blocks( $restored )[0]['blockName'] );
+
+		$this->assertSame( $void . $held, Content::hold_table_widths( $void . $block( [ 'css' => $widths ] ) ) );
 	}
 }

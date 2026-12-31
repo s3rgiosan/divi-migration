@@ -259,6 +259,7 @@ class Row extends Module implements Covered {
 	public function columns( Node $node, Converter $converter, string $gap = '' ): array {
 		$columns = array_values( array_filter( $node->children, fn( Node $child ) => str_starts_with( $child->tag, 'et_pb_column' ) ) );
 		$gap     = '' === $gap ? $converter->settings->gutter( 0 ) : $gap;
+		$types   = str_starts_with( $node->tag, 'et_pb_row' ) ? array_map( fn( Node $column ) => $column->attr( 'type', '4_4' ), $columns ) : [];
 		$specs   = [];
 
 		foreach ( $columns as $index => $column ) {
@@ -266,7 +267,10 @@ class Row extends Module implements Covered {
 			$width    = round( $fraction * ( 100 + (float) $gap ) - (float) $gap, 4 ) . '%';
 			$padding  = $this->legacy_column_padding( $node, $index + 1 );
 
-			$column_specs = $converter->with_module_gap( self::module_gap( $gap, (float) $width ), fn() => $converter->convert_node( $column ) );
+			$column_specs = $converter->with_row_types(
+				$types,
+				fn() => $converter->with_module_gap( self::module_gap( $gap, (float) $width ), fn() => $converter->convert_node( $column ) )
+			);
 
 			foreach ( $column_specs as &$spec ) {
 				if ( 'core/column' === ( $spec['name'] ?? '' ) ) {

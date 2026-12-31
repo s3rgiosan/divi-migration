@@ -50,8 +50,9 @@ class CallToAction extends Module implements Covered {
 		if ( '' !== $body ) {
 			$body_style = new StyleSet();
 			$this->typography( $node, 'body', $body_style, $presets );
-			$body_style->set_value( [ 'typography', 'textAlign' ], $align );
-			$inner[] = Spec::raw( wpautop( $body ), [ 'core/paragraph' => $this->with_text_shadow( $node, 'body', [ 'style' => $body_style->to_style() ], $presets ) ] );
+
+			$paragraph = $this->with_text_shadow( $node, 'body', array_filter( [ 'style' => $body_style->to_style() ] ), $presets );
+			$inner[]   = Spec::raw( wpautop( $body ), $this->text_block_attributes( $node, $body, $align, $converter, $paragraph ) );
 		}
 
 		$buttons = $this->button_block( $node, 'button', $node->attr( 'button_text' ), $node->attr( 'button_url' ), $converter, $align );

@@ -140,3 +140,97 @@ test( 'portfolio filter links are joined buttons, two per row on phones', async 
 		assert.equal( await style( page, 'li:last-child a', 'borderBottomRightRadius' ), 1 === rows ? '3px' : '0px' );
 	}
 } );
+
+test( 'project titles in a blog list and a blog grid have the blog sizes on phones', async ( t ) => {
+	const titles = ( template ) => query( '', template ).replace( 'type-post', 'type-project' );
+
+	for ( const [ template, size ] of [ [ 'is-divi-post-list', '16px' ], [ 'is-divi-blog-grid is-layout-grid', '16px' ], [ 'is-layout-grid', '18px' ] ] ) {
+		const page = await render( t, titles( template ), 390 );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, 'h2', 'fontSize' ), size, template );
+	}
+} );
+
+test( 'a column of a specialty section without inner rows has padding on desktops', async ( t ) => {
+	const html = '<div class="wp-block-columns is-style-row is-divi-specialty-row"><div class="wp-block-column side" style="width:400px">Lorem</div><div class="wp-block-column main" style="width:800px"><div class="wp-block-columns is-style-row-inner"><div class="wp-block-column nested">Ipsum</div></div></div></div>';
+
+	for ( const [ width, padding ] of [ [ 1400, 39.97 ], [ 900, 0 ] ] ) {
+		const page = await render( t, html, width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.ok( Math.abs( parseFloat( await style( page, '.side', 'paddingTop' ) ) - padding ) < 0.1, `${ width }px` );
+		assert.equal( await style( page, '.main', 'paddingTop' ), '0px' );
+		assert.equal( await style( page, '.nested', 'paddingTop' ), '0px' );
+	}
+} );
+
+test( 'a sized specialty row gives the padding to its columns, and the CSS of a column wins', async ( t ) => {
+	const html = '<style>:root :where(.own) { padding-top: 0; }</style><div class="wp-block-group is-divi-specialty-row"><div class="wp-block-columns" style="width:1000px"><div class="wp-block-column side">Lorem</div><div class="wp-block-column own">Ipsum</div></div></div>';
+	const page = await render( t, html, 1400 );
+
+	if ( ! page ) {
+		return;
+	}
+
+	assert.ok( Math.abs( parseFloat( await style( page, '.side', 'paddingTop' ) ) - 28.55 ) < 0.1 );
+	assert.equal( await style( page, '.own', 'paddingTop' ), '0px' );
+} );
+
+test( 'a gallery title has 10px between it and the caption on tablets and phones', async ( t ) => {
+	const html = '<figure class="wp-block-gallery has-nested-images"><figure class="wp-block-image"><figcaption><strong>Lorem</strong><br><span>Ipsum</span></figcaption></figure></figure>';
+
+	for ( const [ width, display, end ] of [ [ 1400, 'inline', '' ], [ 800, 'block', '' ], [ 600, 'block', '9.5%' ], [ 390, 'block', '' ] ] ) {
+		const page = await render( t, html, width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, 'strong', 'display' ), display, `${ width }px` );
+		assert.equal( await page.locator( '.wp-block-gallery' ).evaluate( ( element ) => window.getComputedStyle( element ).getPropertyValue( '--divi-gallery-end-space' ) ), end, `${ width }px` );
+
+		if ( 'block' === display ) {
+			const title = await page.locator( 'strong' ).boundingBox();
+			const text = await page.locator( 'figcaption' ).boundingBox();
+
+			// The title has one line of 21.6px and 10px below it, and the caption one line of 23.8px.
+			assert.ok( Math.abs( title.height - 31.6 ) < 0.5, `${ width }px` );
+			assert.ok( Math.abs( text.height - 65.4 ) < 0.5, `${ width }px` );
+		}
+	}
+} );
+
+test( 'the slider arrows are at the edge of the slider on phones', async ( t ) => {
+	const html = '<div class="wp-block-outstand-carousel"><div class="wp-block-outstand-carousel-navigation">Lorem</div></div>';
+
+	for ( const [ width, padding ] of [ [ 1400, '22px' ], [ 390, '0px' ] ] ) {
+		const page = await render( t, html, width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, '.wp-block-outstand-carousel-navigation', 'paddingLeft' ), padding, `${ width }px` );
+	}
+} );
+
+test( 'a gallery title has 10px below it on tablets and phones, without a caption', async ( t ) => {
+	const caption = ( html ) => `<figure class="wp-block-gallery has-nested-images"><figure class="wp-block-image"><figcaption>${ html }</figcaption></figure></figure>`;
+
+	for ( const [ width, html, padding ] of [ [ 1400, '<strong>Lorem</strong>', '0px' ], [ 390, '<strong>Lorem</strong>', '10px' ], [ 390, '<strong>Lorem</strong><br>Ipsum', '0px' ] ] ) {
+		const page = await render( t, caption( html ), width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, 'figcaption', 'paddingBottom' ), padding, `${ width }px ${ html }` );
+	}
+} );

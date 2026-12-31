@@ -195,9 +195,10 @@ class GlobalsTest extends TestCase {
 
 		$patterns = SyncedPatterns::find_all( $layout );
 
-		$this->assertCount( 2, $patterns );
+		$this->assertCount( 1, $patterns );
+		$this->assertNotContains( $old, $patterns );
 
-		$new = array_values( array_diff( $patterns, [ $old ] ) )[0];
+		$new = $patterns[0];
 
 		$this->assertSame( 'Lorem layout (2)', get_the_title( $new ) );
 		$this->assertStringContainsString( sprintf( '<!-- wp:block {"ref":%d} /-->', $new ), $this->stored_content( $id ) );
@@ -302,5 +303,87 @@ class GlobalsTest extends TestCase {
 
 		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
 		$this->assertSame( "Lorem's layout", get_post_field( 'post_title', SyncedPatterns::find_all( $layout )[0], 'raw' ) );
+	}
+
+	/**
+	 * A run that makes a new pattern of a global module moves the old one to
+	 * the trash, also when only another old pattern refers to it. An edited
+	 * pattern and a pattern that other content uses stay.
+	 *
+	 * @return void
+	 */
+	public function test_old_patterns_go_to_the_trash(): void {
+		$layout  = $this->layout();
+		$markup  = fn( string $text ) => "<!-- wp:paragraph --><p>{$text}</p><!-- /wp:paragraph -->";
+		$old     = SyncedPatterns::ref( $layout, $markup( 'Old.' ) );
+		$outer   = SyncedPatterns::ref( $layout, sprintf( '<!-- wp:block {"ref":%d} /-->', $old ) );
+		$edited  = SyncedPatterns::ref( $layout, $markup( 'Edited.' ) );
+		$in_use  = SyncedPatterns::ref( $layout, $markup( 'In use.' ) );
+		$widget  = SyncedPatterns::ref( $layout, $markup( 'In a widget.' ) );
+		$meta    = SyncedPatterns::ref( $layout, $markup( 'In post meta.' ) );
+		$theme   = SyncedPatterns::ref( $layout, $markup( 'In a theme.' ) );
+		$id      = $this->insert_post( $this->page( $layout ) );
+		$dry_run = fn() => $this->convert( [ $id ], [ 'dry-run' => true ] );
+
+		$this->set_post_fields( $edited, [ 'post_content' => $markup( 'Edited by hand.' ) ] );
+		$this->insert_post( sprintf( '<!-- wp:block {"ref":%d} /-->', $in_use ) );
+		// The ID of the old pattern is the start of this ID.
+		$this->insert_post( sprintf( '<!-- wp:block {"ref":%d1} /-->', $old ) );
+		update_option( 'widget_block', [ 2 => [ 'content' => sprintf( '<!-- wp:block {"ref":%d} /-->', $widget ) ] ] );
+
+		update_post_meta( $edited, 'lorem', wp_slash( (string) wp_json_encode( [ 'content' => sprintf( '<!-- wp:block {"ref":%d} /-->', $meta ) ] ) ) );
+
+		$themes = get_temp_dir() . 'divi-migration-themes-' . wp_generate_password( 8, false );
+
+		wp_mkdir_p( $themes . '/lorem/parts' );
+		wp_mkdir_p( $themes . '/lorem/templates' );
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary test files.
+		file_put_contents( $themes . '/lorem/style.css', "/*\nTheme Name: Lorem\n*/" );
+		file_put_contents( $themes . '/lorem/templates/index.html', 'Lorem' );
+		file_put_contents( $themes . '/lorem/parts/ipsum.html', sprintf( '<!-- wp:block {"ref":%d} /-->', $theme ) );
+		// phpcs:enable
+		register_theme_directory( $themes );
+		wp_clean_themes_cache();
+
+		$dry_run();
+		$this->assertSame( 'publish', get_post_status( $old ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$this->assertSame( [ 'trash', 'trash' ], [ get_post_status( $old ), get_post_status( $outer ) ] );
+		$this->assertSame( [ 'publish', 'publish', 'publish', 'publish', 'publish' ], array_map( 'get_post_status', [ $edited, $in_use, $widget, $meta, $theme ] ) );
+		$this->assertCount( 6, SyncedPatterns::find_all( $layout ) );
+		$this->assertCount( 1, preg_grep( '/^Moved old synced patterns of global modules to the trash/', $this->messages( 'warning' ) ) );
+	}
+
+	/**
+	 * A pattern that was saved without the cell widths of its table gets them
+	 * back when a run uses it again. An edited pattern stays as it is.
+	 *
+	 * @return void
+	 */
+	public function test_pattern_without_table_widths_is_saved_again(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$layout = $this->layout();
+		$markup = '<!-- wp:table {"style":{"css":"\u0026 tr \u003e :nth-child(1){width: 25%;}"}} --><figure class="wp-block-table"><table><tbody><tr><td>Lorem</td></tr></tbody></table></figure><!-- /wp:table -->';
+
+		$this->set_post_fields( $layout, [ 'post_author' => $author ] );
+
+		$id    = SyncedPatterns::ref( $layout, $markup );
+		$saved = get_post_field( 'post_content', $id, 'raw' );
+		$old   = str_replace( ' {"style":{"css":"\u0026 tr \u003e :nth-child(1){width: 25%;}"}}', '', $markup );
+
+		$this->assertStringContainsString( 'width: 25%', $saved );
+
+		foreach ( [
+			$old                                  => $saved,
+			str_replace( 'Lorem', 'Ipsum', $old ) => str_replace( 'Lorem', 'Ipsum', $old ),
+		] as $content => $expected ) {
+			delete_post_meta( $id, SyncedPatterns::SAVED_HASH_META );
+			$this->set_post_fields( $id, [ 'post_content' => $content ] );
+
+			$this->assertSame( $id, SyncedPatterns::ref( $layout, $markup ) );
+			$this->assertSame( $expected, get_post_field( 'post_content', $id, 'raw' ) );
+		}
 	}
 }

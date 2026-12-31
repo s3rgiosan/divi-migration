@@ -85,7 +85,10 @@ class ModulePresets {
 		}
 
 		if ( 'root' !== $node->tag ) {
-			$node->attrs = array_merge( $this->settings( $node, $container ), $node->attrs );
+			$settings = $this->settings( $node, $container );
+
+			$node->preset_settings = array_keys( $settings );
+			$node->attrs           = array_merge( $settings, $node->attrs );
 		}
 
 		foreach ( $node->children as $child ) {

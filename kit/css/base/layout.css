@@ -199,4 +199,13 @@
 		padding-top: 5.82%;
 		padding-bottom: 5.82%;
 	}
+
+	/*
+	 * A column of the specialty row without inner rows has its own padding.
+	 * The padding and the custom CSS of the block win over it.
+	 */
+	:where(:is(.wp-block-columns.is-divi-specialty-row, .is-divi-specialty-row > .wp-block-columns) > .wp-block-column:not(:has(> .is-style-row-inner))) {
+		padding-top: 2.855%;
+		padding-bottom: 2.855%;
+	}
 }

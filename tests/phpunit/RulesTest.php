@@ -2357,7 +2357,8 @@ class RulesTest extends WP_UnitTestCase {
 		update_option( 'et_divi', [ 'body_font_height' => '1.5' ] );
 
 		$this->assertSame( [], $style( 'text_line_height="1.5em"' ) );
-		$this->assertSame( '1.7', $style( 'text_line_height="1.7em"' )['typography']['lineHeight'] );
+		$this->assertSame( [], $style( 'text_line_height="1.7em"' ) );
+		$this->assertSame( '1.6', $style( 'text_line_height="1.6em"' )['typography']['lineHeight'] );
 	}
 
 	/**
@@ -2415,5 +2416,67 @@ class RulesTest extends WP_UnitTestCase {
 		$converter->convert_content( '[et_pb_slider][et_pb_slide heading="Lorem"]Ipsum[/et_pb_slide][/et_pb_slider]' );
 
 		$this->assertSame( 1, $converter->report()['et_pb_slider']['slides stacked: no carousel block'] );
+	}
+
+	/**
+	 * The headings in the text of a module take its text alignment, as the
+	 * paragraphs do. The report notes a list in centered text.
+	 *
+	 * @return void
+	 */
+	public function test_headings_in_module_text_take_its_alignment(): void {
+		$body = '<h3>Lorem</h3><p>Ipsum</p>';
+
+		foreach ( [
+			'[et_pb_cta button_text="Lorem" button_url="#"]%s[/et_pb_cta]',
+			'[et_pb_blurb text_orientation="center"]%s[/et_pb_blurb]',
+			'[et_pb_fullwidth_header text_orientation="center"]%s[/et_pb_fullwidth_header]',
+			'[et_pb_team_member text_orientation="center"]%s[/et_pb_team_member]',
+			'[et_pb_slider][et_pb_slide heading="Dolor"]%s[/et_pb_slide][/et_pb_slider]',
+		] as $module ) {
+			$converter = Converter::create();
+			$markup    = $converter->serializer()->serialize( $converter->convert_content( sprintf( $module, $body ) ) );
+
+			$this->assertMatchesRegularExpression( '/<h3 class="[^"]*has-text-align-center[^"]*">Lorem/', $markup, $module );
+			$this->assertMatchesRegularExpression( '/<p class="[^"]*has-text-align-center[^"]*">Ipsum/', $markup, $module );
+		}
+
+		$converter = Converter::create();
+		$converter->convert_content( '[et_pb_cta]<ul><li>Lorem</li></ul>[/et_pb_cta]' );
+
+		$this->assertStringContainsString( 'not converted: list text alignment', (string) wp_json_encode( $converter->report() ) );
+
+		$converter = Converter::create();
+		$converter->convert_content( '[et_pb_slider][et_pb_slide heading="Dolor"]<ul><li>Lorem</li></ul>[/et_pb_slide][/et_pb_slider]' );
+
+		$this->assertArrayHasKey( 'not converted: list text alignment', $converter->report()['et_pb_slide'] );
+	}
+
+	/**
+	 * A text module keeps a line height of 1.7em when its Global Preset sets
+	 * a line height.
+	 *
+	 * @return void
+	 */
+	public function test_preset_line_height_is_written(): void {
+		$style = function ( string $line_height, string $attrs = '' ): array {
+			update_option(
+				'et_divi',
+				[
+					'body_font_height'       => '1.5',
+					'builder_global_presets' => (object) [
+						'et_pb_text' => (object) [
+							'default' => 'lorem',
+							'presets' => (object) [ 'lorem' => (object) [ 'settings' => (object) [ 'text_line_height' => $line_height ] ] ],
+						],
+					],
+				]
+			);
+
+			return $this->specs( '[et_pb_text ' . $attrs . ']<p>Lorem</p>[/et_pb_text]' )[0]['attributes']['style'] ?? [];
+		};
+
+		$this->assertSame( '1.7', $style( '1.7em' )['typography']['lineHeight'] );
+		$this->assertSame( '1.7', $style( '2em', 'text_line_height="1.7em"' )['typography']['lineHeight'] );
 	}
 }

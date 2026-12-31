@@ -593,8 +593,9 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A custom button with a background and no text color has Divi's accent
-	 * color as its text color on a light layout. The underline of the button
+	 * A custom button with a background and no text color has Divi's link
+	 * color as its text color on a light layout: the link color option, else
+	 * the accent color, else Divi's default. The underline of the button
 	 * font carries over.
 	 *
 	 * @return void
@@ -613,5 +614,55 @@ class ButtonCodePostTitleRuleTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'text', $style( 'custom_button="on" button_bg_color="#ffffff" background_layout="dark"' )['color'] );
 		$this->assertArrayNotHasKey( 'color', $style( 'custom_button="on" button_border_width="1px"' ) );
 		$this->assertSame( [], $style( 'button_bg_color="#ffffff"' ) );
+
+		$cta = fn() => $this->find_block( $this->specs( '[et_pb_cta title="Lorem" button_text="Lorem" button_url="#" background_layout="light" custom_button="on" button_bg_color="#ffffff"][/et_pb_cta]' ), 'core/button' )['attributes']['style']['color']['text'];
+
+		update_option(
+			'et_divi',
+			[
+				'accent_color' => '#112233',
+				'link_color'   => '#000000',
+			]
+		);
+
+		$this->assertSame( $presets->color( '#000000' ), $style( 'custom_button="on" button_bg_color="#ffffff"' )['color']['text'] );
+		$this->assertSame( $presets->color( '#112233' ), $cta() );
+
+		update_option(
+			'et_divi',
+			[
+				'accent_color'           => '#112233',
+				'link_color'             => '#000000',
+				'all_buttons_text_color' => '#778899',
+			]
+		);
+
+		$this->assertSame( $presets->color( '#778899' ), $style( 'custom_button="on" button_bg_color="#ffffff"' )['color']['text'] );
+		$this->assertSame( $presets->color( '#778899' ), $cta() );
+
+		delete_option( 'et_divi' );
+
+		$this->assertSame( $presets->color( '#2ea3f2' ), $style( 'custom_button="on" button_bg_color="#ffffff"' )['color']['text'] );
+		$this->assertSame( $presets->color( '#2ea3f2' ), $cta() );
+	}
+
+	/**
+	 * A button whose icon always shows has Divi's padding for the icon, on
+	 * each side without a padding of its own.
+	 *
+	 * @return void
+	 */
+	public function test_button_with_visible_icon_keeps_the_icon_padding(): void {
+		$padding = fn( string $attrs ) => $this->find_block( $this->specs( '[et_pb_button button_text="Lorem" button_url="#" custom_button="on" ' . $attrs . '][/et_pb_button]' ), 'core/button' )['attributes']['style']['spacing']['padding'] ?? [];
+
+		$left  = $padding( 'button_on_hover="off" button_icon_placement="left"' );
+		$right = $padding( 'button_on_hover="off"' );
+		$own   = $padding( 'button_on_hover="off" custom_padding="||5px|40px|false|false"' );
+
+		$this->assertSame( [ '2em', '0.7em' ], [ $left['left'], $left['right'] ] );
+		$this->assertSame( [ '0.7em', '2em' ], [ $right['left'], $right['right'] ] );
+		$this->assertSame( [ '40px', '2em', '5px' ], [ $own['left'], $own['right'], $own['bottom'] ] );
+		$this->assertSame( [], $padding( 'button_icon_placement="left"' ) );
+		$this->assertSame( [], $padding( 'button_on_hover="off" button_use_icon="off"' ) );
 	}
 }

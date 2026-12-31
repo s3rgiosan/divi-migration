@@ -64,10 +64,13 @@
 	}
 }
 
-/* These h2 titles are 18px on phones, in a grid and in a list. */
+/*
+ * These h2 titles are 18px on phones, in a grid and in a list. The titles of
+ * projects in a blog's list or grid have the blog's sizes.
+ */
 @media (max-width: 767px) {
 
-	.wp-block-post-template > .type-project h2.wp-block-post-title,
+	.wp-block-post-template:not(:where(.is-divi-post-list, .is-divi-blog-grid)) > .type-project h2.wp-block-post-title,
 	.wp-block-post-template.is-divi-portfolio > * h2.wp-block-post-title {
 		font-size: 18px;
 	}

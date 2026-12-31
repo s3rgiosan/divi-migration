@@ -450,4 +450,17 @@ class VideoRuleTest extends WP_UnitTestCase {
 
 		$this->assertSame( [], $this->variants( 'src="https://example.com/lorem.mp4" src_tablet="" src_phone="" src_last_edited="on|phone" disabled_on="on|off|on"' ) );
 	}
+
+	/**
+	 * A URL with HTML entities between its parameters is decoded.
+	 *
+	 * @return void
+	 */
+	public function test_source_url_is_decoded(): void {
+		$url = fn( string $src ) => $this->specs( $src )[0]['attributes'];
+
+		$this->assertSame( 'https://www.youtube.com/watch?v=abc123&t=42', $url( 'https://www.youtube.com/watch?v=abc123&amp;t=42' )['url'] );
+		$this->assertSame( 'https://www.youtube.com/watch?v=abc123&t=42', $url( 'https://www.youtube.com/embed/abc123?rel=0&#038;start=42' )['url'] );
+		$this->assertSame( 'https://example.com/lorem.mp4?a=1&b=2', $url( 'https://example.com/lorem.mp4?a=1&amp;b=2' )['src'] );
+	}
 }

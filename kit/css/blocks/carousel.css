@@ -1,9 +1,10 @@
 /*
  * Slider controls sit over the slides: the arrows at the middle of each side,
- * 22px from the edge and shown on hover, and the 7px dots 10px apart. The
- * dots sit at the top of a text line that ends 20px above the bottom edge,
- * and on phones 7px above 5% of the slider height. A dot that is not active
- * has half opacity. Colours come from the converted blocks.
+ * 22px from the edge and shown on hover, and the 7px dots 10px apart. On
+ * phones the arrows are at the edge. The dots sit at the top of a text line
+ * that ends 20px above the bottom edge, and on phones 7px above 5% of the
+ * slider height. A dot that is not active has half opacity. Colours come from
+ * the converted blocks.
  */
 .wp-block-outstand-carousel {
 	position: relative;
@@ -38,6 +39,10 @@
 }
 
 @media (max-width: 767px) {
+
+	.wp-block-outstand-carousel > .wp-block-outstand-carousel-navigation {
+		padding: 0;
+	}
 
 	.wp-block-outstand-carousel > .wp-block-outstand-carousel-pagination {
 		bottom: calc(5% + 7px);

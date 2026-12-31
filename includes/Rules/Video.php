@@ -141,11 +141,15 @@ class Video extends Module implements Covered {
 			$tablet     = $responsive && array_key_exists( $name . '_tablet', $node->attrs ) ? (string) $node->attrs[ $name . '_tablet' ] : $desktop;
 			$phone      = $responsive && array_key_exists( $name . '_phone', $node->attrs ) ? (string) $node->attrs[ $name . '_phone' ] : $tablet;
 
-			$values[ $name ] = [
-				'desktop' => $desktop,
-				'tablet'  => $tablet,
-				'mobile'  => $phone,
-			];
+			// Divi stores the URL as HTML text, with `&amp;` between the parameters.
+			$values[ $name ] = array_map(
+				fn( string $url ) => html_entity_decode( trim( $url ), ENT_QUOTES, 'UTF-8' ),
+				[
+					'desktop' => $desktop,
+					'tablet'  => $tablet,
+					'mobile'  => $phone,
+				]
+			);
 		}
 
 		$by_viewport = [];
