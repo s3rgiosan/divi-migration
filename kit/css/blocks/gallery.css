@@ -44,7 +44,7 @@
 	position: static;
 	max-height: none;
 	margin: 0;
-	padding: 10px 0 15px;
+	padding: 10px 0 0;
 	overflow: visible;
 	background: none;
 	color: inherit;
@@ -62,4 +62,12 @@
 	font-size: 18px;
 	font-weight: 500;
 	line-height: 1.2;
+}
+
+/* On tablets and phones, a title without a caption has 10px below it. */
+@media (max-width: 980px) {
+
+	.wp-block-gallery.has-nested-images figure.wp-block-image:not(#individual-image) > figcaption:has(> strong:only-child) {
+		padding-bottom: 10px;
+	}
 }

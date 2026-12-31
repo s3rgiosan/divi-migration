@@ -283,9 +283,8 @@ class TeamMember extends Module implements Covered {
 
 			// The text settings go on a Group, so the lists and headings in the text get them too.
 			$body_align = $this->text_align( $node, 'body_text_align', $align, $converter );
-			$apply      = '' !== $body_align ? [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $body_align ] ] ] ] : [];
 			$build      = fn( string $body ) => $body_style->is_empty()
-				? [ Spec::raw( wpautop( $body ), $apply ) ]
+				? [ Spec::raw( wpautop( $body ), $this->text_block_attributes( $node, $body, $body_align, $converter ) ) ]
 				: [
 					Spec::block(
 						'core/group',
@@ -293,7 +292,7 @@ class TeamMember extends Module implements Covered {
 							'layout' => [ 'type' => 'default' ],
 							'style'  => $body_style->to_style(),
 						],
-						[ Spec::raw( wpautop( $body ), $apply ) ]
+						[ Spec::raw( wpautop( $body ), $this->text_block_attributes( $node, $body, $body_align, $converter ) ) ]
 					),
 				];
 

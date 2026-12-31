@@ -352,4 +352,30 @@ class GalleryRuleTest extends TestCase {
 		$this->assertStringContainsString( '<figure class="wp-block-gallery has-nested-images columns-4 is-cropped', $markup );
 		$this->assertStringContainsString( sprintf( '<figure class="wp-block-image size-large"><img src="%s" alt="Lorem alt" class="wp-image-%d" style="aspect-ratio:400/284;object-fit:cover"/><figcaption class="wp-element-caption"><strong>Lorem title</strong><br>Lorem caption</figcaption></figure>', wp_get_attachment_image_url( $ids[0], 'large' ), $ids[0] ), $markup );
 	}
+
+	/**
+	 * A gallery grid keeps the bottom margin that Divi gives the items of the
+	 * last row: at every width with one image per row, and on tablets and
+	 * phones with more. A bottom padding of the module takes its place.
+	 *
+	 * @return void
+	 */
+	public function test_grid_leaves_a_space_at_the_end(): void {
+		$ids   = $this->images( [ 'Lorem' ] );
+		$style = function ( string $type, string $attrs = '' ) use ( $ids ): array {
+			$specs = Converter::create()->convert_content( sprintf( '[et_pb_section][et_pb_row][et_pb_column type="%s"]%s[/et_pb_column][/et_pb_row][/et_pb_section]', $type, $this->module( $ids, $attrs ) ) );
+			$style = $this->find( $specs, 'core/gallery' )[0]['attributes']['style'] ?? [];
+
+			return array_map( fn( array $state ) => $state['spacing']['padding']['bottom'] ?? '', [ $style, $style['@tablet'] ?? [], $style['@mobile'] ?? [] ] );
+		};
+
+		$this->assertSame( [ '18.539%', '7.5%', '11.5%' ], $style( '1_3' ) );
+		$this->assertSame( [ '', '7.5%', '11.5%' ], $style( '1_2' ) );
+		$this->assertSame( [ '20px', '', '' ], $style( '1_3', 'custom_padding="||20px||false|false"' ) );
+		$this->assertSame( [ '', '', '' ], $style( '1_3', 'fullwidth="on"' ) );
+
+		update_option( 'et_divi', [ 'gutter_width' => '1' ] );
+
+		$this->assertSame( [ '', '', '' ], $style( '1_3' ) );
+	}
 }

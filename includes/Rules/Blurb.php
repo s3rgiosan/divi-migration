@@ -78,11 +78,11 @@ class Blurb extends Module implements Covered {
 		if ( [] !== $variants ) {
 			$body_style = new StyleSet();
 			$this->typography( $node, 'body', $body_style, $presets );
-			$body_style->set_value( [ 'typography', 'textAlign' ], $align );
 
-			$apply = [ 'core/paragraph' => $this->with_text_shadow( $node, 'body', [ 'style' => $body_style->to_style() ], $presets ) ];
+			$paragraph = $this->with_text_shadow( $node, 'body', array_filter( [ 'style' => $body_style->to_style() ] ), $presets );
+			$build     = fn( string $body ) => [ Spec::raw( wpautop( $body ), $this->text_block_attributes( $node, $body, $align, $converter, $paragraph ) ) ];
 
-			array_push( $text, ...$this->variant_blocks( $variants, fn( string $body ) => [ Spec::raw( wpautop( $body ), $apply ) ] ) );
+			array_push( $text, ...$this->variant_blocks( $variants, $build ) );
 		}
 
 		$style = new StyleSet();

@@ -5,6 +5,7 @@ namespace S3S\WP\DiviMigration\Rules;
 use S3S\WP\DiviMigration\Converter;
 use S3S\WP\DiviMigration\Coverage\Declaration;
 use S3S\WP\DiviMigration\Parser\Node;
+use S3S\WP\DiviMigration\Settings;
 use S3S\WP\DiviMigration\Spec;
 use S3S\WP\DiviMigration\Styles\StyleSet;
 use S3S\WP\DiviMigration\Styles\Values;
@@ -171,19 +172,18 @@ class Text extends Module implements Covered {
 
 	/**
 	 * Returns the node without a line height that equals Divi's body line
-	 * height option.
+	 * height option or Divi's own default of the setting, `1.7em`.
 	 *
-	 * The option is the default of the setting, and Divi prints no style for
-	 * a desktop value that equals the default.
+	 * Divi prints no style for a desktop value that equals one of them.
 	 *
 	 * @param Node      $node      Text module node.
 	 * @param Converter $converter Converter.
 	 * @return Node
 	 */
 	private static function without_default_line_height( Node $node, Converter $converter ): Node {
-		$default = $converter->settings->body_font['line_height'] . 'em';
+		$defaults = [ $converter->settings->body_font['line_height'] . 'em', Settings::DEFAULT_BODY_LINE_HEIGHT . 'em' ];
 
-		if ( trim( $node->attr( 'text_line_height' ) ) !== $default ) {
+		if ( ! in_array( trim( $node->attr( 'text_line_height' ) ), $defaults, true ) ) {
 			return $node;
 		}
 

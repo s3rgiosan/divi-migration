@@ -593,7 +593,6 @@ class FullwidthHeader extends Module implements Covered {
 			$this->typography( $node, 'content', $text_style, $presets );
 
 			// The text settings go on a Group, so the lists and headings in the text get them too.
-			$apply      = [ 'core/paragraph' => [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] ];
 			$text_group = $this->with_text_shadow(
 				$node,
 				'content',
@@ -605,8 +604,8 @@ class FullwidthHeader extends Module implements Covered {
 			);
 
 			$build = fn( string $text ) => $text_style->is_empty() && ! isset( $text_group['className'] )
-				? [ Spec::raw( wpautop( $text ), $apply ) ]
-				: [ Spec::block( 'core/group', $text_group, [ Spec::raw( wpautop( $text ), $apply ) ] ) ];
+				? [ Spec::raw( wpautop( $text ), $this->text_block_attributes( $node, $text, $align, $converter ) ) ]
+				: [ Spec::block( 'core/group', $text_group, [ Spec::raw( wpautop( $text ), $this->text_block_attributes( $node, $text, $align, $converter ) ) ] ) ];
 
 			array_push( $blocks, ...$this->variant_blocks( $variants, $build ) );
 		}

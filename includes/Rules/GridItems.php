@@ -65,6 +65,31 @@ trait GridItems {
 	}
 
 	/**
+	 * Returns the space that the last row of a gallery grid leaves below it,
+	 * per viewport, in percent of the column width.
+	 *
+	 * Each item has a bottom margin. On desktops, Divi removes the margin of
+	 * the last row in a grid with more than one item per row.
+	 *
+	 * @param string[] $types    Column types, innermost last.
+	 * @param Settings $settings Converter settings.
+	 * @return array{desktop: string, tablet: string, phone: string}
+	 */
+	protected static function grid_end_space( array $types, Settings $settings ): array {
+		[ , $columns, $gaps ] = self::grid_item_rule( $types );
+
+		if ( 1 === $settings->gutter_width ) {
+			return array_fill_keys( [ 'desktop', 'tablet', 'phone' ], '' );
+		}
+
+		return [
+			'desktop' => 1 === $columns ? ( $gaps[ $settings->gutter_width - 1 ] ?? $gaps[2] ) . '%' : '',
+			'tablet'  => '7.5%',
+			'phone'   => '11.5%',
+		];
+	}
+
+	/**
 	 * Returns the block gap of the grid: the space between columns in
 	 * percent, and the space between rows in pixels.
 	 *

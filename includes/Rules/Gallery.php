@@ -208,6 +208,14 @@ class Gallery extends Module implements Covered, Targeted {
 		$style = new StyleSet();
 		$this->design( $node, $style, $converter->presets, [ 'height' ], $converter );
 
+		$own     = $style->to_style();
+		$own_end = array_filter( [ $own, $own['@tablet'] ?? [], $own['@mobile'] ?? [] ], fn( array $state ) => isset( $state['spacing']['padding']['bottom'] ) );
+
+		// The items leave a space at the end of the grid. A bottom padding of the module takes its place.
+		if ( $is_grid && [] === $own_end ) {
+			$style->set( [ 'spacing', 'padding', 'bottom' ], self::grid_end_space( $converter->column_types(), $converter->settings ) );
+		}
+
 		// The slider layout shows one image at a time, so without a carousel the images stack.
 		$columns = $is_grid ? self::grid_item_columns( $converter->column_types() ) : 1;
 		$gap     = $is_grid ? [ 'spacing' => [ 'blockGap' => self::grid_item_gap( $converter->column_types(), $converter->settings ) ] ] : [];

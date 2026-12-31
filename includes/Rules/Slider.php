@@ -434,7 +434,7 @@ class Slider extends Module implements Covered, Targeted {
 		$text = trim( $slide->content );
 
 		if ( '' !== $text ) {
-			$apply = [ 'core/paragraph' => [ 'style' => $align_style->to_style() ] ];
+			$apply = array_fill_keys( [ 'core/paragraph', 'core/heading' ], [ 'style' => $align_style->to_style() ] );
 
 			$has_theme_size = '' === $slide->attr( 'body_font_size' ) && ModuleCustomizer::has_theme_size( $slider, 'text-size' );
 

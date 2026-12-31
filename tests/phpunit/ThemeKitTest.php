@@ -238,7 +238,8 @@ class ThemeKitTest extends TestCase {
 
 	/**
 	 * A template or template part that the theme changed stays, with and
-	 * without `--force`, and does not stop the copy. A deleted one comes back.
+	 * without `--force`, and does not stop the copy. A deleted one stays out
+	 * of a later copy, and comes back with `--templates`.
 	 *
 	 * @return void
 	 */
@@ -265,7 +266,13 @@ class ThemeKitTest extends TestCase {
 		}
 
 		wp_delete_file( $this->theme_dir . '/parts/sidebar.html' );
-		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags() );
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'force' => true ] ) );
+
+		$this->assertSame( 'skipped', array_column( WP_CLI::$rows, 'status', 'file' )['parts/sidebar.html'] );
+		$this->assertFileDoesNotExist( $this->theme_dir . '/parts/sidebar.html' );
+		$this->assertContains( 'The theme has the kit, but not these templates and parts of the kit: parts/sidebar.html. Pass --templates to copy them.', $this->messages( 'warning' ) );
+
+		$this->command( 'theme_kit', [ $this->theme_dir ], $this->flags( [ 'templates' => true ] ) );
 
 		$this->assertSame( $this->read_kit( 'parts/sidebar.html' ), $this->read( 'parts/sidebar.html' ) );
 	}
@@ -540,7 +547,7 @@ class ThemeKitTest extends TestCase {
 		$this->assertSame( 'kept', $statuses['templates/single-product.html'] );
 		$this->assertStringContainsString( '<p>Lorem</p>', $this->read( 'templates/single-product.html' ) );
 		$this->assertSame( "<?php // Lorem.\n", $this->read( 'woocommerce/content-product.php' ) );
-		$this->assertSame( [ 'These theme templates and parts differ from the kit and stay as they are: templates/single-product.html. To get the copy of the kit, delete the file and run the command again.' ], $this->messages( 'warning' ) );
+		$this->assertSame( [ 'These theme templates and parts differ from the kit and stay as they are: templates/single-product.html. To get the copy of the kit, delete the file and run the command again with --templates.' ], $this->messages( 'warning' ) );
 		$this->assertSame( array_map( fn( string $slug ) => 'templates/' . $slug . '.html', $slugs ), ( new ThemeKit() )->woocommerce_templates() );
 
 		foreach ( $slugs as $slug ) {

@@ -140,3 +140,63 @@ test( 'portfolio filter links are joined buttons, two per row on phones', async 
 		assert.equal( await style( page, 'li:last-child a', 'borderBottomRightRadius' ), 1 === rows ? '3px' : '0px' );
 	}
 } );
+
+test( 'project titles in a blog list and a blog grid have the blog sizes on phones', async ( t ) => {
+	const titles = ( template ) => query( '', template ).replace( 'type-post', 'type-project' );
+
+	for ( const [ template, size ] of [ [ 'is-divi-post-list', '16px' ], [ 'is-divi-blog-grid is-layout-grid', '16px' ], [ 'is-layout-grid', '18px' ] ] ) {
+		const page = await render( t, titles( template ), 390 );
+
+		if ( ! page ) {
+			return;
+		}
+
+		const expected = 'is-layout-grid' === template ? size : await style( await render( t, query( '', template ), 390 ), 'h2', 'fontSize' );
+
+		assert.equal( await style( page, 'h2', 'fontSize' ), expected, template );
+	}
+} );
+
+test( 'a column of a specialty section without inner rows has padding on desktops', async ( t ) => {
+	const html = '<div class="wp-block-columns is-style-row is-divi-specialty-row"><div class="wp-block-column side" style="width:400px">Lorem</div><div class="wp-block-column main" style="width:800px"><div class="wp-block-columns is-style-row-inner"><div class="wp-block-column nested">Ipsum</div></div></div></div>';
+
+	for ( const [ width, padding ] of [ [ 1400, 39.97 ], [ 900, 0 ] ] ) {
+		const page = await render( t, html, width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.ok( Math.abs( parseFloat( await style( page, '.side', 'paddingTop' ) ) - padding ) < 0.1, `${ width }px` );
+		assert.equal( await style( page, '.main', 'paddingTop' ), '0px' );
+		assert.equal( await style( page, '.nested', 'paddingTop' ), '0px' );
+	}
+} );
+
+test( 'the slider arrows are at the edge of the slider on phones', async ( t ) => {
+	const html = '<div class="wp-block-outstand-carousel"><div class="wp-block-outstand-carousel-navigation">Lorem</div></div>';
+
+	for ( const [ width, padding ] of [ [ 1400, '22px' ], [ 390, '0px' ] ] ) {
+		const page = await render( t, html, width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, '.wp-block-outstand-carousel-navigation', 'paddingLeft' ), padding, `${ width }px` );
+	}
+} );
+
+test( 'a gallery title has 10px below it on tablets and phones, without a caption', async ( t ) => {
+	const caption = ( html ) => `<figure class="wp-block-gallery has-nested-images"><figure class="wp-block-image"><figcaption>${ html }</figcaption></figure></figure>`;
+
+	for ( const [ width, html, padding ] of [ [ 1400, '<strong>Lorem</strong>', '0px' ], [ 390, '<strong>Lorem</strong>', '10px' ], [ 390, '<strong>Lorem</strong><br>Ipsum', '0px' ] ] ) {
+		const page = await render( t, caption( html ), width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, 'figcaption', 'paddingBottom' ), padding, `${ width }px ${ html }` );
+	}
+} );

@@ -198,15 +198,18 @@ class ThemeKit {
 	 * `create` (new file), `unchanged` (same contents), `overwrite` (other
 	 * contents, with `$force`) or `exists` (other contents, without `$force`).
 	 * A template or template part of the theme with other contents is `kept`,
-	 * also with `$force`: the site owns it. The list also holds CSS_BUNDLE,
+	 * also with `$force`: the site owns it. In a theme that already has the
+	 * kit, a missing template or template part is `skipped` without
+	 * `$templates`: the site removed it. The list also holds CSS_BUNDLE,
 	 * which has the contents of CSS_INDEX with each import in place.
 	 *
-	 * @param array $options Options from options().
-	 * @param bool  $force   Whether to overwrite files with other contents.
+	 * @param array $options   Options from options().
+	 * @param bool  $force     Whether to overwrite files with other contents.
+	 * @param bool  $templates Whether to copy missing templates and template parts to a theme that already has the kit.
 	 * @return array<int, array{file: string, target: string, status: string, contents: string}>
 	 * @throws \RuntimeException When a kit file cannot be read.
 	 */
-	public function plan( array $options, bool $force ): array {
+	public function plan( array $options, bool $force, bool $templates = false ): array {
 		$plan = [];
 
 		$sources = $this->sources();
@@ -227,10 +230,12 @@ class ThemeKit {
 
 		// The site edits these folders, so a copy never replaces their files.
 		$site_folders = [ self::TEMPLATES_DIR, self::PARTS_DIR, self::WOOCOMMERCE_DIR ];
+		$has_kit      = is_file( $options['theme_dir'] . '/' . $options['php_dir'] . '/Kit.php' );
 
 		foreach ( $files as $relative => $contents ) {
-			$target = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
-			$status = 'create';
+			$target       = $options['theme_dir'] . '/' . $this->target_path( $relative, $options );
+			$is_site_file = in_array( strstr( $relative, '/', true ), $site_folders, true );
+			$status       = $has_kit && $is_site_file && ! $templates ? 'skipped' : 'create';
 
 			if ( file_exists( $target ) ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
@@ -238,7 +243,7 @@ class ThemeKit {
 
 				if ( $current === $contents ) {
 					$status = 'unchanged';
-				} elseif ( in_array( strstr( $relative, '/', true ), $site_folders, true ) ) {
+				} elseif ( $is_site_file ) {
 					$status = 'kept';
 				} else {
 					$status = $force && is_file( $target ) ? 'overwrite' : 'exists';

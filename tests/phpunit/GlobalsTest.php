@@ -195,9 +195,10 @@ class GlobalsTest extends TestCase {
 
 		$patterns = SyncedPatterns::find_all( $layout );
 
-		$this->assertCount( 2, $patterns );
+		$this->assertCount( 1, $patterns );
+		$this->assertNotContains( $old, $patterns );
 
-		$new = array_values( array_diff( $patterns, [ $old ] ) )[0];
+		$new = $patterns[0];
 
 		$this->assertSame( 'Lorem layout (2)', get_the_title( $new ) );
 		$this->assertStringContainsString( sprintf( '<!-- wp:block {"ref":%d} /-->', $new ), $this->stored_content( $id ) );
@@ -302,5 +303,40 @@ class GlobalsTest extends TestCase {
 
 		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
 		$this->assertSame( "Lorem's layout", get_post_field( 'post_title', SyncedPatterns::find_all( $layout )[0], 'raw' ) );
+	}
+
+	/**
+	 * A run that makes a new pattern of a global module moves the old one to
+	 * the trash, also when only another old pattern refers to it. An edited
+	 * pattern and a pattern that other content uses stay.
+	 *
+	 * @return void
+	 */
+	public function test_old_patterns_go_to_the_trash(): void {
+		$layout  = $this->layout();
+		$markup  = fn( string $text ) => "<!-- wp:paragraph --><p>{$text}</p><!-- /wp:paragraph -->";
+		$old     = SyncedPatterns::ref( $layout, $markup( 'Old.' ) );
+		$outer   = SyncedPatterns::ref( $layout, sprintf( '<!-- wp:block {"ref":%d} /-->', $old ) );
+		$edited  = SyncedPatterns::ref( $layout, $markup( 'Edited.' ) );
+		$in_use  = SyncedPatterns::ref( $layout, $markup( 'In use.' ) );
+		$widget  = SyncedPatterns::ref( $layout, $markup( 'In a widget.' ) );
+		$id      = $this->insert_post( $this->page( $layout ) );
+		$dry_run = fn() => $this->convert( [ $id ], [ 'dry-run' => true ] );
+
+		$this->set_post_fields( $edited, [ 'post_content' => $markup( 'Edited by hand.' ) ] );
+		$this->insert_post( sprintf( '<!-- wp:block {"ref":%d} /-->', $in_use ) );
+		// The ID of the old pattern is the start of this ID.
+		$this->insert_post( sprintf( '<!-- wp:block {"ref":%d1} /-->', $old ) );
+		update_option( 'widget_block', [ 2 => [ 'content' => sprintf( '<!-- wp:block {"ref":%d} /-->', $widget ) ] ] );
+
+		$dry_run();
+		$this->assertSame( 'publish', get_post_status( $old ) );
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+		$this->assertSame( [ 'trash', 'trash' ], [ get_post_status( $old ), get_post_status( $outer ) ] );
+		$this->assertSame( [ 'publish', 'publish', 'publish' ], [ get_post_status( $edited ), get_post_status( $in_use ), get_post_status( $widget ) ] );
+		$this->assertCount( 4, SyncedPatterns::find_all( $layout ) );
+		$this->assertCount( 1, preg_grep( '/^Moved old synced patterns of global modules to the trash/', $this->messages( 'warning' ) ) );
 	}
 }

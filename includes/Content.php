@@ -41,6 +41,12 @@ class Content {
 	const FIX_HASH_META = '_s3s_divi_migration_fix_hash';
 
 	/**
+	 * Style key that holds the cell widths of a Table block while the save
+	 * filters run.
+	 */
+	private const HELD_WIDTHS_KEY = 's3sTableWidths';
+
+	/**
 	 * Divi's meta key that turns the builder on for a post.
 	 */
 	const DIVI_BUILDER_META = '_et_pb_use_builder';
@@ -257,6 +263,10 @@ class Content {
 	 * The kses filters drop inline styles with `rgb()` and `rgba()` colors, so
 	 * hex_colors() runs before them.
 	 *
+	 * The cell widths that the converter writes as custom CSS of a Table
+	 * block stay: hold_table_widths() runs before the filters, and
+	 * restore_table_widths() after them.
+	 *
 	 * Only `content_save_pre` gets them, so the title, excerpt and filtered
 	 * content are not filtered again.
 	 *
@@ -274,6 +284,11 @@ class Content {
 
 		if ( ! user_can( $author, 'edit_css' ) ) {
 			$filters[] = [ 'wp_strip_custom_css_from_blocks', 8 ];
+		}
+
+		if ( [] !== $filters ) {
+			$filters[] = [ [ self::class, 'hold_table_widths' ], 7 ];
+			$filters[] = [ [ self::class, 'restore_table_widths' ], 11 ];
 		}
 
 		$added = [];
@@ -300,6 +315,103 @@ class Content {
 		foreach ( $filters as [ $callback, $priority ] ) {
 			remove_filter( 'content_save_pre', $callback, $priority );
 		}
+	}
+
+	/**
+	 * Moves the cell widths in the custom CSS of Table blocks to a style key
+	 * that the save filters do not change. Other custom CSS stays, so the
+	 * filters remove it.
+	 *
+	 * @param string $content Block markup, with slashes.
+	 * @return string Block markup, with slashes.
+	 */
+	public static function hold_table_widths( string $content ): string {
+		return self::rename_table_style(
+			$content,
+			'css',
+			self::HELD_WIDTHS_KEY,
+			fn( string $css ) => self::is_table_widths( $css ) ? bin2hex( $css ) : null
+		);
+	}
+
+	/**
+	 * Moves the cell widths that hold_table_widths() kept back to the custom
+	 * CSS of the Table blocks. A value that is not cell widths is removed.
+	 *
+	 * @param string $content Block markup, with slashes.
+	 * @return string Block markup, with slashes.
+	 */
+	public static function restore_table_widths( string $content ): string {
+		return self::rename_table_style(
+			$content,
+			self::HELD_WIDTHS_KEY,
+			'css',
+			function ( string $held ): string {
+				$css = 1 === preg_match( '/^(?:[0-9a-f]{2})+$/D', $held ) ? (string) hex2bin( $held ) : '';
+
+				return self::is_table_widths( $css ) ? $css : '';
+			}
+		);
+	}
+
+	/**
+	 * Whether custom CSS holds only the cell widths that the core Table
+	 * target writes.
+	 *
+	 * @param string $css Custom CSS.
+	 * @return bool
+	 */
+	private static function is_table_widths( string $css ): bool {
+		$rule = '& (?:t(?:head|body|foot) > )?tr(?::nth-child\(\d+\))? > :nth-child\(\d+\)\{width: \d*\.?\d+(?:px|%|em|rem|vw);\}';
+
+		return 1 === preg_match( "/^{$rule}(?:\n{$rule})*$/D", $css );
+	}
+
+	/**
+	 * Gives a style key of the Table blocks another name and value. The key
+	 * keeps its place.
+	 *
+	 * @param string   $content Block markup, with slashes.
+	 * @param string   $from    Style key.
+	 * @param string   $to      New style key.
+	 * @param callable $value   Returns the new value, an empty string to remove the key, or null to keep the key as it is.
+	 * @return string Block markup, with slashes.
+	 */
+	private static function rename_table_style( string $content, string $from, string $to, callable $value ): string {
+		if ( ! str_contains( $content, $from ) ) {
+			return $content;
+		}
+
+		$markup = wp_unslash( $content );
+		$result = preg_replace_callback(
+			'/(<!--\s+wp:table\s+)(\{.*?\})(\s+-->)/s',
+			function ( array $found ) use ( $from, $to, $value ): string {
+				$attributes = json_decode( $found[2], true );
+				$current    = $attributes['style'][ $from ] ?? null;
+				$new        = is_string( $current ) ? $value( $current ) : null;
+
+				if ( null === $new ) {
+					return $found[0];
+				}
+
+				$style = [];
+
+				foreach ( $attributes['style'] as $key => $item ) {
+					if ( $key !== $from ) {
+						$style[ $key ] = $item;
+					} elseif ( '' !== $new ) {
+						$style[ $to ] = $new;
+					}
+				}
+
+				$attributes['style'] = $style;
+
+				return $found[1] . serialize_block_attributes( array_filter( $attributes, fn( mixed $attribute ) => [] !== $attribute ) ) . $found[3];
+			},
+			$markup
+		);
+
+		return is_string( $result ) && $result !== $markup ? wp_slash( $result ) : $content;
 	}
 
 	/**
@@ -463,22 +575,23 @@ class Content {
 
 	/**
 	 * Returns block markup with the attributes of each HTML tag in
-	 * alphabetical order and no semicolon at the end of a style, to compare
-	 * markup before and after kses, which changes both.
+	 * alphabetical order, no semicolon at the end of a style and no slash at
+	 * the end of a tag, to compare markup before and after kses, which
+	 * changes all three.
 	 *
 	 * @param string $markup Block markup.
 	 * @return string
 	 */
 	private static function comparable( string $markup ): string {
 		return preg_replace_callback(
-			'/<([a-z][a-z0-9-]*)((?:\s+[a-z_:][\w:.-]*="[^"]*")+)(\s*\/?>)/i',
+			'/<([a-z][a-z0-9-]*)((?:\s+[a-z_:][\w:.-]*="[^"]*")*)\s*\/?>/i',
 			function ( array $tag ): string {
 				preg_match_all( '/\s+([a-z_:][\w:.-]*="[^"]*")/i', $tag[2], $attributes );
 				sort( $attributes[1] );
 
 				$attributes[1] = preg_replace( '/^(style="[^"]*?);\s*"$/', '$1"', $attributes[1] ) ?? $attributes[1];
 
-				return '<' . $tag[1] . ' ' . implode( ' ', $attributes[1] ) . $tag[3];
+				return '<' . implode( ' ', [ $tag[1], ...$attributes[1] ] ) . '>';
 			},
 			$markup
 		) ?? $markup;

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `theme-kit` does not copy missing templates and template parts to a theme that already has the kit, so removed files do not come back. It lists them as `skipped`. The new `--templates` option copies them.
+- `convert` moves an old synced pattern of a global module to the trash when the module converts into other blocks. A pattern that was edited or is still in use stays.
+
+### Fixed
+
+- The note `filtered on save` does not show when the filters only change `<img />` to `<img>`.
+- Cell widths of tables stay when the post author has no `edit_css` capability.
+- Headings in the text of calls to action, blurbs, slides, team members and full-width headers take the text alignment of the module. The report notes a list in centered or right-aligned text.
+- A Button module with its own background and no text color gets Divi's link color. Without color options, button text gets Divi's default `#2ea3f2`.
+- A button whose icon always shows keeps Divi's padding for the icon.
+- Text modules drop a line height of `1.7em` also when the site's body line height option differs, as Divi does.
+- Video URLs with HTML entities between their parameters are decoded.
+- Gallery grids have Divi's space below the last row, and gallery titles have Divi's space below them.
+- Project titles in a blog list or grid have the blog's title sizes on phones.
+- A column without inner rows in a specialty section has Divi's top and bottom padding on desktops.
+- Slider arrows are at the edge of the slider on phones.
+
 ## [2.0.0] - 2026-12-30
 
 ### Changed

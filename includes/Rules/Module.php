@@ -50,6 +50,18 @@ abstract class Module implements Rule {
 	const DEFAULT_ACCENT = '#7ebec5';
 
 	/**
+	 * Color of links and button text in Divi's style sheet, without an
+	 * `accent_color` option.
+	 */
+	const DEFAULT_LINK_COLOR = '#2ea3f2';
+
+	/**
+	 * Side padding that Divi gives a button whose icon always shows: the
+	 * side with the icon, and the other side.
+	 */
+	const ICON_PADDING = [ '2em', '0.7em' ];
+
+	/**
 	 * Social Icons sizes, in pixels.
 	 */
 	const SOCIAL_ICON_SIZES = [
@@ -766,8 +778,9 @@ abstract class Module implements Rule {
 	 * Sets the text color of a button that has its own background and no text
 	 * color, in a module with the light background layout.
 	 *
-	 * Divi gives this text the accent color. The theme's own text color can
-	 * match the background of the module's button.
+	 * Divi gives this text the accent color, and the text of a Button module
+	 * the link color. The theme's own text color can match the background of
+	 * the module's button.
 	 *
 	 * @param Node     $node    Module node.
 	 * @param string   $prefix  Attribute prefix, such as `button`.
@@ -776,8 +789,38 @@ abstract class Module implements Rule {
 	 * @return void
 	 */
 	protected function light_button_text( Node $node, string $prefix, StyleSet $style, Presets $presets ): void {
-		if ( '' !== $node->attr( $prefix . '_bg_color' ) && '' === $node->attr( $prefix . '_text_color' ) ) {
-			$style->set_value( [ 'color', 'text' ], $presets->color( self::accent_color() ) );
+		if ( '' === $node->attr( $prefix . '_bg_color' ) || '' !== $node->attr( $prefix . '_text_color' ) ) {
+			return;
+		}
+
+		$accent = self::color_option( 'accent_color', self::DEFAULT_LINK_COLOR );
+		$color  = 'et_pb_button' === $node->tag ? self::color_option( 'link_color', $accent ) : $accent;
+
+		$style->set_value( [ 'color', 'text' ], $presets->color( $color ) );
+	}
+
+	/**
+	 * Sets the side padding of a button whose icon always shows, on each side
+	 * without a padding of its own. The text keeps its place without the icon.
+	 *
+	 * @param Node     $node   Module node.
+	 * @param string   $prefix Attribute prefix, such as `button`.
+	 * @param StyleSet $style  Button styles, with the module's own padding.
+	 * @return void
+	 */
+	protected function icon_padding( Node $node, string $prefix, StyleSet $style ): void {
+		if ( 'off' !== $node->attr( $prefix . '_on_hover' ) || 'off' === $node->attr( $prefix . '_use_icon' ) ) {
+			return;
+		}
+
+		$own     = $style->to_style()['spacing']['padding'] ?? [];
+		$is_left = 'left' === $node->attr( $prefix . '_icon_placement' );
+		$padding = array_combine( $is_left ? [ 'left', 'right' ] : [ 'right', 'left' ], self::ICON_PADDING );
+
+		foreach ( $padding as $side => $value ) {
+			if ( '' === ( $own[ $side ] ?? '' ) ) {
+				$style->set_value( [ 'spacing', 'padding', $side ], $value );
+			}
 		}
 	}
 
@@ -894,6 +937,7 @@ abstract class Module implements Rule {
 
 		if ( $node->is_on( 'custom_' . $prefix ) ) {
 			$this->button_styles( $node, $prefix, $style, $converter->presets );
+			$this->icon_padding( $node, $prefix, $style );
 
 			if ( ! $is_dark ) {
 				$this->light_button_text( $node, $prefix, $style, $converter->presets );
@@ -1493,12 +1537,52 @@ abstract class Module implements Rule {
 	 * @return string
 	 */
 	protected static function accent_color(): string {
+		return self::color_option( 'accent_color', self::DEFAULT_ACCENT );
+	}
+
+	/**
+	 * Returns a color of the `et_divi` option, or the fallback when the
+	 * option has no valid color.
+	 *
+	 * @param string $name     Setting name, such as `link_color`.
+	 * @param string $fallback Color without the setting.
+	 * @return string
+	 */
+	private static function color_option( string $name, string $fallback ): string {
 		$options = get_option( 'et_divi' );
-		$color   = is_array( $options ) ? ( $options['accent_color'] ?? '' ) : '';
+		$color   = is_array( $options ) ? ( $options[ $name ] ?? '' ) : '';
 		$color   = is_string( $color ) ? trim( $color ) : '';
 		$valid   = 1 === preg_match( '/^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i', $color );
 
-		return $valid ? $color : self::DEFAULT_ACCENT;
+		return $valid ? $color : $fallback;
+	}
+
+	/**
+	 * Returns the attributes for the blocks of a module's text, with the
+	 * module's text alignment on the paragraphs and the headings. The List
+	 * block has no text alignment, so the report notes a list that Divi
+	 * centers or aligns to the right.
+	 *
+	 * @param Node      $node      Module node.
+	 * @param string    $html      Text of the module.
+	 * @param string    $align     Text alignment, or an empty string.
+	 * @param Converter $converter Converter, for the report.
+	 * @param array     $paragraph Other attributes of the paragraphs.
+	 * @return array<string, array>
+	 */
+	protected function text_block_attributes( Node $node, string $html, string $align, Converter $converter, array $paragraph = [] ): array {
+		$aligned = '' !== $align ? [ 'style' => [ 'typography' => [ 'textAlign' => $align ] ] ] : [];
+
+		if ( in_array( $align, [ 'center', 'right' ], true ) && 1 === preg_match( '/<(ul|ol)[\s>]/i', $html ) ) {
+			$converter->note( $node->tag, 'not converted: list text alignment' );
+		}
+
+		return array_filter(
+			[
+				'core/paragraph' => array_replace_recursive( $aligned, $paragraph ),
+				'core/heading'   => $aligned,
+			]
+		);
 	}
 
 	/**
