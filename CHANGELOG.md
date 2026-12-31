@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-31
+
 ### Changed
 
 - The note `filtered on save` names the HTML attributes that the filters removed, such as `attribute size of <span>`.
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A row with a side margin on desktop keeps its place and width. The section's layout set both side margins to `auto`.
 - A negative side margin counts as 0 on a row with a side margin on desktop, with the note `side margin <value> set to 0`.
+- In the page templates with a sidebar, a row with a side margin spans the content column. A theme that already has the kit needs the new `base/sidebar-layout.css`.
 - A global row with its own width or a side margin gets the full width of its section, as other rows do.
 - Tables with cell widths shrink to fit their column. The fixed layout of the Table block kept widths in pixels, so the table scrolled.
 - The featured image of a blog post with rounded corners has round top corners, in a grid and in a list.
@@ -637,7 +640,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.1.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.0...HEAD
+[2.2.0]: https://github.com/s3rgiosan/divi-migration/compare/2.1.0...2.2.0
 [2.1.0]: https://github.com/s3rgiosan/divi-migration/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/s3rgiosan/divi-migration/compare/1.14.4...2.0.0
 [1.14.4]: https://github.com/s3rgiosan/divi-migration/compare/1.14.3...1.14.4
