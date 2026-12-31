@@ -572,9 +572,11 @@ class Content {
 				continue;
 			}
 
-			// The tag parts come first. A removed tag takes its attributes with it, so the note names the tag only.
+			// The tag parts come first. When no tag of a name is left, its attributes are gone with it, so the note names the tag only.
 			if ( str_starts_with( $part, '<' ) ) {
-				$gone[] = $part;
+				if ( ! isset( $kept[ $part ] ) ) {
+					$gone[] = $part;
+				}
 			} elseif ( str_starts_with( $part, 'attribute ' ) && in_array( substr( $part, (int) strpos( $part, '<' ) ), $gone, true ) ) {
 				continue;
 			}

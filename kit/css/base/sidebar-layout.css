@@ -31,6 +31,19 @@
 }
 
 /*
+ * A row with a side margin (`.is-divi-offset-row`) also spans the content
+ * column, which leaves no space for a right margin. In a section with a
+ * background, the row keeps the width and padding of its Group.
+ */
+.sidebar-layout .wp-block-post-content .is-divi-offset-row:not(:is(.has-background, [style*="background-image"]) *) {
+	padding-right: 0 !important;
+}
+
+.sidebar-layout .wp-block-post-content .is-divi-offset-row:not(:is(.has-background, [style*="background-image"]) *) > * {
+	max-width: 100%;
+}
+
+/*
  * Full-width post: the title area keeps the theme's content size, with
  * space above as a share of the page width. The content spans the page.
  */

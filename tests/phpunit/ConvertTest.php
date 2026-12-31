@@ -1193,6 +1193,10 @@ class ConvertTest extends TestCase {
 			'filtered on save: removed style color',
 			Content::filter_note( '<p style="color:red">Lorem</p>', '<p>Lorem</p>' )
 		);
+		$this->assertSame(
+			'filtered on save: removed <span>, attribute class of <span>, attribute size of <span>',
+			Content::filter_note( '<span class="a">Lorem</span><span size="3">ipsum</span>', 'Lorem<span>ipsum</span>' )
+		);
 		$this->assertSame( 'filtered on save', Content::filter_note( '<a href="#a">Lorem</a>', '<a href="#b">Lorem</a>' ) );
 	}
 }
