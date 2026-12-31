@@ -64,6 +64,19 @@ class Row extends Module implements Covered {
 	 * {@inheritDoc}
 	 */
 	public function convert( Node $node, Converter $converter ): array {
+		$specs = $this->row( $node, $converter );
+
+		return 'et_pb_row' === $node->tag ? $this->with_side_margins( $node, $specs, $converter ) : $specs;
+	}
+
+	/**
+	 * Converts a row or an inner row, with its margins on its own block.
+	 *
+	 * @param Node      $node      Row node.
+	 * @param Converter $converter Converter.
+	 * @return array[]
+	 */
+	private function row( Node $node, Converter $converter ): array {
 		$role  = 'et_pb_row_inner' === $node->tag ? 'row_inner' : 'row';
 		$style = new StyleSet();
 
@@ -390,6 +403,219 @@ class Row extends Module implements Covered {
 		}
 
 		return $attributes;
+	}
+
+	/**
+	 * Places a row with a side margin on desktop as Divi does, in a
+	 * wide-aligned Group.
+	 *
+	 * A section has the constrained layout, which sets the side margins of
+	 * its children to `auto !important`. The Group replaces the side margins:
+	 * its layout holds the row's width and side, and its padding holds the
+	 * space at that side. A row with a left margin starts there, also when it
+	 * has a right margin, because its width is set. A row with only a right
+	 * margin ends there. The row alignment wins over the margins. Each
+	 * viewport takes the values of its own settings.
+	 *
+	 * @param Node      $node      Row node.
+	 * @param array[]   $specs     Row block.
+	 * @param Converter $converter Converter, for the size defaults and the report.
+	 * @return array[]
+	 */
+	private function with_side_margins( Node $node, array $specs, Converter $converter ): array {
+		$margins = array_map( [ Values::class, 'spacing' ], Values::responsive( $node, 'custom_margin' ) );
+
+		if ( ! isset( $margins['desktop']['left'] ) && ! isset( $margins['desktop']['right'] ) ) {
+			return $specs;
+		}
+
+		$defaults  = self::size_defaults( $converter->settings );
+		$default   = self::smallest_length( array_values( $defaults ) );
+		$layout    = $this->sized_layout( $node, true, $defaults );
+		$alignment = Values::responsive( $node, 'module_alignment' );
+		$placed    = [];
+		$moves     = false;
+
+		foreach ( [
+			'desktop' => '',
+			'tablet'  => '@tablet',
+			'phone'   => '@mobile',
+		] as $viewport => $state ) {
+			$size    = $layout['viewports'][ $state ]['contentSize'] ?? $layout['base']['contentSize'] ?? $default;
+			$size    = self::THEME_CONTENT_SIZE === $size ? $default : $size;
+			$side    = '' !== $alignment[ $viewport ] ? $alignment[ $viewport ] : $alignment['desktop'];
+			$padding = '0px';
+			$beside  = '0px';
+
+			if ( ! in_array( $side, [ 'left', 'center', 'right' ], true ) ) {
+				$side = 'center';
+
+				foreach ( [ 'left', 'right' ] as $margin_side ) {
+					$margin = $margins[ $viewport ][ $margin_side ] ?? $margins['desktop'][ $margin_side ] ?? 'auto';
+
+					if ( 'auto' === $margin ) {
+						continue;
+					}
+
+					if ( ! Values::is_length( $margin ) || (float) $margin < 0 ) {
+						$converter->note( $node->tag, 'not converted: side margin ' . $margin );
+						return $specs;
+					}
+
+					$side    = $margin_side;
+					$padding = 'right' === $side ? self::free_space( $margin, $size ) : $margin;
+
+					// The width counts the whole margin: a wider maximum width has no effect where the margin does not fit.
+					$beside = str_starts_with( $padding, 'min(' ) ? $margin : $padding;
+					break;
+				}
+			}
+
+			$moves            = $moves || 0.0 !== (float) $beside || ( 'center' !== $side && '100%' !== $size );
+			$placed[ $state ] = [
+				'layout'  => [
+					'contentSize'    => self::beside_padding( $size, $beside ),
+					'justifyContent' => $side,
+				],
+				'padding' => [
+					'right' => 'right' === $side ? $padding : '0px',
+					'left'  => 'left' === $side ? $padding : '0px',
+				],
+			];
+		}
+
+		if ( ! $moves ) {
+			return $specs;
+		}
+
+		$base  = $placed[''];
+		$style = [ 'spacing' => [ 'padding' => $base['padding'] ] ];
+
+		foreach ( [ '@tablet', '@mobile' ] as $state ) {
+			$state_layout  = array_diff_assoc( $placed[ $state ]['layout'], $base['layout'] );
+			$state_padding = array_diff_assoc( $placed[ $state ]['padding'], $base['padding'] );
+
+			if ( [] !== $state_layout ) {
+				$style[ $state ]['layout'] = $state_layout;
+			}
+
+			if ( [] !== $state_padding ) {
+				$style[ $state ]['spacing']['padding'] = $state_padding;
+			}
+		}
+
+		return [
+			Spec::block(
+				'core/group',
+				[
+					'align'  => self::SIZED_ALIGN,
+					'layout' => [ 'type' => 'constrained' ] + $base['layout'],
+					'style'  => $style,
+				],
+				array_map( [ self::class, 'without_placement' ], $specs )
+			),
+		];
+	}
+
+	/**
+	 * Returns a right margin, and at most the space that the row's width
+	 * leaves. On a narrow screen, Divi keeps the width of the row and drops
+	 * the part of the margin that does not fit.
+	 *
+	 * @param string $margin Right margin.
+	 * @param string $size   Row width, such as `min(80%, 1080px)`.
+	 * @return string
+	 */
+	private static function free_space( string $margin, string $size ): string {
+		if ( 1 !== preg_match( '/(\d*\.?\d+)%/', $size, $percent ) ) {
+			return $margin;
+		}
+
+		$free = max( 0, 100 - (float) $percent[1] );
+
+		if ( str_ends_with( $margin, '%' ) ) {
+			return min( (float) $margin, $free ) . '%';
+		}
+
+		return $free > 0 && 0.0 !== (float) $margin ? sprintf( 'min(%s, %s%%)', $margin, $free ) : '0px';
+	}
+
+	/**
+	 * Returns a row's width for a Group with padding at one side.
+	 *
+	 * A percentage of the row counts the width without the padding, so the
+	 * padding's share is added: 80% beside 100px is `calc(80% + 80px)`.
+	 *
+	 * @param string $size    Row width, such as `min(80%, 1080px)`.
+	 * @param string $padding Side padding.
+	 * @return string
+	 */
+	private static function beside_padding( string $size, string $padding ): string {
+		$amount = (float) $padding;
+		$unit   = ltrim( $padding, '-.0123456789' );
+		$unit   = '' !== $unit ? $unit : 'px';
+
+		if ( 0.0 === $amount || ( '%' === $unit && $amount >= 100 ) ) {
+			return $size;
+		}
+
+		return preg_replace_callback(
+			'/(\d*\.?\d+)%/',
+			function ( array $percent ) use ( $amount, $unit ): string {
+				$share = (float) $percent[1] / 100;
+
+				if ( '%' === $unit ) {
+					return round( $share * 100 / ( 1 - $amount / 100 ), 4 ) . '%';
+				}
+
+				return sprintf( 'calc(%s + %s%s)', $percent[0], round( $share * $amount, 4 ), $unit );
+			},
+			$size
+		) ?? $size;
+	}
+
+	/**
+	 * Returns a row block without the side margins, alignment and width that
+	 * the Group around it holds.
+	 *
+	 * @param array $spec Row block.
+	 * @return array
+	 */
+	private static function without_placement( array $spec ): array {
+		$style = $spec['attributes']['style'] ?? [];
+
+		unset( $spec['attributes']['align'], $spec['attributes']['layout'] );
+		unset( $style['spacing']['margin']['left'], $style['spacing']['margin']['right'] );
+
+		foreach ( [ '@tablet', '@mobile' ] as $state ) {
+			unset( $style[ $state ]['layout'], $style[ $state ]['spacing']['margin']['left'], $style[ $state ]['spacing']['margin']['right'] );
+
+			$style[ $state ] = self::without_empty( $style[ $state ] ?? [] );
+		}
+
+		$style = self::without_empty( $style );
+
+		unset( $spec['attributes']['style'] );
+
+		if ( [] !== $style ) {
+			$spec['attributes']['style'] = $style;
+		}
+
+		return $spec;
+	}
+
+	/**
+	 * Returns a style without its empty groups.
+	 *
+	 * @param array $style Style.
+	 * @return array
+	 */
+	private static function without_empty( array $style ): array {
+		if ( [] === ( $style['spacing']['margin'] ?? null ) ) {
+			unset( $style['spacing']['margin'] );
+		}
+
+		return array_filter( $style, fn( $value ) => [] !== $value );
 	}
 
 	/**

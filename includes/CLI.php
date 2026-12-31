@@ -601,9 +601,9 @@ class CLI extends BaseModule {
 	 * run on the content only. Before the kses filters, `rgb()` and `rgba()`
 	 * colors in block styles become hex colors, which kses keeps. When the
 	 * filters change the markup, the post gets the note `filtered on save`,
-	 * with the tags, style properties and custom CSS that they removed. The
-	 * cell widths of Table blocks, which are custom CSS, stay for every
-	 * author.
+	 * with the tags, HTML attributes, style properties and custom CSS that
+	 * they removed. The cell widths of Table blocks, which are custom CSS,
+	 * stay for every author.
 	 *
 	 * When a Divi global module converts into other blocks than in an earlier
 	 * run, it gets a new synced pattern. The old pattern goes to the trash,

@@ -1171,4 +1171,28 @@ class ConvertTest extends TestCase {
 
 		$this->assertSame( $void . $held, Content::hold_table_widths( $void . $block( [ 'css' => $widths ] ) ) );
 	}
+
+	/**
+	 * The filter note names a removed HTML attribute with its tag, and
+	 * leaves out the attributes of a removed tag.
+	 *
+	 * @return void
+	 */
+	public function test_filter_note_names_the_removed_attributes(): void {
+		$markup = '<!-- wp:paragraph --><p id="lorem"><span size="3" class="a">Lorem</span> <span size="4">ipsum</span><iframe src="#" width="10"></iframe></p><!-- /wp:paragraph -->';
+
+		$this->assertSame(
+			'filtered on save: removed attribute size of <span> (2)',
+			Content::filter_note( $markup, str_replace( [ ' size="3"', ' size="4"' ], '', $markup ) )
+		);
+		$this->assertSame(
+			'filtered on save: removed <iframe>',
+			Content::filter_note( $markup, str_replace( '<iframe src="#" width="10"></iframe>', '', $markup ) )
+		);
+		$this->assertSame(
+			'filtered on save: removed style color',
+			Content::filter_note( '<p style="color:red">Lorem</p>', '<p>Lorem</p>' )
+		);
+		$this->assertSame( 'filtered on save', Content::filter_note( '<a href="#a">Lorem</a>', '<a href="#b">Lorem</a>' ) );
+	}
 }

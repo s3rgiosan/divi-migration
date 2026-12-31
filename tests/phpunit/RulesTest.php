@@ -2479,4 +2479,116 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( '1.7', $style( '1.7em' )['typography']['lineHeight'] );
 		$this->assertSame( '1.7', $style( '2em', 'text_line_height="1.7em"' )['typography']['lineHeight'] );
 	}
+
+	/**
+	 * A row with a side margin on desktop sits in a wide-aligned Group whose
+	 * layout and padding place it, because a constrained section sets the
+	 * side margins of its children.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_on_desktop(): void {
+		$section = fn( string $settings, string $column = '4_4' ) => $this->specs( '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="' . $column . '"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		$right   = $section( 'custom_margin="10px|100px||auto||"' );
+		$wrapper = $right['innerBlocks'][0];
+
+		$this->assertSame( '100%', $right['attributes']['layout']['wideSize'] );
+		$this->assertSame(
+			[
+				'align'  => 'wide',
+				'layout' => [
+					'type'           => 'constrained',
+					'contentSize'    => 'min(calc(80% + 80px), 1080px)',
+					'justifyContent' => 'right',
+				],
+				'style'  => [
+					'spacing' => [
+						'padding' => [
+							'right' => 'min(100px, 20%)',
+							'left'  => '0px',
+						],
+					],
+				],
+			],
+			$wrapper['attributes']
+		);
+		$this->assertSame( [ 'top' => '10px' ], $wrapper['innerBlocks'][0]['attributes']['style']['spacing']['margin'] );
+
+		$this->assertArrayNotHasKey( 'style', $section( 'custom_margin="|100px||auto"' )['innerBlocks'][0]['innerBlocks'][0]['attributes'] );
+
+		// The space beside a row of 80% is at most 20%.
+		$this->assertSame( '20%', $section( 'custom_margin="|30%||auto"' )['innerBlocks'][0]['attributes']['style']['spacing']['padding']['right'] );
+
+		// The left margin places a row that has both.
+		$both = $section( 'custom_margin="|10%||20%"', '1_2' )['innerBlocks'][0];
+
+		$this->assertSame( 'left', $both['attributes']['layout']['justifyContent'] );
+		$this->assertSame( 'min(100%, 1080px)', $both['attributes']['layout']['contentSize'] );
+		$this->assertSame( '20%', $both['attributes']['style']['spacing']['padding']['left'] );
+		$this->assertSame( 'core/columns', $both['innerBlocks'][0]['name'] );
+
+		// The Group takes the width of a sized row.
+		$sized = $section( 'max_width="600px" custom_margin="|||50px"' )['innerBlocks'][0];
+
+		$this->assertSame( 'min(calc(80% + 40px), 600px)', $sized['attributes']['layout']['contentSize'] );
+		$this->assertArrayNotHasKey( 'layout', $sized['innerBlocks'][0]['attributes'] );
+		$this->assertArrayNotHasKey( 'align', $sized['innerBlocks'][0]['attributes'] );
+	}
+
+	/**
+	 * Tablets and phones can have another side margin. The row alignment wins
+	 * over the margins.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_on_desktop_per_viewport(): void {
+		$row   = fn( string $settings ) => $this->specs( '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0];
+		$style = $row( 'custom_margin="|100px||auto" custom_margin_tablet="|auto||auto" custom_margin_phone="|auto||20px" custom_margin_last_edited="on|phone"' )['attributes']['style'];
+
+		$this->assertSame(
+			[
+				'contentSize'    => 'min(80%, 1080px)',
+				'justifyContent' => 'center',
+			],
+			$style['@tablet']['layout']
+		);
+		$this->assertSame( [ 'right' => '0px' ], $style['@tablet']['spacing']['padding'] );
+		$this->assertSame( 'left', $style['@mobile']['layout']['justifyContent'] );
+		$this->assertSame(
+			[
+				'right' => '0px',
+				'left'  => '20px',
+			],
+			$style['@mobile']['spacing']['padding']
+		);
+
+		$aligned = $row( 'module_alignment="left" custom_margin="|100px||auto"' )['attributes'];
+
+		$this->assertSame( 'left', $aligned['layout']['justifyContent'] );
+		$this->assertSame( 'min(80%, 1080px)', $aligned['layout']['contentSize'] );
+	}
+
+	/**
+	 * A row that its side margins do not move gets no Group around it. A
+	 * negative side margin gets a note.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_that_do_not_apply(): void {
+		$content = fn( string $settings ) => '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]';
+
+		foreach ( [ 'custom_margin="10px|auto|10px|auto"', 'custom_margin="10px||10px|"' ] as $settings ) {
+			$this->assertArrayNotHasKey( 'align', $this->specs( $content( $settings ) )[0]['innerBlocks'][0]['attributes'], $settings );
+		}
+
+		$full = $this->specs( $content( 'width="100%" max_width="none" custom_margin="0px|0px|0px|0px"' ) )[0]['innerBlocks'][0];
+
+		$this->assertArrayNotHasKey( 'padding', $full['attributes']['style']['spacing'] );
+
+		$converter = Converter::create();
+		$converter->convert_content( $content( 'custom_margin="|-20px||auto"' ) );
+
+		$this->assertStringContainsString( 'not converted: side margin -20px', wp_json_encode( $converter->report() ) );
+	}
 }
