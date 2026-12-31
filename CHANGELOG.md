@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-31
+
 ### Fixed
 
 - With `emptyParagraphs` set to `keep`, an empty paragraph that takes space on the old site stays: one with an attribute, a comment, a script or an empty inline element, and one from a stray `</p>`. Only a plain `<p></p>`, which `wpautop()` removes, gives no block. Set `emptyParagraphs` to `drop` to leave them all out.
@@ -654,7 +656,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.1...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.2...HEAD
+[2.2.2]: https://github.com/s3rgiosan/divi-migration/compare/2.2.1...2.2.2
 [2.2.1]: https://github.com/s3rgiosan/divi-migration/compare/2.2.0...2.2.1
 [2.2.0]: https://github.com/s3rgiosan/divi-migration/compare/2.1.0...2.2.0
 [2.1.0]: https://github.com/s3rgiosan/divi-migration/compare/2.0.0...2.1.0
