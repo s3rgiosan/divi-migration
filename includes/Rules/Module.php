@@ -579,14 +579,10 @@ abstract class Module implements Rule {
 			$values['desktop'] = Values::legacy_padding( $values['desktop'] );
 		}
 
+		$sides = Values::responsive_spacing( $values );
+
 		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
-			$per_viewport = [];
-
-			foreach ( $values as $viewport => $value ) {
-				$per_viewport[ $viewport ] = Values::spacing( $value )[ $side ] ?? '';
-			}
-
-			$style->set( [ ...$path, $side ], $per_viewport );
+			$style->set( [ ...$path, $side ], array_map( fn( array $viewport ) => $viewport[ $side ] ?? '', $sides ) );
 		}
 	}
 

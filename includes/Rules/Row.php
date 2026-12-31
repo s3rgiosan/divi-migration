@@ -434,14 +434,14 @@ class Row extends Module implements Covered {
 	 * @return array
 	 */
 	private function side_place( Node $node, Converter $converter ): array {
-		$margins = array_map( [ Values::class, 'spacing' ], Values::responsive( $node, 'custom_margin' ) );
+		$margins = Values::responsive_spacing( Values::responsive( $node, 'custom_margin' ) );
 
 		if ( ! isset( $margins['desktop']['left'] ) && ! isset( $margins['desktop']['right'] ) ) {
 			return [];
 		}
 
 		$margins['tablet'] += $margins['desktop'];
-		$margins['phone']  += $margins['tablet'];
+		$margins['phone']  += $margins['desktop'];
 
 		$defaults  = self::size_defaults( $converter->settings );
 		$default   = self::smallest_length( array_values( $defaults ) );

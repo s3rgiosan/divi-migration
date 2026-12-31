@@ -522,4 +522,41 @@ class SharedModuleSettingsTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'border', $image( 'fullwidth="off"' ) );
 		$this->assertArrayNotHasKey( 'border', $image( 'fullwidth="off" border_radii="on||||"' ) );
 	}
+
+	/**
+	 * A padding or margin side without a phone value takes the tablet value,
+	 * as the tablet styles of Divi also apply on phones. A side without a
+	 * tablet value keeps the desktop value.
+	 *
+	 * @return void
+	 */
+	public function test_phone_spacing_follows_the_tablet_per_side(): void {
+		foreach ( [ 'padding', 'margin' ] as $property ) {
+			$settings = sprintf( 'custom_%1$s="10px|5px||" custom_%1$s_tablet="40px||30px|" custom_%1$s_phone="|||20px" custom_%1$s_last_edited="on|phone"', $property );
+			$style    = Converter::create()->convert_content( '[et_pb_text ' . $settings . ']<p>Lorem</p>[/et_pb_text]' )[0]['attributes']['style'];
+
+			$this->assertSame(
+				[
+					'top'   => '10px',
+					'right' => '5px',
+				],
+				$style['spacing'][ $property ]
+			);
+			$this->assertSame(
+				[
+					'top'    => '40px',
+					'bottom' => '30px',
+				],
+				$style['@tablet']['spacing'][ $property ]
+			);
+			$this->assertSame(
+				[
+					'top'    => '40px',
+					'bottom' => '30px',
+					'left'   => '20px',
+				],
+				$style['@mobile']['spacing'][ $property ]
+			);
+		}
+	}
 }
