@@ -1980,13 +1980,23 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
-	 * A paragraph without content gives no Paragraph block. A paragraph
-	 * with a no-break space, a line break or an image stays.
+	 * A plain `<p></p>` gives no Paragraph block, because `wpautop()` removes
+	 * it. The other empty paragraphs take space on the page, so they stay.
 	 *
 	 * @return void
 	 */
-	public function test_paragraph_without_content_is_dropped(): void {
-		$blocks = $this->raw_blocks( '<p>Lorem</p><p></p><p style="text-align:center"> </p><p><strong></strong></p><p>&nbsp;</p><p>Ipsum</p>' );
+	public function test_empty_paragraphs_that_take_space_stay(): void {
+		$blocks = $this->raw_blocks( '<p>Lorem</p><p></p><p> </p><p>&nbsp;</p><p>Ipsum</p>' );
+
+		foreach ( [ '<p><!--:en--></p>', '<p><span style="display:none"><script>var lorem;</script></span></p>', '</p>', '<p style="text-align:center"> </p>', '<p><strong></strong></p>' ] as $empty ) {
+			$html  = '<p>Lorem</p>' . $empty . '<p>Ipsum</p>';
+			$texts = fn( array $specs ) => array_map( fn( array $spec ) => $spec['name'] . ':' . wp_strip_all_tags( $spec['attributes']['content'] ?? '' ), $specs );
+
+			$this->assertSame( [ 'core/paragraph:Lorem', 'core/paragraph:', 'core/paragraph:Ipsum' ], $texts( ( new RawHandler() )->specs( $html ) ), $empty );
+			$this->assertSame( [ 'core/paragraph:Lorem', 'core/paragraph:Ipsum' ], $texts( ( new RawHandler( drop_empty: true ) )->specs( $html ) ), $empty );
+		}
+
+		$this->assertStringNotContainsString( 'stray', wp_json_encode( ( new RawHandler() )->specs( '<div class="lorem"></p></div><table><tr><td>A</p></td></tr></table></p>' ) ) );
 
 		$this->assertStringContainsString( 'id="lorem"', $this->raw_blocks( '<p id="lorem"></p><p>Ipsum</p>' )[0]['innerHTML'] );
 		$this->assertStringContainsString( 'class="lorem"', $this->raw_blocks( '<p class="lorem"></p><p>Ipsum</p>' )[0]['innerHTML'] );

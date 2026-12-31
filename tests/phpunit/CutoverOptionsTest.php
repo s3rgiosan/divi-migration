@@ -10,8 +10,8 @@ use S3S\WP\DiviMigration\Cutover\Options;
 class CutoverOptionsTest extends TestCase {
 
 	/**
-	 * Writes the options that WordPress and WooCommerce write on ordinary
-	 * requests and cron runs.
+	 * Writes the options that WordPress, WooCommerce and the plugin's update
+	 * checker write on ordinary requests and cron runs.
 	 *
 	 * @param int $run Run number, so each run writes other values.
 	 * @return void
@@ -26,6 +26,7 @@ class CutoverOptionsTest extends TestCase {
 		update_option( 'woocommerce_tracker_last_send', 1700000000 + $run );
 		update_option( 'woocommerce_tracker_last_attempt', 1700000000 + $run );
 		update_option( 'woocommerce_tracker_send_failures', $run );
+		update_option( 'external_updates-divi-migration', (object) [ 'lastCheck' => 1700000000 + $run ] );
 
 		// Action Scheduler writes its lock with SQL.
 		$wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery

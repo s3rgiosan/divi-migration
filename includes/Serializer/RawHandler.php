@@ -60,6 +60,17 @@ final class RawHandler {
 	const MEDIA_ELEMENTS = [ 'audio', 'canvas', 'embed', 'iframe', 'img', 'object', 'picture', 'svg', 'video' ];
 
 	/**
+	 * Inline elements that show nothing without text.
+	 */
+	const TEXT_ELEMENTS = [ 'a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'del', 'em', 'font', 'i', 'ins', 'kbd', 'mark', 'q', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u' ];
+
+	/**
+	 * Paragraph that browsers make from a stray `</p>`, with a comment that
+	 * marks it.
+	 */
+	const STRAY_PARAGRAPH = '<p><!--stray--></p>';
+
+	/**
 	 * Elements that close an open paragraph when they start.
 	 */
 	const BLOCK_ELEMENTS = [ 'address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'main', 'menu', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul' ];
@@ -332,7 +343,7 @@ final class RawHandler {
 			return [ ...$this->specs( $spread['before'] ), ...$caption, ...$this->specs( $spread['after'] ) ];
 		}
 
-		$body    = $this->load( $html );
+		$body    = $this->load( $html, true );
 		$specs   = [];
 		$pending = '';
 
@@ -375,6 +386,12 @@ final class RawHandler {
 				continue;
 			}
 
+			if ( ! $this->drop_empty && $node instanceof DOMElement && $this->is_blank_line( $node ) ) {
+				$flush();
+				array_push( $specs, ...$this->raw( $this->outer_html( $node ) ) );
+				continue;
+			}
+
 			$shortcode = $node instanceof DOMElement && 'p' === $this->tag( $node ) ? $this->standalone_shortcode( $node ) : null;
 
 			if ( null !== $shortcode ) {
@@ -402,7 +419,7 @@ final class RawHandler {
 			}
 
 			if ( $node instanceof DOMElement ) {
-				$pending .= $this->inline_buttons( $this->outer_html( $node ) );
+				$pending .= $this->inline_buttons( str_replace( self::STRAY_PARAGRAPH, '<p></p>', $this->outer_html( $node ) ) );
 			} elseif ( XML_TEXT_NODE === $node->nodeType ) {
 				$pending .= $this->inline_buttons( $this->outer_html( $node ) );
 			} else {
@@ -2931,6 +2948,58 @@ final class RawHandler {
 	}
 
 	/**
+	 * Whether an element is a paragraph without text that takes the space of
+	 * a line on the old site. `wpautop()` removes only a `<p></p>` without
+	 * attributes, so a paragraph with an attribute, a comment, a script or an
+	 * empty inline element stays on the page, and so does the paragraph that
+	 * browsers make from a stray `</p>`.
+	 *
+	 * @param DOMElement $node Element.
+	 * @return bool
+	 */
+	private function is_blank_line( DOMElement $node ): bool {
+		if ( 'p' !== $this->tag( $node ) ) {
+			return false;
+		}
+
+		$is_kept = $node->hasAttributes();
+		$nodes   = $this->children( $node );
+
+		while ( [] !== $nodes ) {
+			$child = array_shift( $nodes );
+
+			if ( XML_TEXT_NODE === $child->nodeType ) {
+				if ( '' !== trim( $child->textContent ) ) {
+					return false;
+				}
+
+				continue;
+			}
+
+			if ( $child instanceof DOMElement ) {
+				$tag = $this->tag( $child );
+
+				if ( in_array( $tag, [ 'script', 'style' ], true ) ) {
+					$is_kept = true;
+					continue;
+				}
+
+				if ( ! in_array( $tag, self::TEXT_ELEMENTS, true ) ) {
+					return false;
+				}
+
+				array_push( $nodes, ...$this->children( $child ) );
+			} elseif ( null !== $this->comment_marker( $child ) ) {
+				return false;
+			}
+
+			$is_kept = true;
+		}
+
+		return $is_kept;
+	}
+
+	/**
 	 * Whether a block is a Paragraph block to leave out: one without any
 	 * content, or, with `$drop_empty`, one that shows nothing. A paragraph
 	 * with a no-break space shows an empty line, so it stays. The empty
@@ -2961,14 +3030,15 @@ final class RawHandler {
 	/**
 	 * Loads HTML and returns its body.
 	 *
-	 * @param string $html HTML.
+	 * @param string $html       HTML.
+	 * @param bool   $mark_stray Whether a paragraph from a stray `</p>` holds a comment that marks it.
 	 * @return DOMElement
 	 */
-	private function load( string $html ): DOMElement {
+	private function load( string $html, bool $mark_stray = false ): DOMElement {
 		$doc = new DOMDocument();
 
 		// HTML parsers read a stray `</br>` as a line break, and a stray `</p>` as an empty paragraph.
-		$html = $this->stray_paragraph_ends( preg_replace( '#</br\s*>#i', '<br>', $html ) ?? $html );
+		$html = $this->stray_paragraph_ends( preg_replace( '#</br\s*>#i', '<br>', $html ) ?? $html, $mark_stray ? self::STRAY_PARAGRAPH : '<p></p>' );
 
 		$doc->loadHTML(
 			'<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' . $html . '</body></html>',
@@ -2989,10 +3059,11 @@ final class RawHandler {
 	 * parsers do. A paragraph closes when one opens, and before a block
 	 * element.
 	 *
-	 * @param string $html HTML.
+	 * @param string $html      HTML.
+	 * @param string $paragraph Paragraph to write.
 	 * @return string
 	 */
-	private function stray_paragraph_ends( string $html ): string {
+	private function stray_paragraph_ends( string $html, string $paragraph ): string {
 		if ( ! str_contains( strtolower( $html ), '</p' ) ) {
 			return $html;
 		}
@@ -3001,13 +3072,13 @@ final class RawHandler {
 
 		return preg_replace_callback(
 			'#<(/?)([a-z][a-z0-9]*)\b[^>]*>#i',
-			function ( array $matches ) use ( &$open ) {
+			function ( array $matches ) use ( &$open, $paragraph ) {
 				$closing = '/' === $matches[1];
 				$tag     = strtolower( $matches[2] );
 
 				if ( 'p' === $tag ) {
 					if ( $closing && ! $open ) {
-						return '<p></p>';
+						return $paragraph;
 					}
 
 					$open = ! $closing;

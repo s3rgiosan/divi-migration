@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With `emptyParagraphs` set to `keep`, an empty paragraph that takes space on the old site stays: one with an attribute, a comment, a script or an empty inline element, and one from a stray `</p>`. Only a plain `<p></p>`, which `wpautop()` removes, gives no block. Set `emptyParagraphs` to `drop` to leave them all out.
+- A `</p>` at the start of a module's text and a `<p>` at its end are removed, as on Divi, so they add no empty line.
+- In a blog grid with rounded cards, the border of the card shows around the featured image.
+- The option check of `cutover` counts the plugin's own update check (`external_updates-divi-migration`) as a runtime option.
+
 ## [2.2.1] - 2026-12-31
 
 ### Fixed
@@ -34,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `theme-kit` does not copy missing templates and template parts to a theme that already has the kit, so removed files do not come back. It lists them as `skipped`. The new `--templates` option copies them. `--woocommerce=classic` copies the WooCommerce templates when the theme has none of them.
 - `convert` moves an old synced pattern of a global module to the trash when the module converts into other blocks. A pattern that was edited stays, and so does one that a post, post meta, an option or a file of an installed theme uses.
+- Some Paragraph blocks of blurbs, calls to action, slides, team members and full-width headers have their attributes in another order: `textAlign` is before the other typography values. An empty `"style":[]` is not written. The blocks look the same, but a comparison of the markup shows the change.
 
 ### Fixed
 
