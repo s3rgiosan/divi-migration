@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Paragraph tags in HTML comments, scripts and styles are text again. In 2.2.2, the text of a comment with a `</p>` could show on the page, a comment could add empty paragraphs, and a saved script could hold `<!--stray-->`. A closing tag in a script is written as `<\/p>`, so the HTML parser does not remove it. Run `convert` again on content converted with 2.2.2.
+- A shortcode with an empty paragraph between its opening and closing tags stays in one block. In 2.2.2, it became several blocks.
+- Empty inline elements between two modules give no empty paragraph.
+- The columns of a specialty section keep the tablet and phone padding that the section sets on them.
+- In a blog grid, the border of a card shows around the featured image also when the card has its own corners of 0.
+- With `emptyParagraphs` set to `keep`, an empty paragraph with only a `big`, `label`, `time` or similar inline element stays.
+
 ## [2.2.2] - 2026-12-31
 
 ### Fixed

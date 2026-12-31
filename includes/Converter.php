@@ -44,6 +44,11 @@ class Converter {
 	const STRAY_END_PATTERN = '#(?:(?:<p(?:\s[^>]*)?>|<br\s*/?>)\s*)+$#i';
 
 	/**
+	 * Matches an inline element that holds only white space or comments.
+	 */
+	const EMPTY_INLINE_PATTERN = '#<(a|b|em|font|i|small|span|strong|u)\b[^>]*>(?:<!--.*?-->|&nbsp;|\xC2\xA0|\s)*</\1>#is';
+
+	/**
 	 * Matches the parts of text that show no content: white space, no-break
 	 * spaces, paragraph tags, line breaks and HTML comments.
 	 */
@@ -949,9 +954,9 @@ class Converter {
 	 * column, the paragraph tags and line breaks that automatic paragraphs
 	 * leave next to the modules are removed first. Text that then shows no
 	 * content gives no block: white space, no-break spaces, empty
-	 * paragraphs, line breaks and HTML comments. A shortcode alone there
-	 * becomes a paragraph of its own, so the raw handler treats it as a
-	 * standalone shortcode.
+	 * paragraphs and inline elements, line breaks and HTML comments. A
+	 * shortcode alone there becomes a paragraph of its own, so the raw
+	 * handler treats it as a standalone shortcode.
 	 *
 	 * @param string $tag  Tag of the node that holds the text.
 	 * @param string $text Text.
@@ -969,7 +974,15 @@ class Converter {
 		}
 
 		$text    = preg_replace( [ self::STRAY_START_PATTERN, self::STRAY_END_PATTERN ], '', $text ) ?? $text;
-		$visible = preg_replace( self::BLANK_PATTERN, '', $text ) ?? $text;
+		$visible = $text;
+
+		// An inline element can hold another empty one, so the pattern runs until nothing changes.
+		do {
+			$previous = $visible;
+			$visible  = preg_replace( self::EMPTY_INLINE_PATTERN, '', $visible ) ?? $visible;
+		} while ( $visible !== $previous );
+
+		$visible = preg_replace( self::BLANK_PATTERN, '', $visible ) ?? $visible;
 
 		if ( '' === $visible ) {
 			return [];

@@ -295,6 +295,20 @@ class StructureSettingsTest extends WP_UnitTestCase {
 		$specialty = $this->find( $this->specs( '[et_pb_section specialty="on" padding_top_1="40px" _builder_version="4.9.11"][et_pb_column type="1_2" _builder_version="4.9.11"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="1_2" _builder_version="4.9.11"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_section]' ), 'core/column' );
 
 		$this->assertSame( '40px', $specialty[0]['attributes']['style']['spacing']['padding']['top'] );
+
+		$responsive = $this->find( $this->specs( '[et_pb_section specialty="on" padding_top_1="10px" padding_1_tablet="40px|||" padding_1_phone="|||20px" padding_1_last_edited="on|phone" padding_2_tablet="40px|||" padding_2_last_edited="off|desktop"][et_pb_column type="1_2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_section]' ), 'core/column' );
+		$style      = $responsive[0]['attributes']['style'];
+
+		$this->assertSame( '10px', $style['spacing']['padding']['top'] );
+		$this->assertSame( [ 'top' => '40px' ], $style['@tablet']['spacing']['padding'] );
+		$this->assertSame(
+			[
+				'left' => '20px',
+				'top'  => '40px',
+			],
+			$style['@mobile']['spacing']['padding']
+		);
+		$this->assertArrayNotHasKey( '@tablet', $responsive[1]['attributes']['style'] ?? [] );
 	}
 
 	/**
