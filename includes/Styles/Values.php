@@ -172,6 +172,24 @@ class Values {
 	}
 
 	/**
+	 * Parses a Divi spacing setting per viewport.
+	 *
+	 * Divi prints only the sides that have a value, and its tablet styles
+	 * also apply on phones. So a side without a phone value takes the tablet
+	 * value.
+	 *
+	 * @param array{desktop: string, tablet: string, phone: string} $values Spacing values per viewport.
+	 * @return array{desktop: array<string, string>, tablet: array<string, string>, phone: array<string, string>} Sides that have a value.
+	 */
+	public static function responsive_spacing( array $values ): array {
+		$sides = array_map( [ self::class, 'spacing' ], $values );
+
+		$sides['phone'] += $sides['tablet'];
+
+		return $sides;
+	}
+
+	/**
 	 * Expands a padding value in Divi's older two-part format, `top|bottom`,
 	 * to the four-part format.
 	 *

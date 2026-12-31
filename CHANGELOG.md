@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On phones, a padding or margin side without a phone value takes the tablet value, as on Divi. It took the desktop value.
+
 ## [2.2.0] - 2026-12-31
 
 ### Changed
