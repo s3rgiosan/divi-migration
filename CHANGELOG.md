@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-31
+
 ### Fixed
 
 - On phones, a padding or margin side without a phone value takes the tablet value, as on Divi. It took the desktop value.
@@ -644,7 +646,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.1...HEAD
+[2.2.1]: https://github.com/s3rgiosan/divi-migration/compare/2.2.0...2.2.1
 [2.2.0]: https://github.com/s3rgiosan/divi-migration/compare/2.1.0...2.2.0
 [2.1.0]: https://github.com/s3rgiosan/divi-migration/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/s3rgiosan/divi-migration/compare/1.14.4...2.0.0
