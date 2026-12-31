@@ -288,6 +288,7 @@ class Row extends Module implements Covered {
 			$fraction = self::FRACTIONS[ $column->attr( 'type', '4_4' ) ] ?? 1;
 			$width    = round( $fraction * ( 100 + (float) $gap ) - (float) $gap, 4 ) . '%';
 			$padding  = $this->legacy_column_padding( $node, $index + 1 );
+			$mobile   = 'et_pb_section' === $node->tag ? self::section_column_padding( $node, $index + 1 ) : [];
 
 			$column_specs = $converter->with_row_types(
 				$types,
@@ -300,6 +301,10 @@ class Row extends Module implements Covered {
 
 					if ( [] !== $padding ) {
 						$spec['attributes']['style']['spacing']['padding'] = array_merge( $padding, $spec['attributes']['style']['spacing']['padding'] ?? [] );
+					}
+
+					foreach ( $mobile as $state => $sides ) {
+						$spec['attributes']['style'][ $state ]['spacing']['padding'] = array_merge( $sides, $spec['attributes']['style'][ $state ]['spacing']['padding'] ?? [] );
 					}
 
 					if ( ! $node->is_on( 'make_equal' ) && ! isset( $spec['attributes']['verticalAlignment'] ) && self::has_box( $spec['attributes']['style'] ?? [] ) ) {
@@ -691,6 +696,26 @@ class Row extends Module implements Covered {
 		}
 
 		return $padding;
+	}
+
+	/**
+	 * Returns the tablet and phone padding that a specialty section sets on
+	 * one of its columns, in `padding_<column number>_tablet` and
+	 * `padding_<column number>_phone`.
+	 *
+	 * @param Node $section Section node.
+	 * @param int  $number  Column number, from 1.
+	 * @return array<string, array<string, string>> Padding per viewport state that has one.
+	 */
+	private static function section_column_padding( Node $section, int $number ): array {
+		$padding = Values::responsive_spacing( Values::responsive( $section, 'padding_' . $number ) );
+
+		return array_filter(
+			[
+				'@tablet' => $padding['tablet'],
+				'@mobile' => $padding['phone'],
+			]
+		);
 	}
 
 	/**

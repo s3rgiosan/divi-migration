@@ -97,6 +97,7 @@ class Section extends Module implements Covered {
 		$declared = $this->common_coverage()
 			->merge( $this->design_coverage(), $this->sized_layout_coverage(), $this->custom_css_coverage() )
 			->handled( [ 'fullwidth', 'specialty', 'use_custom_gutter', 'gutter_width', 'padding_mobile', 'padding_top_*', 'padding_right_*', 'padding_bottom_*', 'padding_left_*', 'transparent_background' ] )
+			->handled( [ 'padding_1', 'padding_2', 'padding_3' ], Declaration::RESPONSIVE )
 			->handled( [ 'inner_width', 'inner_max_width', 'inner_module_alignment' ], Declaration::RESPONSIVE )
 			->handled( Migrations::ROW_WIDTH_FIELDS, Declaration::DESKTOP, 'old custom width of the specialty row, read as its inner width' )
 			->meta( [ 'alt', 'title_text' ], 'not section settings; Divi does not read them' )

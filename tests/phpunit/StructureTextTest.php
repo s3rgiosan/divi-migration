@@ -296,7 +296,7 @@ class StructureTextTest extends WP_UnitTestCase {
 	 * @return void
 	 */
 	public function test_blank_markup_between_modules_is_skipped(): void {
-		$blank   = "&nbsp; \u{00A0} <p class=\"lorem\"></p> <p>&nbsp;</p> <p><br></p> <!-- lorem -->";
+		$blank   = "&nbsp; \u{00A0} <p class=\"lorem\"></p> <p>&nbsp;</p> <p><br></p> <p><span class=\"lorem\"><strong></strong></span></p> <!-- lorem -->";
 		$with    = Converter::create()->convert_content( "[et_pb_section]{$blank}[et_pb_row]{$blank}[et_pb_column type=\"4_4\"]{$blank}[et_pb_text]Alpha[/et_pb_text]{$blank}[et_pb_text]Beta[/et_pb_text]{$blank}[/et_pb_column]{$blank}[/et_pb_row]{$blank}[/et_pb_section]" );
 		$without = Converter::create()->convert_content( '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text]Alpha[/et_pb_text][et_pb_text]Beta[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' );
 		$root    = Converter::create()->convert_content( '<p>&nbsp;</p>[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text]Alpha[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]' );

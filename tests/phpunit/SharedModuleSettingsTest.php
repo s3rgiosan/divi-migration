@@ -529,6 +529,8 @@ class SharedModuleSettingsTest extends WP_UnitTestCase {
 		$this->assertSame( '4px', $image( 'border_width_all_fullwidth="2px" border_radii_fullwidth="on|6px|6px|6px|6px"' )['border']['radius']['topLeft'] );
 		$this->assertSame( 'calc(1em - 2px)', $image( 'border_width_all_fullwidth="2px" border_radii_fullwidth="on|1em|1em|1em|1em"' )['border']['radius']['topLeft'] );
 		$this->assertArrayNotHasKey( 'border', $image( 'fullwidth="off"' ) );
+		$this->assertSame( '-19px', $image( 'fullwidth="off" border_radii="on|0px|0px|0px|0px"' )['spacing']['margin']['top'] );
+		$this->assertSame( '-20px', $image( 'fullwidth="off" border_radii="on||||"' )['spacing']['margin']['top'] );
 		$this->assertArrayNotHasKey( 'border', $image( 'fullwidth="off" border_radii="on||||"' ) );
 	}
 
@@ -567,5 +569,25 @@ class SharedModuleSettingsTest extends WP_UnitTestCase {
 				$style['@mobile']['spacing'][ $property ]
 			);
 		}
+	}
+
+	/**
+	 * A phone value that equals the desktop value needs no phone style,
+	 * because tablet styles do not apply on phones. Stored tablet values do not apply when the responsive
+	 * setting is off.
+	 *
+	 * @return void
+	 */
+	public function test_phone_spacing_edge_values(): void {
+		$style = fn( string $settings ) => Converter::create()->convert_content( '[et_pb_text ' . $settings . ']<p>Lorem</p>[/et_pb_text]' )[0]['attributes']['style'];
+		$equal = $style( 'custom_padding="10px|||" custom_padding_tablet="40px|||" custom_padding_phone="10px|||" custom_padding_last_edited="on|phone"' );
+		$zero  = $style( 'custom_padding="10px|||" custom_padding_tablet="0px|||" custom_padding_phone="|||20px" custom_padding_last_edited="on|phone"' );
+		$off   = $style( 'custom_padding="10px|||" custom_padding_tablet="40px|||" custom_padding_phone="|||20px" custom_padding_last_edited="off|desktop"' );
+
+		$this->assertSame( '40px', $equal['@tablet']['spacing']['padding']['top'] );
+		$this->assertArrayNotHasKey( '@mobile', $equal );
+		$this->assertSame( '0px', $zero['@mobile']['spacing']['padding']['top'] );
+		$this->assertArrayNotHasKey( '@tablet', $off );
+		$this->assertArrayNotHasKey( '@mobile', $off );
 	}
 }

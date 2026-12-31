@@ -362,12 +362,13 @@ class CoverageTest extends TestCase {
 	 * @return void
 	 */
 	public function test_specialty_section_column_padding_is_handled(): void {
-		$this->insert_post( '[et_pb_section specialty="on" padding_top_1="10px" padding_right_2="20px"][et_pb_column type="1_2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_section]' );
+		$this->insert_post( '[et_pb_section specialty="on" padding_top_1="10px" padding_right_2="20px" padding_1_tablet="5px|||" padding_1_last_edited="on|tablet"][et_pb_column type="1_2"][et_pb_text]<p>Lorem</p>[/et_pb_text][/et_pb_column][et_pb_column type="1_2"][et_pb_text]<p>Ipsum</p>[/et_pb_text][/et_pb_column][/et_pb_section]' );
 
 		$this->analyze();
 
 		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_top_1', 'desktop' )['status'] );
 		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_right_2', 'desktop' )['status'] );
+		$this->assertSame( Declaration::HANDLED, $this->find_row( 'et_pb_section', 'padding_1', 'tablet' )['status'] );
 	}
 
 	/**

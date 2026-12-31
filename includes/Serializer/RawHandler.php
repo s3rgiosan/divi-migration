@@ -60,9 +60,10 @@ final class RawHandler {
 	const MEDIA_ELEMENTS = [ 'audio', 'canvas', 'embed', 'iframe', 'img', 'object', 'picture', 'svg', 'video' ];
 
 	/**
-	 * Inline elements that show nothing without text.
+	 * Inline elements that show nothing without text. Text pasted from Word
+	 * has `o:p` elements.
 	 */
-	const TEXT_ELEMENTS = [ 'a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'del', 'em', 'font', 'i', 'ins', 'kbd', 'mark', 'q', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u' ];
+	const TEXT_ELEMENTS = [ 'a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'cite', 'code', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'o:p', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr' ];
 
 	/**
 	 * Paragraph that browsers make from a stray `</p>`, with a comment that
@@ -386,7 +387,7 @@ final class RawHandler {
 				continue;
 			}
 
-			if ( ! $this->drop_empty && $node instanceof DOMElement && $this->is_blank_line( $node ) ) {
+			if ( ! $this->drop_empty && $node instanceof DOMElement && $this->is_blank_line( $node ) && ! $this->is_in_shortcode( $node, $pending ) ) {
 				$flush();
 				array_push( $specs, ...$this->raw( $this->outer_html( $node ) ) );
 				continue;
@@ -3000,6 +3001,36 @@ final class RawHandler {
 	}
 
 	/**
+	 * Whether an element is between the opening and the closing tag of a
+	 * shortcode.
+	 *
+	 * @param DOMElement $node   Element.
+	 * @param string     $before HTML before the element.
+	 * @return bool
+	 */
+	private function is_in_shortcode( DOMElement $node, string $before ): bool {
+		if ( ! preg_match_all( '/(?<!\[)\[([a-z][a-z0-9_-]*)(?=[\s\]])/i', $before, $matches ) ) {
+			return false;
+		}
+
+		$after = '';
+
+		for ( $next = $node->nextSibling; $next; $next = $next->nextSibling ) {
+			$after .= $next->textContent;
+		}
+
+		foreach ( array_count_values( $matches[1] ) as $tag => $count ) {
+			$end = '[/' . $tag . ']';
+
+			if ( str_contains( $after, $end ) && $count > substr_count( $before, $end ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Whether a block is a Paragraph block to leave out: one without any
 	 * content, or, with `$drop_empty`, one that shows nothing. A paragraph
 	 * with a no-break space shows an empty line, so it stays. The empty
@@ -3039,6 +3070,7 @@ final class RawHandler {
 
 		// HTML parsers read a stray `</br>` as a line break, and a stray `</p>` as an empty paragraph.
 		$html = $this->stray_paragraph_ends( preg_replace( '#</br\s*>#i', '<br>', $html ) ?? $html, $mark_stray ? self::STRAY_PARAGRAPH : '<p></p>' );
+		$html = $this->escape_script_tags( $html );
 
 		$doc->loadHTML(
 			'<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' . $html . '</body></html>',
@@ -3055,9 +3087,32 @@ final class RawHandler {
 	}
 
 	/**
+	 * Writes `</` as `<\/` in JavaScript and JSON, because the HTML parser
+	 * removes closing tags from a script. In a string, both are the same.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	private function escape_script_tags( string $html ): string {
+		return preg_replace_callback(
+			'#(<script\b([^>]*)>)(.*?)(</script\s*>)#is',
+			function ( array $matches ) {
+				$has_type = 1 === preg_match( '/\btype\s*=\s*["\']?([^"\'\s>]*)/i', $matches[2], $type );
+
+				if ( $has_type && '' !== $type[1] && 1 !== preg_match( '/javascript|ecmascript|json|^module$/i', $type[1] ) ) {
+					return $matches[0];
+				}
+
+				return $matches[1] . str_replace( '</', '<\/', $matches[3] ) . $matches[4];
+			},
+			$html
+		) ?? $html;
+	}
+
+	/**
 	 * Turns each `</p>` that closes no paragraph into `<p></p>`, as HTML
 	 * parsers do. A paragraph closes when one opens, and before a block
-	 * element.
+	 * element. Tags in a comment, a script or a style are text.
 	 *
 	 * @param string $html      HTML.
 	 * @param string $paragraph Paragraph to write.
@@ -3071,10 +3126,14 @@ final class RawHandler {
 		$open = false;
 
 		return preg_replace_callback(
-			'#<(/?)([a-z][a-z0-9]*)\b[^>]*>#i',
+			'#<!--.*?-->|<(script|style)\b.*?</\1\s*>|<(/?)([a-z][a-z0-9]*)\b[^>]*>#is',
 			function ( array $matches ) use ( &$open, $paragraph ) {
-				$closing = '/' === $matches[1];
-				$tag     = strtolower( $matches[2] );
+				if ( ! isset( $matches[3] ) ) {
+					return $matches[0];
+				}
+
+				$closing = '/' === $matches[2];
+				$tag     = strtolower( $matches[3] );
 
 				if ( 'p' === $tag ) {
 					if ( $closing && ! $open ) {

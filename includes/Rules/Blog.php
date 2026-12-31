@@ -189,13 +189,18 @@ class Blog extends Module implements Covered {
 	const PAGENAVI_CLASS = 'is-divi-pagenavi';
 
 	/**
+	 * Divi's default for the corners of a post, which prints no CSS.
+	 */
+	const DEFAULT_RADII = 'on||||';
+
+	/**
 	 * Margins that take a grid card's image to the card's edges, over its
 	 * padding and border, with 30px below: the 29px bottom margin of Divi's
 	 * image container and the 30px bottom margin of the image link collapse
 	 * into 30px.
 	 *
-	 * Divi clips a card with rounded corners at the inner edge of its border,
-	 * so the image of such a card goes over the padding only. See
+	 * Divi clips a card with its own corner settings at the inner edge of its
+	 * border, so the image of such a card goes over the padding only. See
 	 * grid_image_style().
 	 */
 	const GRID_IMAGE_MARGIN = [
@@ -239,7 +244,7 @@ class Blog extends Module implements Covered {
 					],
 					// A grid card's image reaches the card's edges; a full-width post leaves 30px between its image and its title.
 					[
-						'style' => $is_grid ? self::grid_image_style( self::grid_card_style( $node, $presets ) ) : [ 'spacing' => [ 'margin' => [ 'bottom' => self::FULLWIDTH_IMAGE_GAP ] ] ] + self::image_corners( self::fullwidth_post_style( $node, $presets ) ),
+						'style' => $is_grid ? self::grid_image_style( $node, self::grid_card_style( $node, $presets ) ) : [ 'spacing' => [ 'margin' => [ 'bottom' => self::FULLWIDTH_IMAGE_GAP ] ] ] + self::image_corners( self::fullwidth_post_style( $node, $presets ) ),
 					]
 				)
 			);
@@ -660,34 +665,26 @@ class Blog extends Module implements Covered {
 	}
 
 	/**
-	 * Returns the margins and the border radius of a grid card's image. With
-	 * rounded corners, the image stops at the inner edge of the card's
-	 * border, so the border shows around it.
+	 * Returns the margins and the border radius of a grid card's image. Divi
+	 * clips a card that has its own corner settings, also when they are 0, so
+	 * the image stops at the inner edge of the card's border.
 	 *
+	 * @param Node  $node Blog node.
 	 * @param array $card Style of the card.
 	 * @return array
 	 */
-	private static function grid_image_style( array $card ): array {
+	private static function grid_image_style( Node $node, array $card ): array {
 		$corners = self::image_corners( $card );
 		$margin  = self::GRID_IMAGE_MARGIN;
+		$radii   = $node->attr( 'border_radii', self::DEFAULT_RADII );
 
-		if ( self::is_rounded( $card ) ) {
+		if ( self::DEFAULT_RADII !== $radii && 5 === count( explode( '|', $radii ) ) ) {
 			foreach ( [ 'top', 'right', 'left' ] as $side ) {
 				$margin[ $side ] = '-' . $card['spacing']['padding'][ $side ];
 			}
 		}
 
 		return [ 'spacing' => [ 'margin' => $margin ] ] + $corners;
-	}
-
-	/**
-	 * Whether a post has a rounded corner.
-	 *
-	 * @param array $post Style of the post.
-	 * @return bool
-	 */
-	private static function is_rounded( array $post ): bool {
-		return [] !== array_filter( (array) ( $post['border']['radius'] ?? [] ), fn( $value ) => 0.0 !== (float) $value );
 	}
 
 	/**

@@ -1988,7 +1988,7 @@ class RawHandlerTest extends TestCase {
 	public function test_empty_paragraphs_that_take_space_stay(): void {
 		$blocks = $this->raw_blocks( '<p>Lorem</p><p></p><p> </p><p>&nbsp;</p><p>Ipsum</p>' );
 
-		foreach ( [ '<p><!--:en--></p>', '<p><span style="display:none"><script>var lorem;</script></span></p>', '</p>', '<p style="text-align:center"> </p>', '<p><strong></strong></p>' ] as $empty ) {
+		foreach ( [ '<p><!--:en--></p>', '<p><span style="display:none"><script>var lorem;</script></span></p>', '</p>', '<p style="text-align:center"> </p>', '<p><strong></strong></p>', '<p><time></time></p>' ] as $empty ) {
 			$html  = '<p>Lorem</p>' . $empty . '<p>Ipsum</p>';
 			$texts = fn( array $specs ) => array_map( fn( array $spec ) => $spec['name'] . ':' . wp_strip_all_tags( $spec['attributes']['content'] ?? '' ), $specs );
 
@@ -2030,5 +2030,46 @@ class RawHandlerTest extends TestCase {
 		$this->assertFalse( $rowspan['hasFixedLayout'] );
 		$this->assertFalse( $spans( '<tbody><tr><td width="300">A</td><td width="400">B</td></tr></tbody>' )['hasFixedLayout'] );
 		$this->assertArrayNotHasKey( 'hasFixedLayout', $spans( '<tbody><tr><td>A</td><td>B</td></tr></tbody>' ) );
+	}
+
+	/**
+	 * Paragraph tags in a comment, a script or a style are text: the comment
+	 * stays hidden, adds no empty paragraph, and the script gets no marker.
+	 *
+	 * @return void
+	 */
+	public function test_paragraph_tags_in_comments_and_scripts_are_text(): void {
+		foreach ( [ false, true ] as $drop ) {
+			$markup = fn( string $html ) => ( new Serializer( new RawHandler( drop_empty: $drop ) ) )->serialize( [ Spec::raw( $html ) ] );
+
+			foreach ( [ '<h2>Lorem<!-- </p> Hidden --></h2>', '<div class="lorem"><!-- </p> Hidden --></div>', '<table><tr><td>Lorem<!-- </p> Hidden --></td></tr></table>', '<p>Lorem</p><!-- </p> Hidden --><p>Ipsum</p>' ] as $html ) {
+				$this->assertStringNotContainsString( 'Hidden', $markup( $html ), $html );
+			}
+
+			foreach ( [ '<!-- </p> -->', '<!-- <div>Dolor</div></p> -->' ] as $comment ) {
+				$this->assertSame( $markup( '<p>Lorem</p><p>Ipsum</p>' ), $markup( '<p>Lorem</p>' . $comment . '<p>Ipsum</p>' ), $comment );
+			}
+
+			$script = $markup( '<div><script>lorem = "</p>";</script></div>' );
+
+			$this->assertStringContainsString( 'lorem = "<\/p>";', $script );
+			$this->assertStringNotContainsString( 'stray', $script );
+		}
+	}
+
+	/**
+	 * An empty paragraph between the tags of a shortcode does not split the
+	 * shortcode. One after a closed shortcode stays a block.
+	 *
+	 * @return void
+	 */
+	public function test_empty_paragraph_does_not_split_a_shortcode(): void {
+		foreach ( [ '<p><span></span></p>', '<p><!--:en--></p>', '<p style="text-align:center"></p>' ] as $empty ) {
+			$inside = $this->raw_blocks( "<p>[lorem id=\"1\"]</p>\n{$empty}\n<p>Ipsum</p>\n<p>[/lorem]</p>" );
+			$after  = $this->raw_blocks( "<p>[lorem]Ipsum[/lorem]</p>\n{$empty}\n<p>Dolor</p>" );
+
+			$this->assertSame( [ 'core/shortcode' ], array_column( $inside, 'blockName' ), $empty );
+			$this->assertSame( [ 'core/shortcode', 'core/paragraph', 'core/paragraph' ], array_column( $after, 'blockName' ), $empty );
+		}
 	}
 }
