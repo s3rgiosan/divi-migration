@@ -386,4 +386,33 @@ class GlobalsTest extends TestCase {
 			$this->assertSame( $expected, get_post_field( 'post_content', $id, 'raw' ) );
 		}
 	}
+
+	/**
+	 * A section with a global row that has a side margin or its own width
+	 * gets the wide size of a section with such a row, because WordPress
+	 * prints the blocks of the pattern as children of the section.
+	 *
+	 * @return void
+	 */
+	public function test_section_makes_room_for_a_wide_global_row(): void {
+		$sections = [];
+
+		foreach ( [ 'custom_margin="|100px||auto"', 'max_width="600px"', '' ] as $settings ) {
+			$layout = $this->insert_post( '', 0, 'et_pb_layout' );
+			$row    = sprintf( '[et_pb_row global_module="%d" %s][et_pb_column type="4_4"][et_pb_text]Lorem[/et_pb_text][/et_pb_column][/et_pb_row]', $layout, $settings );
+
+			$this->set_post_fields( $layout, [ 'post_content' => $row ] );
+
+			$id = $this->insert_post( '[et_pb_section]' . $row . '[/et_pb_section]' );
+
+			$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+
+			$sections[] = parse_blocks( $this->stored_content( $id ) )[0];
+		}
+
+		$this->assertSame( 'core/block', $sections[0]['innerBlocks'][0]['blockName'] );
+		$this->assertSame( '100%', $sections[0]['attrs']['layout']['wideSize'] );
+		$this->assertSame( '100%', $sections[1]['attrs']['layout']['wideSize'] );
+		$this->assertArrayNotHasKey( 'wideSize', $sections[2]['attrs']['layout'] );
+	}
 }

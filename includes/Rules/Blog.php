@@ -234,7 +234,9 @@ class Blog extends Module implements Covered {
 						'sizeSlug' => $converter->settings->image_size( $is_grid ? 'card' : 'wide' ),
 					],
 					// A grid card's image reaches the card's edges; a full-width post leaves 30px between its image and its title.
-					[ 'style' => [ 'spacing' => [ 'margin' => $is_grid ? self::GRID_IMAGE_MARGIN : [ 'bottom' => self::FULLWIDTH_IMAGE_GAP ] ] ] ]
+					[
+						'style' => [ 'spacing' => [ 'margin' => $is_grid ? self::GRID_IMAGE_MARGIN : [ 'bottom' => self::FULLWIDTH_IMAGE_GAP ] ] ] + self::image_corners( $is_grid ? self::grid_card_style( $node, $presets ) : self::fullwidth_post_style( $node, $presets ), $is_grid ),
+					]
 				)
 			);
 		}
@@ -651,6 +653,41 @@ class Blog extends Module implements Covered {
 		}
 
 		return $style->to_style();
+	}
+
+	/**
+	 * Returns the border radius of a post's image, or an empty array.
+	 *
+	 * Divi clips a post with rounded corners, so the image at its top edge
+	 * is round too. The image of a grid card starts 1px outside the card's
+	 * padding, and the image of a full-width post starts inside its border,
+	 * so the radius is smaller by the part of the border around the image.
+	 *
+	 * @param array $post    Style of the post.
+	 * @param bool  $is_grid Whether the post is a grid card.
+	 * @return array
+	 */
+	private static function image_corners( array $post, bool $is_grid ): array {
+		$border = $post['border'] ?? [];
+		$width  = (string) ( $border['width'] ?? '0px' );
+		$inset  = str_ends_with( $width, 'px' ) || is_numeric( $width ) ? max( 0, (float) $width - ( $is_grid ? 1 : 0 ) ) : 0;
+		$radius = [];
+
+		foreach ( [ 'topLeft', 'topRight' ] as $corner ) {
+			$value = (string) ( $border['radius'][ $corner ] ?? '' );
+
+			if ( '' === $value || 0.0 === (float) $value ) {
+				continue;
+			}
+
+			if ( $inset > 0 ) {
+				$value = str_ends_with( $value, 'px' ) ? max( 0, (float) $value - $inset ) . 'px' : "calc({$value} - {$inset}px)";
+			}
+
+			$radius[ $corner ] = $value;
+		}
+
+		return [] !== $radius ? [ 'border' => [ 'radius' => $radius ] ] : [];
 	}
 
 	/**

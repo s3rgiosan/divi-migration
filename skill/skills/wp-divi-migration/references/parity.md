@@ -53,6 +53,8 @@ Add the site-wide routes that no post gives by hand: an archive, search, 404, an
 
    Divi has no `<main>`, and its top bar (`#top-header`) is a `div` beside `<header id="main-header">`. `--main` and `--header` (core 1.6.0 or later) give the Divi capture the same sections as the block theme: one header, the content sections, the footer. Without them, `compare.mjs` reports a wrong section count and a short header on every route. A child theme or a Theme Builder header can use other elements: check the selectors on the Divi page first.
 
+   An image can be blank in a screenshot while `network-<w>.json` lists no failed request. The cause is not known. Before you record a missing image as a difference, capture that route again and compare the two screenshots. When the image is blank again, look for its URL in `dom-<w>.html` and open it.
+
    At 980px and below, Divi pads `#main-header` (20px). A block header that pads an inner group reports a header padding difference with the same height. Accept it when the heights match.
 
 2. Compare with core `scripts/compare.mjs`. Pair route folders whose slugs differ with `--map before=after`. Read the screenshots side by side as well: a missing section shows as a height difference long before a pixel diff makes sense.

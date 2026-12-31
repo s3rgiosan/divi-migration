@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The note `filtered on save` names the HTML attributes that the filters removed, such as `attribute size of <span>`.
+
+### Fixed
+
+- A row with a side margin on desktop keeps its place and width. The section's layout set both side margins to `auto`.
+- A negative side margin counts as 0 on a row with a side margin on desktop, with the note `side margin <value> set to 0`.
+- A global row with its own width or a side margin gets the full width of its section, as other rows do.
+- Tables with cell widths shrink to fit their column. The fixed layout of the Table block kept widths in pixels, so the table scrolled.
+- The featured image of a blog post with rounded corners has round top corners, in a grid and in a list.
+
 ## [2.1.0] - 2026-12-31
 
 ### Changed

@@ -2479,4 +2479,156 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( '1.7', $style( '1.7em' )['typography']['lineHeight'] );
 		$this->assertSame( '1.7', $style( '2em', 'text_line_height="1.7em"' )['typography']['lineHeight'] );
 	}
+
+	/**
+	 * A row with a side margin on desktop sits in a wide-aligned Group whose
+	 * layout and padding place it, because a constrained section sets the
+	 * side margins of its children.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_on_desktop(): void {
+		$section = fn( string $settings, string $column = '4_4' ) => $this->specs( '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="' . $column . '"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0];
+
+		$right   = $section( 'custom_margin="10px|100px||auto||"' );
+		$wrapper = $right['innerBlocks'][0];
+
+		$this->assertSame( '100%', $right['attributes']['layout']['wideSize'] );
+		$this->assertSame(
+			[
+				'align'     => 'wide',
+				'layout'    => [
+					'type'           => 'constrained',
+					'contentSize'    => 'min(calc(80% + 80px), 1080px)',
+					'justifyContent' => 'right',
+				],
+				'style'     => [
+					'spacing' => [
+						'padding' => [
+							'right' => 'min(100px, max(20%, 100% - 1080px))',
+							'left'  => '0px',
+						],
+					],
+				],
+				'className' => 'is-divi-offset-row',
+			],
+			$wrapper['attributes']
+		);
+		$this->assertSame( [ 'top' => '10px' ], $wrapper['innerBlocks'][0]['attributes']['style']['spacing']['margin'] );
+
+		$this->assertArrayNotHasKey( 'style', $section( 'custom_margin="|100px||auto"' )['innerBlocks'][0]['innerBlocks'][0]['attributes'] );
+
+		// A right margin takes at most the space beside the row.
+		$padding = fn( string $settings ) => $section( $settings )['innerBlocks'][0]['attributes']['style']['spacing']['padding']['right'];
+
+		$this->assertSame( 'min(30%, max(20%, 100% - 1080px))', $padding( 'custom_margin="|30%||auto"' ) );
+		$this->assertSame( 'min(500px, max(0%, 100% - 1080px))', $padding( 'width="100%" custom_margin="|500px||auto"' ) );
+		$this->assertSame( 'min(40px, 40%)', $padding( 'width="60%" max_width="none" custom_margin="|40px||auto"' ) );
+
+		// The left margin places a row that has both.
+		$both = $section( 'custom_margin="|10%||20%"', '1_2' )['innerBlocks'][0];
+
+		$this->assertSame( 'left', $both['attributes']['layout']['justifyContent'] );
+		$this->assertSame( 'min(100%, 1080px)', $both['attributes']['layout']['contentSize'] );
+		$this->assertSame( '20%', $both['attributes']['style']['spacing']['padding']['left'] );
+		$this->assertSame( 'core/columns', $both['innerBlocks'][0]['name'] );
+
+		// The Group takes the width of a sized row.
+		$sized = $section( 'max_width="600px" custom_margin="|||50px"' )['innerBlocks'][0];
+
+		$this->assertSame( 'min(calc(80% + 40px), 600px)', $sized['attributes']['layout']['contentSize'] );
+		$this->assertArrayNotHasKey( 'className', $sized['attributes'] );
+		$this->assertArrayNotHasKey( 'layout', $sized['innerBlocks'][0]['attributes'] );
+		$this->assertArrayNotHasKey( 'align', $sized['innerBlocks'][0]['attributes'] );
+	}
+
+	/**
+	 * Tablets and phones can have another side margin. The row alignment wins
+	 * over the margins.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_on_desktop_per_viewport(): void {
+		$row   = fn( string $settings ) => $this->specs( '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0];
+		$style = $row( 'custom_margin="|100px||auto" custom_margin_tablet="|auto||auto" custom_margin_phone="|auto||20px" custom_margin_last_edited="on|phone"' )['attributes']['style'];
+
+		$this->assertSame(
+			[
+				'contentSize'    => 'min(80%, 1080px)',
+				'justifyContent' => 'center',
+			],
+			$style['@tablet']['layout']
+		);
+		$this->assertSame( [ 'right' => '0px' ], $style['@tablet']['spacing']['padding'] );
+		$this->assertSame( 'left', $style['@mobile']['layout']['justifyContent'] );
+		$this->assertSame(
+			[
+				'right' => '0px',
+				'left'  => '20px',
+			],
+			$style['@mobile']['spacing']['padding']
+		);
+
+		$aligned = $row( 'module_alignment="left" custom_margin="|100px||auto"' )['attributes'];
+
+		$this->assertSame( 'left', $aligned['layout']['justifyContent'] );
+		$this->assertSame( 'min(80%, 1080px)', $aligned['layout']['contentSize'] );
+	}
+
+	/**
+	 * A row that its side margins do not move gets no Group around it. A
+	 * negative side margin counts as 0 at its viewport, with a note.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margins_that_do_not_apply(): void {
+		$content = fn( string $settings ) => '[et_pb_section][et_pb_row ' . $settings . '][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]';
+
+		foreach ( [ 'custom_margin="10px|auto|10px|auto"', 'custom_margin="10px||10px|"' ] as $settings ) {
+			$this->assertArrayNotHasKey( 'align', $this->specs( $content( $settings ) )[0]['innerBlocks'][0]['attributes'], $settings );
+		}
+
+		$full = $this->specs( $content( 'width="100%" max_width="none" custom_margin="0px|0px|0px|0px"' ) )[0]['innerBlocks'][0];
+
+		$this->assertArrayNotHasKey( 'padding', $full['attributes']['style']['spacing'] );
+
+		$converter = Converter::create();
+		$group     = $converter->convert_content( $content( 'custom_margin="|100px||auto" custom_margin_phone="|-20px||auto" custom_margin_last_edited="on|phone"' ) )[0]['innerBlocks'][0]['attributes'];
+
+		$this->assertSame( 'min(100px, max(20%, 100% - 1080px))', $group['style']['spacing']['padding']['right'] );
+		$this->assertSame( '0px', $group['style']['@mobile']['spacing']['padding']['right'] );
+		$this->assertStringContainsString( 'side margin -20px set to 0', wp_json_encode( $converter->report() ) );
+	}
+
+	/**
+	 * A side without a phone value takes the tablet value, as the tablet
+	 * styles of Divi also apply on phones.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margin_on_phones_follows_the_tablet(): void {
+		$row = $this->specs( '[et_pb_section][et_pb_row custom_margin="|100px||auto" custom_margin_tablet="|auto||20px" custom_margin_phone="40px|||" custom_margin_last_edited="on|phone"][et_pb_column type="4_4"]Lorem[/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0];
+
+		$this->assertSame( 'left', $row['attributes']['style']['@mobile']['layout']['justifyContent'] );
+		$this->assertSame( '20px', $row['attributes']['style']['@mobile']['spacing']['padding']['left'] );
+	}
+
+	/**
+	 * The space between the modules of a row with a side margin and its own
+	 * width is a share of the row, because the row is as wide as its content.
+	 *
+	 * @return void
+	 */
+	public function test_row_side_margin_keeps_the_module_space(): void {
+		$gap = function ( string $settings ): string {
+			$text = '[et_pb_text]Lorem[/et_pb_text]';
+			$row  = $this->specs( '[et_pb_section][et_pb_row width="60%" ' . $settings . '][et_pb_column type="4_4"]' . $text . $text . '[/et_pb_column][/et_pb_row][/et_pb_section]' )[0]['innerBlocks'][0];
+			$row  = 'is-style-row' === ( $row['attributes']['className'] ?? '' ) ? $row : $row['innerBlocks'][0];
+
+			return $row['innerBlocks'][0]['attributes']['style']['spacing']['margin']['bottom'];
+		};
+
+		$this->assertSame( 'calc(min(60%, 1080px) * 0.0275)', $gap( '' ) );
+		$this->assertSame( 'calc(100% * 0.0275)', $gap( 'custom_margin="|100px||auto"' ) );
+	}
 }

@@ -554,7 +554,7 @@ class Content {
 	 *
 	 * @param string $markup Block markup before the save.
 	 * @param string $saved  Saved content.
-	 * @return string `filtered on save`, with the removed tags, style properties and custom CSS when they are known.
+	 * @return string `filtered on save`, with the removed tags, HTML attributes, style properties and custom CSS when they are known.
 	 */
 	public static function filter_note( string $markup, string $saved ): string {
 		if ( $saved === $markup || self::comparable( self::hex_colors( $markup ) ) === self::comparable( $saved ) ) {
@@ -562,14 +562,26 @@ class Content {
 		}
 
 		$removed = [];
+		$gone    = [];
 		$kept    = self::markup_parts( $saved );
 
 		foreach ( self::markup_parts( $markup ) as $part => $count ) {
 			$lost = $count - ( $kept[ $part ] ?? 0 );
 
-			if ( $lost > 0 ) {
-				$removed[] = 1 === $lost ? $part : "{$part} ({$lost})";
+			if ( $lost <= 0 ) {
+				continue;
 			}
+
+			// The tag parts come first. When no tag of a name is left, its attributes are gone with it, so the note names the tag only.
+			if ( str_starts_with( $part, '<' ) ) {
+				if ( ! isset( $kept[ $part ] ) ) {
+					$gone[] = $part;
+				}
+			} elseif ( str_starts_with( $part, 'attribute ' ) && in_array( substr( $part, (int) strpos( $part, '<' ) ), $gone, true ) ) {
+				continue;
+			}
+
+			$removed[] = 1 === $lost ? $part : "{$part} ({$lost})";
 		}
 
 		return 'filtered on save' . ( [] !== $removed ? ': removed ' . implode( ', ', $removed ) : '' );
@@ -600,11 +612,12 @@ class Content {
 	}
 
 	/**
-	 * Counts the HTML tags, inline style properties and custom CSS of blocks
-	 * in block markup.
+	 * Counts the HTML tags, their attributes, the inline style properties and
+	 * the custom CSS of blocks in block markup. A `style` attribute counts
+	 * through its properties. The tags come first.
 	 *
 	 * @param string $markup Block markup.
-	 * @return array<string, int> Counts keyed by part, such as `<iframe>`, `style max-width` or `block custom CSS`.
+	 * @return array<string, int> Counts keyed by part, such as `<iframe>`, `attribute id of <p>`, `style max-width` or `block custom CSS`.
 	 */
 	private static function markup_parts( string $markup ): array {
 		$html  = preg_replace( '/<!--.*?-->/s', '', $markup ) ?? $markup;
@@ -614,6 +627,16 @@ class Content {
 
 		foreach ( $tags[1] as $tag ) {
 			$parts[] = '<' . strtolower( $tag ) . '>';
+		}
+
+		$processor = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $processor->next_tag() ) {
+			foreach ( $processor->get_attribute_names_with_prefix( '' ) ?? [] as $attribute ) {
+				if ( 'style' !== $attribute ) {
+					$parts[] = sprintf( 'attribute %s of <%s>', $attribute, strtolower( (string) $processor->get_tag() ) );
+				}
+			}
 		}
 
 		preg_match_all( '/\sstyle="([^"]*)"/i', $html, $styles );

@@ -1996,8 +1996,8 @@ class RawHandlerTest extends TestCase {
 	/**
 	 * Cell widths, from a style or the `width` attribute, become custom CSS
 	 * per column. With spans, the CSS selects only the cells of the row that
-	 * the widths come from, and the table has no fixed layout, which reads
-	 * only the first row.
+	 * the widths come from. A table with widths has no fixed layout, so its
+	 * columns shrink to fit.
 	 *
 	 * @return void
 	 */
@@ -2018,5 +2018,7 @@ class RawHandlerTest extends TestCase {
 		$this->assertSame( '& tbody > tr:nth-child(2) > :nth-child(1){width: 30%;}', $rowspan['style']['css'] );
 		$this->assertFalse( $colspan['hasFixedLayout'] );
 		$this->assertFalse( $rowspan['hasFixedLayout'] );
+		$this->assertFalse( $spans( '<tbody><tr><td width="300">A</td><td width="400">B</td></tr></tbody>' )['hasFixedLayout'] );
+		$this->assertArrayNotHasKey( 'hasFixedLayout', $spans( '<tbody><tr><td>A</td><td>B</td></tr></tbody>' ) );
 	}
 }

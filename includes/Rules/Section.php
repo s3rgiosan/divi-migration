@@ -49,7 +49,7 @@ class Section extends Module implements Covered {
 			]
 		);
 
-		$has_sized_row = [] !== array_filter( $inner, fn( array $spec ) => Row::SIZED_ALIGN === ( $spec['attributes']['align'] ?? '' ) );
+		$has_sized_row = [] !== array_filter( $inner, [ self::class, 'is_sized' ] );
 
 		/*
 		 * Core uses the wide size for every child when the content size is
@@ -185,6 +185,25 @@ class Section extends Module implements Covered {
 		}
 
 		return new Node( $node->tag, $attrs );
+	}
+
+	/**
+	 * Whether a block of a section is a wide-aligned row, or a synced pattern
+	 * that starts with one. WordPress prints the blocks of a pattern as
+	 * children of the section.
+	 *
+	 * @param array $spec Block spec.
+	 * @return bool
+	 */
+	private static function is_sized( array $spec ): bool {
+		if ( 'core/block' !== ( $spec['name'] ?? '' ) ) {
+			return Row::SIZED_ALIGN === ( $spec['attributes']['align'] ?? '' );
+		}
+
+		$pattern = get_post( (int) ( $spec['attributes']['ref'] ?? 0 ) );
+		$blocks  = $pattern instanceof \WP_Post ? parse_blocks( $pattern->post_content ) : [];
+
+		return Row::SIZED_ALIGN === ( $blocks[0]['attrs']['align'] ?? '' );
 	}
 
 	/**

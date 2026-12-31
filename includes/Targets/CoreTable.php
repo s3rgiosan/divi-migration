@@ -42,10 +42,8 @@ class CoreTable implements TableTarget {
 		if ( '' !== $css ) {
 			$attributes['style'] = [ 'css' => $css ];
 
-			// A fixed layout reads the widths of the first row only.
-			if ( self::has_spans( $table ) ) {
-				$attributes['hasFixedLayout'] = false;
-			}
+			// With the automatic layout, columns shrink to fit a narrow table. A fixed layout keeps widths in pixels, and reads only the first row.
+			$attributes['hasFixedLayout'] = false;
 		}
 
 		$caption = trim( $table->caption );

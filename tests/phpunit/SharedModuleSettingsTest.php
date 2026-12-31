@@ -498,4 +498,28 @@ class SharedModuleSettingsTest extends WP_UnitTestCase {
 
 		$this->assertSame( "&::after {\ndisplay: none;\n}", $button['attributes']['style']['css'] );
 	}
+
+	/**
+	 * The image at the top edge of a post with rounded corners has the same
+	 * top corners, less the part of the border around the image.
+	 *
+	 * @return void
+	 */
+	public function test_blog_image_follows_the_corners_of_its_post(): void {
+		$image = fn( string $settings ) => $this->find( Converter::create()->convert_content( '[et_pb_blog ' . $settings . '][/et_pb_blog]' ), 'core/post-featured-image' )[0]['attributes']['style'];
+
+		$this->assertSame(
+			[
+				'topLeft'  => '6px',
+				'topRight' => '9px',
+			],
+			$image( 'fullwidth="off" border_radii="off|6px|9px|3px|3px"' )['border']['radius']
+		);
+		$this->assertSame( '-20px', $image( 'fullwidth="off" border_radii="on|6px|6px|6px|6px"' )['spacing']['margin']['top'] );
+		$this->assertSame( '4px', $image( 'fullwidth="off" border_width_all="3px" border_radii="on|6px|6px|6px|6px"' )['border']['radius']['topLeft'] );
+		$this->assertSame( '4px', $image( 'border_width_all_fullwidth="2px" border_radii_fullwidth="on|6px|6px|6px|6px"' )['border']['radius']['topLeft'] );
+		$this->assertSame( 'calc(1em - 2px)', $image( 'border_width_all_fullwidth="2px" border_radii_fullwidth="on|1em|1em|1em|1em"' )['border']['radius']['topLeft'] );
+		$this->assertArrayNotHasKey( 'border', $image( 'fullwidth="off"' ) );
+		$this->assertArrayNotHasKey( 'border', $image( 'fullwidth="off" border_radii="on||||"' ) );
+	}
 }
