@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-31
+
 ### Fixed
 
 - Paragraph tags in HTML comments, scripts and styles are text again. In 2.2.2, the text of a comment with a `</p>` could show on the page, a comment could add empty paragraphs, and a saved script could hold `<!--stray-->`. A closing tag in a script is written as `<\/p>`, so the HTML parser does not remove it. Run `convert` again on content converted with 2.2.2.
@@ -665,7 +667,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.2...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.3...HEAD
+[2.2.3]: https://github.com/s3rgiosan/divi-migration/compare/2.2.2...2.2.3
 [2.2.2]: https://github.com/s3rgiosan/divi-migration/compare/2.2.1...2.2.2
 [2.2.1]: https://github.com/s3rgiosan/divi-migration/compare/2.2.0...2.2.1
 [2.2.0]: https://github.com/s3rgiosan/divi-migration/compare/2.1.0...2.2.0
