@@ -193,6 +193,10 @@ class Blog extends Module implements Covered {
 	 * padding and border, with 30px below: the 29px bottom margin of Divi's
 	 * image container and the 30px bottom margin of the image link collapse
 	 * into 30px.
+	 *
+	 * Divi clips a card with rounded corners at the inner edge of its border,
+	 * so the image of such a card goes over the padding only. See
+	 * grid_image_style().
 	 */
 	const GRID_IMAGE_MARGIN = [
 		'top'    => '-20px',
@@ -235,7 +239,7 @@ class Blog extends Module implements Covered {
 					],
 					// A grid card's image reaches the card's edges; a full-width post leaves 30px between its image and its title.
 					[
-						'style' => [ 'spacing' => [ 'margin' => $is_grid ? self::GRID_IMAGE_MARGIN : [ 'bottom' => self::FULLWIDTH_IMAGE_GAP ] ] ] + self::image_corners( $is_grid ? self::grid_card_style( $node, $presets ) : self::fullwidth_post_style( $node, $presets ), $is_grid ),
+						'style' => $is_grid ? self::grid_image_style( self::grid_card_style( $node, $presets ) ) : [ 'spacing' => [ 'margin' => [ 'bottom' => self::FULLWIDTH_IMAGE_GAP ] ] ] + self::image_corners( self::fullwidth_post_style( $node, $presets ) ),
 					]
 				)
 			);
@@ -656,21 +660,50 @@ class Blog extends Module implements Covered {
 	}
 
 	/**
-	 * Returns the border radius of a post's image, or an empty array.
+	 * Returns the margins and the border radius of a grid card's image. With
+	 * rounded corners, the image stops at the inner edge of the card's
+	 * border, so the border shows around it.
 	 *
-	 * Divi clips a post with rounded corners, so the image at its top edge
-	 * is round too. The image of a grid card starts 1px outside the card's
-	 * padding, and the image of a full-width post starts inside its border,
-	 * so the radius is smaller by the part of the border around the image.
-	 *
-	 * @param array $post    Style of the post.
-	 * @param bool  $is_grid Whether the post is a grid card.
+	 * @param array $card Style of the card.
 	 * @return array
 	 */
-	private static function image_corners( array $post, bool $is_grid ): array {
+	private static function grid_image_style( array $card ): array {
+		$corners = self::image_corners( $card );
+		$margin  = self::GRID_IMAGE_MARGIN;
+
+		if ( self::is_rounded( $card ) ) {
+			foreach ( [ 'top', 'right', 'left' ] as $side ) {
+				$margin[ $side ] = '-' . $card['spacing']['padding'][ $side ];
+			}
+		}
+
+		return [ 'spacing' => [ 'margin' => $margin ] ] + $corners;
+	}
+
+	/**
+	 * Whether a post has a rounded corner.
+	 *
+	 * @param array $post Style of the post.
+	 * @return bool
+	 */
+	private static function is_rounded( array $post ): bool {
+		return [] !== array_filter( (array) ( $post['border']['radius'] ?? [] ), fn( $value ) => 0.0 !== (float) $value );
+	}
+
+	/**
+	 * Returns the border radius of a post's image, or an empty array.
+	 *
+	 * Divi clips a post with rounded corners at the inner edge of its
+	 * border, so the image at its top edge is round too. Its radius is the
+	 * radius of the post less the width of the border.
+	 *
+	 * @param array $post Style of the post.
+	 * @return array
+	 */
+	private static function image_corners( array $post ): array {
 		$border = $post['border'] ?? [];
 		$width  = (string) ( $border['width'] ?? '0px' );
-		$inset  = str_ends_with( $width, 'px' ) || is_numeric( $width ) ? max( 0, (float) $width - ( $is_grid ? 1 : 0 ) ) : 0;
+		$inset  = str_ends_with( $width, 'px' ) || is_numeric( $width ) ? (float) $width : 0;
 		$radius = [];
 
 		foreach ( [ 'topLeft', 'topRight' ] as $corner ) {

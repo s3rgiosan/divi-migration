@@ -169,6 +169,31 @@ class Parser {
 	}
 
 	/**
+	 * Removes the `</p>` tags after a module's opening tag and the `<p>` tags
+	 * before its closing tag. Automatic paragraphs leave them there, and Divi
+	 * removes them before it shows the module.
+	 *
+	 * @param Node $node Closed node.
+	 * @return void
+	 */
+	private function trim_paragraph_tags( Node $node ): void {
+		if ( [] !== $node->children ) {
+			return;
+		}
+
+		$content = preg_replace( '#^\s*(?:</p>\s*)+|(?:\s*<p>)+\s*$#i', '', $node->content ) ?? $node->content;
+
+		if ( $content === $node->content ) {
+			return;
+		}
+
+		$node->content  = $content;
+		$node->segments = [];
+
+		$this->add_segment( $node, $content );
+	}
+
+	/**
 	 * Closes the most recent open node with the given tag.
 	 *
 	 * A closing tag with no matching open node is ignored. Open nodes above
@@ -181,6 +206,8 @@ class Parser {
 	private function close( array &$stack, string $tag ): void {
 		for ( $index = count( $stack ) - 1; $index > 0; $index-- ) {
 			if ( $stack[ $index ]->tag === $tag ) {
+				$this->trim_paragraph_tags( $stack[ $index ] );
+
 				$stack = array_slice( $stack, 0, $index );
 				return;
 			}

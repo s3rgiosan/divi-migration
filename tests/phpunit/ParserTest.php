@@ -354,4 +354,21 @@ class ParserTest extends TestCase {
 
 		$this->assertSame( 'Lorem "ipsum" [dolor] \\', $root->children[0]->attrs['admin_label'] );
 	}
+
+	/**
+	 * The paragraph tags that automatic paragraphs leave at the edges of a
+	 * module are not part of its text. Whole paragraphs stay.
+	 *
+	 * @return void
+	 */
+	public function test_paragraph_tags_at_module_edges_are_removed(): void {
+		$text = fn( string $content ) => ( new Parser() )->parse( '[et_pb_text]' . $content . '[/et_pb_text]' )->children[0];
+		$node = $text( "</p>\n<p>Lorem</p>\n<p>" );
+
+		$this->assertSame( '<p>Lorem</p>', $node->content );
+		$this->assertSame( [ '<p>Lorem</p>' ], $node->segments );
+		$this->assertSame( '', $text( '</p><p>' )->content );
+		$this->assertSame( "\n<p>Lorem</p>\n", $text( "\n<p>Lorem</p>\n" )->content );
+		$this->assertSame( '<p>Lorem</p></p><p>Ipsum</p>', $text( '<p>Lorem</p></p><p>Ipsum</p>' )->content );
+	}
 }

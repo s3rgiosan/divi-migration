@@ -29,6 +29,8 @@ class Options {
 	 * - `woocommerce_tracker_*`: WC_Tracker::send_tracking_data() writes the
 	 *   last attempt, the last send and the failure count from a cron event
 	 *   (WooCommerce, includes/class-wc-tracker.php).
+	 * - `external_updates-divi-migration`: the update checker of this plugin
+	 *   writes it when it looks for a new version.
 	 */
 	const RUNTIME = [
 		'_transient_*',
@@ -39,6 +41,7 @@ class Options {
 		'woocommerce_tracker_last_attempt',
 		'woocommerce_tracker_last_send',
 		'woocommerce_tracker_send_failures',
+		'external_updates-divi-migration',
 	];
 
 	/**
