@@ -155,6 +155,21 @@ test( 'project titles in a blog list and a blog grid have the blog sizes on phon
 	}
 } );
 
+test( 'project titles in a blog grid keep the heading padding on desktops, and not in a portfolio grid', async ( t ) => {
+	const titles = ( template ) => `<style>h2 { padding-bottom: 10px; }</style>${ query( '', template ).replace( 'type-post', 'type-project' ) }`;
+
+	for ( const [ template, width, padding ] of [ [ 'is-divi-blog-grid is-layout-grid', 1400, '10px' ], [ 'is-divi-blog-grid is-layout-grid', 800, '10px' ], [ 'is-divi-blog-grid is-layout-grid', 390, '0px' ], [ 'is-layout-grid', 1400, '0px' ], [ 'is-divi-portfolio is-layout-grid', 1400, '0px' ] ] ) {
+		const page = await render( t, titles( template ), width );
+
+		if ( ! page ) {
+			return;
+		}
+
+		assert.equal( await style( page, 'h2', 'paddingBottom' ), padding, `${ template } ${ width }px` );
+		assert.equal( await style( page, 'h2', 'fontSize' ), 390 === width ? '16px' : '18px', `${ template } ${ width }px` );
+	}
+} );
+
 test( 'a column of a specialty section without inner rows has padding on desktops', async ( t ) => {
 	const html = '<div class="wp-block-columns is-style-row is-divi-specialty-row"><div class="wp-block-column side" style="width:400px">Lorem</div><div class="wp-block-column main" style="width:800px"><div class="wp-block-columns is-style-row-inner"><div class="wp-block-column nested">Ipsum</div></div></div></div>';
 

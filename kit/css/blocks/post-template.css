@@ -49,16 +49,17 @@
  * Project titles, and titles of a portfolio-style post list
  * (`.is-divi-portfolio`), have no bottom padding in a grid on desktops, and
  * the h2 titles are 18px there. On tablets they keep the heading size and
- * padding. A title of another level keeps the size of its level.
+ * padding. A title of another level keeps the size of its level. Projects in
+ * a blog grid have the sizes and padding of the blog.
  */
 @media (min-width: 981px) {
 
-	.wp-block-post-template.is-layout-grid > .type-project .wp-block-post-title,
+	.wp-block-post-template.is-layout-grid:not(:where(.is-divi-blog-grid)) > .type-project .wp-block-post-title,
 	.wp-block-post-template.is-layout-grid.is-divi-portfolio > * .wp-block-post-title {
 		padding-bottom: 0;
 	}
 
-	.wp-block-post-template.is-layout-grid > .type-project h2.wp-block-post-title,
+	.wp-block-post-template.is-layout-grid:not(:where(.is-divi-blog-grid)) > .type-project h2.wp-block-post-title,
 	.wp-block-post-template.is-layout-grid.is-divi-portfolio > * h2.wp-block-post-title {
 		font-size: 18px;
 	}

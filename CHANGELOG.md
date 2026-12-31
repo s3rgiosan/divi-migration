@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text modules drop a line height of `1.7em` also when the site's body line height option differs, as Divi does. The value stays when a Global Preset sets the line height.
 - Video URLs with HTML entities between their parameters are decoded.
 - Gallery grids have Divi's space below the last row, on top of their own bottom padding, and gallery titles have Divi's space below them.
-- Project titles in a blog list or grid have the blog's title sizes on phones.
+- Project titles in a blog list or grid have the blog's title sizes on phones. In a blog grid, they keep the bottom padding of the heading on desktops.
 - A column without inner rows in a specialty section has Divi's top and bottom padding on desktops.
 - Slider arrows are at the edge of the slider on phones.
 
