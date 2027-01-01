@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2027-01-01
+
 ### Added
 
 - Theme kit: with the classic cart and checkout shortcodes, the cart, checkout and order confirmation pages use the template of the page, and notices have WooCommerce's classic markup. In a block theme, WooCommerce shows its block templates and block notices there. A store with the Cart and Checkout blocks does not change. A theme that already has the kit needs the new `WooCommerce.php` and `Kit.php`.
@@ -686,7 +688,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.2.4...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.3.0...HEAD
+[2.3.0]: https://github.com/s3rgiosan/divi-migration/compare/2.2.4...2.3.0
 [2.2.4]: https://github.com/s3rgiosan/divi-migration/compare/2.2.3...2.2.4
 [2.2.3]: https://github.com/s3rgiosan/divi-migration/compare/2.2.2...2.2.3
 [2.2.2]: https://github.com/s3rgiosan/divi-migration/compare/2.2.1...2.2.2
