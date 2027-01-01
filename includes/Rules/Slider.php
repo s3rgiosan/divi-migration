@@ -446,7 +446,7 @@ class Slider extends Module implements Covered, Targeted {
 				'style'     => $this->text_style( $slide, $converter, $has_theme_size )->to_style(),
 			];
 
-			$blocks[] = Spec::block( 'core/group', $this->with_text_shadow( $slide, 'body', $text_group, $converter->presets ), [ Spec::raw( wpautop( $text ), $apply ) ] );
+			$blocks[] = Spec::block( 'core/group', $this->with_text_shadow( $slide, 'body', $text_group, $converter->presets ), [ Spec::raw( $this->paragraphs( $text ), $apply ) ] );
 		}
 
 		// Divi's text overlay is a box behind the title and the text.

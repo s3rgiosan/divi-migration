@@ -372,6 +372,52 @@ class StructureTextTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A paragraph around the modules of the root leaves no empty paragraph.
+	 * Other text there stays, with its empty paragraphs.
+	 *
+	 * @return void
+	 */
+	public function test_paragraph_around_root_modules_is_dropped(): void {
+		$section = '[et_pb_section][et_pb_row][et_pb_column type="4_4"][et_pb_text]Alpha[/et_pb_text][/et_pb_column][/et_pb_row][/et_pb_section]';
+
+		foreach ( [ "<p>{$section}</p>", "<p class=\"lorem\">{$section}</p>\n", "<p>{$section}</p>\n<p>{$section}</p>" ] as $content ) {
+			$this->assertSame( [ 'core/group' ], array_values( array_unique( $this->names( $this->blocks( $content ) ) ) ), $content );
+		}
+
+		$this->assertSame( [ 'core/paragraph', 'core/group', 'core/paragraph' ], $this->names( $this->blocks( "<p>Lorem</p><p>{$section}</p><p>Ipsum</p>" ) ) );
+		$this->assertSame( [ 'core/group', 'core/paragraph', 'core/paragraph' ], $this->names( $this->blocks( "{$section}<p>Lorem</p></p>" ) ) );
+	}
+
+	/**
+	 * An empty paragraph at the start of a module's text gives no block. One
+	 * in the middle stays.
+	 *
+	 * @return void
+	 */
+	public function test_empty_paragraph_at_the_start_of_a_module_is_dropped(): void {
+		$modules = [
+			'[et_pb_text]%s[/et_pb_text]',
+			'[et_pb_blurb title="Dolor"]%s[/et_pb_blurb]',
+			'[et_pb_cta title="Dolor"]%s[/et_pb_cta]',
+			'[et_pb_testimonial author="Dolor"]%s[/et_pb_testimonial]',
+			'[et_pb_team_member name="Dolor"]%s[/et_pb_team_member]',
+			'[et_pb_fullwidth_header title="Dolor"]%s[/et_pb_fullwidth_header]',
+			'[et_pb_toggle title="Dolor"]%s[/et_pb_toggle]',
+			'[et_pb_slider][et_pb_slide heading="Dolor"]%s[/et_pb_slide][/et_pb_slider]',
+		];
+
+		foreach ( $modules as $module ) {
+			$plain  = $this->markup( sprintf( $module, '<p>Lorem</p><p>Ipsum</p>' ) );
+			$start  = $this->markup( sprintf( $module, '<p></p><p>Lorem</p><p>Ipsum</p>' ) );
+			$middle = $this->markup( sprintf( $module, '<p>Lorem</p><p></p><p>Ipsum</p>' ) );
+
+			$this->assertStringContainsString( 'Lorem', $plain, $module );
+			$this->assertSame( $plain, $start, $module );
+			$this->assertSame( preg_match_all( '#<p[^>]*></p>#', $plain ) + 1, preg_match_all( '#<p[^>]*></p>#', $middle ), $module );
+		}
+	}
+
+	/**
 	 * Returns the parsed blocks of Divi content, without the blank blocks
 	 * between them.
 	 *

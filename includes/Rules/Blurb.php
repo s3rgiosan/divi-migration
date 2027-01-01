@@ -80,7 +80,7 @@ class Blurb extends Module implements Covered {
 			$this->typography( $node, 'body', $body_style, $presets );
 
 			$paragraph = $this->with_text_shadow( $node, 'body', array_filter( [ 'style' => $body_style->to_style() ] ), $presets );
-			$build     = fn( string $body ) => [ Spec::raw( wpautop( $body ), $this->text_block_attributes( $node, $body, $align, $converter, $paragraph ) ) ];
+			$build     = fn( string $body ) => [ Spec::raw( $this->paragraphs( $body ), $this->text_block_attributes( $node, $body, $align, $converter, $paragraph ) ) ];
 
 			array_push( $text, ...$this->variant_blocks( $variants, $build ) );
 		}

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A paragraph around the sections of a page adds no empty paragraph before or after them.
+- An empty paragraph at the start of a module's text gives no block, as on Divi. This applies to every module with a text.
+
 ## [2.2.3] - 2026-12-31
 
 ### Fixed
