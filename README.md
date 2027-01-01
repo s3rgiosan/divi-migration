@@ -377,7 +377,7 @@ add_action(
 
 ## Theme kit
 
-The `kit/` folder holds the theme parts that every converted Divi site needs: stylesheets with Divi 4.9.11's layout and text defaults for the blocks that `convert` writes, the style variation partials it names (`section`, `section-fullwidth`, `row`, `row-inner`, `text`), a theme.json fragment, and PHP modules for post image crops, 270-character excerpts, classic menus in Navigation blocks, Buttons justification, the comment form, old page links of post lists and the opt-in block styles. `theme-kit` copies it into a theme, so the theme keeps working after the plugin is removed:
+The `kit/` folder holds the theme parts that every converted Divi site needs: stylesheets with Divi 4.9.11's layout and text defaults for the blocks that `convert` writes, the style variation partials it names (`section`, `section-fullwidth`, `row`, `row-inner`, `text`), a theme.json fragment, and PHP modules for post image crops, 270-character excerpts, classic menus in Navigation blocks, Buttons justification, the comment form, old page links of post lists, WooCommerce's classic cart, checkout and notices, and the opt-in block styles. `theme-kit` copies it into a theme, so the theme keeps working after the plugin is removed:
 
 ```sh
 wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme' --dry-run

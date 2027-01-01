@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Theme kit: with the classic cart and checkout shortcodes, the cart, checkout and order confirmation pages use the template of the page, and notices have WooCommerce's classic markup. In a block theme, WooCommerce shows its block templates and block notices there. A store with the Cart and Checkout blocks does not change. A theme that already has the kit needs the new `WooCommerce.php` and `Kit.php`.
+
 ### Fixed
 
 - The characters `<` and `>` in an HTML attribute stay encoded. A `>` in a `title` broke the tag on the page, because the WordPress content filters end a tag at the first `>`. Run `convert` again on content with this problem.
