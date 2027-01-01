@@ -65,6 +65,17 @@ class Cutover {
 	const INACTIVE_WIDGETS = 'wp_inactive_widgets';
 
 	/**
+	 * WooCommerce option that shows the store notice: `yes` or `no`.
+	 */
+	const STORE_NOTICE = 'woocommerce_demo_store';
+
+	/**
+	 * Option that WooCommerce sets to `yes` when a switch to a block theme
+	 * turns the store notice off.
+	 */
+	const STORE_NOTICE_TURNED_OFF = 'woocommerce_enable_store_notice_in_classic_theme';
+
+	/**
 	 * Site values, see Config::normalize().
 	 *
 	 * @var array
@@ -719,6 +730,8 @@ class Cutover {
 	 * the step compares the widgets with the snapshot that the earlier run
 	 * saved before the switch, and warns when they differ.
 	 *
+	 * The WooCommerce store notice stays on, see keep_store_notice().
+	 *
 	 * @return void
 	 */
 	private function step_5(): void {
@@ -734,12 +747,17 @@ class Cutover {
 				$list = implode( ', ', array_map( fn( $area, int $count ) => "{$area} ({$count})", array_keys( $areas ), $areas ) );
 				$this->log->line( "WARNING: these areas hold widgets: {$list}. WordPress moves the widgets of each area that '{$theme}' does not register to the inactive widgets." );
 			}
+
+			if ( 'no' !== get_option( self::STORE_NOTICE, 'no' ) ) {
+				$this->log->line( '[dry-run] WooCommerce turns off the store notice when a block theme replaces a classic theme. Then the step would run: wp option update ' . self::STORE_NOTICE . ' yes' );
+			}
 			return;
 		}
 
 		$this->wpx( [ 'option', 'get', 'stylesheet' ] );
 		if ( $this->out === $theme ) {
 			$this->check_resumed_widgets( $theme, $after );
+			$this->keep_store_notice();
 			return;
 		}
 
@@ -752,6 +770,8 @@ class Cutover {
 		$this->wpx( [ 'option', 'get', 'sidebars_widgets', '--format=json' ], true );
 		$new = $this->out;
 		$this->write_file( $after, $new . "\n" );
+
+		$this->keep_store_notice();
 
 		$result = self::compare_widgets( $old, $new );
 		if ( 'moved' === $result ) {
@@ -1132,6 +1152,41 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 			default:
 				$this->log->line( "WARNING: no readable sidebars_widgets snapshot from before the switch is in {$this->log_dir}. The widget check cannot run." );
 		}
+	}
+
+	/**
+	 * Turns the WooCommerce store notice on again when the theme switch turned
+	 * it off.
+	 *
+	 * WooCommerce does this on `after_switch_theme`, which runs in the first
+	 * process after the switch. So call this after another WP-CLI process ran.
+	 *
+	 * The step deletes the option that records the change, so a later run does
+	 * not turn on a notice that the owner turned off.
+	 *
+	 * @return void
+	 */
+	private function keep_store_notice(): void {
+		if ( 'yes' !== self::stored_option( self::STORE_NOTICE_TURNED_OFF ) || 'no' !== self::stored_option( self::STORE_NOTICE ) ) {
+			return;
+		}
+
+		$this->log->line( 'WooCommerce turned off the store notice at the theme switch. The step turns it on again.' );
+		$this->mut( [ 'option', 'update', self::STORE_NOTICE, 'yes' ] );
+		$this->mut( [ 'option', 'delete', self::STORE_NOTICE_TURNED_OFF ] );
+	}
+
+	/**
+	 * Reads an option from the database. The option cache of this process
+	 * does not hold the changes of the WP-CLI processes.
+	 *
+	 * @param string $name Option name.
+	 * @return string Value, or an empty string when the option does not exist.
+	 */
+	private static function stored_option( string $name ): string {
+		global $wpdb;
+
+		return (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**

@@ -91,6 +91,7 @@ class Search extends Module implements Covered {
 			$tag => $this->common_coverage()
 				->merge( $this->design_coverage(), $this->sized_layout_coverage() )
 				->handled( [ 'placeholder', 'show_button', 'exclude_pages', 'button_color' ] )
+				->partial( [ 'text_orientation' ], Declaration::DESKTOP, 'read only as the alignment of a module saved before Divi 3.0.74' )
 				->partial( [ 'exclude_posts' ], Declaration::DESKTOP, 'core cannot search pages only; with pages excluded too, the block searches posts' )
 				->partial( [ 'include_categories' ], Declaration::DESKTOP, 'excluded with their child categories' )
 				->noted( [ 'placeholder_color' ], 'placeholder color' ),

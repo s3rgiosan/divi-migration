@@ -2072,4 +2072,19 @@ class RawHandlerTest extends TestCase {
 			$this->assertSame( [ 'core/shortcode', 'core/paragraph', 'core/paragraph' ], array_column( $after, 'blockName' ), $empty );
 		}
 	}
+
+	/**
+	 * The characters `<` and `>` in an attribute stay encoded, so the content
+	 * filters of WordPress read the whole tag.
+	 *
+	 * @return void
+	 */
+	public function test_angle_brackets_in_attributes_stay_encoded(): void {
+		$html = '<p>Lorem <span title="&gt; ipsum &lt;b&gt; &quot;dolor&quot; &amp; sit">amet</span> elit</p>';
+
+		foreach ( [ $this->markup( $html ), $this->markup( '<div>' . $html . '</div>' ) ] as $markup ) {
+			$this->assertStringContainsString( '<span title="&gt; ipsum &lt;b&gt; &quot;dolor&quot; &amp; sit">amet</span>', $markup );
+			$this->assertStringContainsString( ' &amp; sit">amet</span>', wptexturize( $markup ) );
+		}
+	}
 }

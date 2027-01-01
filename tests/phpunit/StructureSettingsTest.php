@@ -609,4 +609,31 @@ class StructureSettingsTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'top', $image['spacing']['margin'] );
 		$this->assertArrayNotHasKey( 'top', $image['@tablet']['spacing']['margin'] ?? [] );
 	}
+
+	/**
+	 * A centred Text or Search module saved before Divi 3.0.74 is centred in
+	 * its column too, unless it has its own alignment.
+	 *
+	 * @return void
+	 */
+	public function test_old_centred_module_is_centred_in_its_column(): void {
+		$justify = function ( string $attrs, string $tag = 'et_pb_text' ): string {
+			$specs = $this->specs( $this->page( "[{$tag} max_width=\"610px\" {$attrs}]<p>Lorem ipsum.</p>[/{$tag}]" ) );
+
+			foreach ( $this->find( $specs, 'core/group' ) as $group ) {
+				if ( '610px' === ( $group['attributes']['layout']['contentSize'] ?? '' ) ) {
+					return $group['attributes']['layout']['justifyContent'];
+				}
+			}
+
+			return '';
+		};
+
+		$this->assertSame( 'center', $justify( 'text_orientation="center" _builder_version="3.0.62"' ) );
+		$this->assertSame( 'center', $justify( 'text_orientation="center"' ) );
+		$this->assertSame( 'center', $justify( 'text_orientation="center" _builder_version="3.0.62"', 'et_pb_search' ) );
+		$this->assertSame( 'left', $justify( 'text_orientation="center" _builder_version="3.0.74"' ) );
+		$this->assertSame( 'left', $justify( 'text_orientation="right" _builder_version="3.0.62"' ) );
+		$this->assertSame( 'right', $justify( 'text_orientation="center" module_alignment="right" _builder_version="3.0.62"' ) );
+	}
 }

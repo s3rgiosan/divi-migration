@@ -141,3 +141,50 @@ test( 'a width in percent is a percent of the content width, with any alignment 
 		await browser.close();
 	}
 } );
+
+test( 'images in separate paragraphs have 1em between them, and the last one has no space below', async ( t ) => {
+	let browser;
+
+	try {
+		browser = await chromium.launch();
+	} catch ( error ) {
+		t.skip( `Chromium does not start: ${ error.message.split( '\n' )[ 0 ] }` );
+		return;
+	}
+
+	const image = ( classes = '', style = '' ) => `<figure class="wp-block-image ${ classes }" style="${ style }">${ IMAGE }</figure>`;
+	const caption = `<figure class="wp-block-image wp-caption">${ IMAGE }<figcaption>Lorem</figcaption></figure>`;
+	const noSpace = image( '', 'margin-bottom:0' );
+
+	const cases = [
+		[ 'two images', image() + image(), [ 16, 0 ] ],
+		[ 'two centred images', image( 'aligncenter' ) + image( 'aligncenter' ), [ 16, 0 ] ],
+		[ 'three images and a list', image() + image() + image() + '<ul><li>Lorem</li></ul>', [ 16, 16, 0 ] ],
+		[ 'images and a paragraph', image() + image() + '<p>Lorem</p>', [ 16, 16 ] ],
+		[ 'images from divs', noSpace + noSpace, [ 0, 0 ] ],
+		[ 'an image before one from a div', image() + noSpace, [ 0, 0 ] ],
+		[ 'an image before a caption box', image() + caption, [ 0, 10 ] ],
+	];
+
+	try {
+		const page = await browser.newPage();
+
+		for ( const container of [ 'is-style-text', 'wp-block-post-content' ] ) {
+			for ( const [ name, content, expected ] of cases ) {
+				await page.setContent( `<style>body { font-size: 16px; } .wp-block-image { margin: 0; }</style><style>${ CSS }</style><div class="${ container }">${ content }</div>` );
+
+				const margins = await page.evaluate( () => [ ...document.querySelectorAll( '.wp-block-image' ) ].map( ( element ) => parseFloat( getComputedStyle( element ).marginBottom ) ) );
+
+				assert.deepEqual( margins, expected, `${ container }: ${ name }` );
+			}
+
+			await page.setContent( `<style>body { font-size: 16px; } .wp-block-image { margin: 0; }</style><style>${ CSS }</style><div class="${ container }">${ image( 'alignleft' ) + image() }</div>` );
+
+			const top = await page.evaluate( () => parseFloat( getComputedStyle( document.querySelectorAll( '.wp-block-image' )[ 1 ] ).marginTop ) );
+
+			assert.equal( top, 16, `${ container }: an image after a floated image` );
+		}
+	} finally {
+		await browser.close();
+	}
+} );

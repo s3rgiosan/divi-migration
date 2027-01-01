@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Theme kit: with the classic cart and checkout shortcodes, the cart, checkout and order confirmation pages use the template of the page, and notices have WooCommerce's classic markup. In a block theme, WooCommerce shows its block templates and block notices there. A store with the Cart and Checkout blocks does not change. A theme that already has the kit needs the new `WooCommerce.php` and `Kit.php`.
+
+### Fixed
+
+- The characters `<` and `>` in an HTML attribute stay encoded. A `>` in a `title` broke the tag on the page, because the WordPress content filters end a tag at the first `>`. Run `convert` again on content with this problem.
+- A narrow Text or Search module with centred text, saved before Divi 3.0.74, is centred in its column, as on Divi.
+- `convert`, `reset` and the site fixes do not run the save hooks of WPML. These hooks copied featured images, media and terms to the translations, and could change the content of translations.
+- Step 5 of `cutover` turns the WooCommerce store notice on again when the switch to a block theme turned it off.
+- Theme kit: images in separate paragraphs have 1em between them, also when no paragraph with text follows. A theme that already has the kit needs the new `blocks/image.css`.
+
 ## [2.2.4] - 2027-01-01
 
 ### Fixed

@@ -122,7 +122,7 @@ Run `wp help divi-migration <command>` for the options.
 
 ## Converting posts
 
-`convert` converts every post with Divi content, or the post IDs passed. Every conversion backs up the original content first. The backup stays in post meta: converting again starts from it, and `wp divi-migration reset` restores it. Each post keeps its status, its dates and its modified date: a scheduled post whose date has passed stays scheduled. A post keeps its terms: the save adds no default category and no default term. When a save fails, the backup made in that run is deleted; a backup from an earlier run stays. A run that stops before it marks a post converted leaves the backup: when the post is then edited and holds no blocks, the edited content is the original, and the next `convert` or `reset` backs it up again. A save that throws after it wrote the content marks the post converted, with the error as a note. Products built only from WooCommerce modules get their original description back, as classic content.
+`convert` converts every post with Divi content, or the post IDs passed. Every conversion backs up the original content first. The backup stays in post meta: converting again starts from it, and `wp divi-migration reset` restores it. Each post keeps its status, its dates and its modified date: a scheduled post whose date has passed stays scheduled. The save hooks of WPML do not run, here and in `reset` and the site fixes, so a save does not change the translations of the post. WPML reads the new content at the next normal save. A post keeps its terms: the save adds no default category and no default term. When a save fails, the backup made in that run is deleted; a backup from an earlier run stays. A run that stops before it marks a post converted leaves the backup: when the post is then edited and holds no blocks, the edited content is the original, and the next `convert` or `reset` backs it up again. A save that throws after it wrote the content marks the post converted, with the error as a note. Products built only from WooCommerce modules get their original description back, as classic content.
 
 `convert --classic` converts classic content: posts without Divi modules or blocks, such as blog posts written in the classic editor, through the same HTML conversion as text modules. A post with an empty content is not classic content, and a post whose backup holds classic content counts as classic. It converts posts and pages by default. To include products, add `product` to `--post_type` and pass `--include-classic-editor-types`.
 
@@ -284,7 +284,7 @@ add_filter(
 2. Clear the Divi static CSS cache.
 3. Check that the site plugins are installed, then activate them.
 4. Check the deploy: the new theme, the required files and the map.
-5. Activate the new theme. Stop if the sidebar widgets change, except for widgets that WordPress moves to the inactive widgets because the new theme does not have their area: the log lists them in a warning. A dry run lists the areas that hold widgets.
+5. Activate the new theme. Stop if the sidebar widgets change, except for widgets that WordPress moves to the inactive widgets because the new theme does not have their area: the log lists them in a warning. A dry run lists the areas that hold widgets. When the switch turns off the WooCommerce store notice, the step turns it on again. A later run leaves a notice that you turned off.
 6. Deactivate Classic Editor. A plugin that is active for the network stays active, here and in step 11, with a warning.
 7. Set the page template of the listed pages.
 8. Convert the site settings and the content: builder dry run, builder pass, classic pass.
@@ -377,7 +377,7 @@ add_action(
 
 ## Theme kit
 
-The `kit/` folder holds the theme parts that every converted Divi site needs: stylesheets with Divi 4.9.11's layout and text defaults for the blocks that `convert` writes, the style variation partials it names (`section`, `section-fullwidth`, `row`, `row-inner`, `text`), a theme.json fragment, and PHP modules for post image crops, 270-character excerpts, classic menus in Navigation blocks, Buttons justification, the comment form, old page links of post lists and the opt-in block styles. `theme-kit` copies it into a theme, so the theme keeps working after the plugin is removed:
+The `kit/` folder holds the theme parts that every converted Divi site needs: stylesheets with Divi 4.9.11's layout and text defaults for the blocks that `convert` writes, the style variation partials it names (`section`, `section-fullwidth`, `row`, `row-inner`, `text`), a theme.json fragment, and PHP modules for post image crops, 270-character excerpts, classic menus in Navigation blocks, Buttons justification, the comment form, old page links of post lists, WooCommerce's classic cart, checkout and notices, and the opt-in block styles. `theme-kit` copies it into a theme, so the theme keeps working after the plugin is removed:
 
 ```sh
 wp divi-migration theme-kit wp-content/themes/acme-theme --namespace='Acme\Theme' --dry-run

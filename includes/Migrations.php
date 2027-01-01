@@ -16,8 +16,9 @@ defined( 'ABSPATH' ) || exit;
  * in Divi. The migrations here:
  *
  * - `OptionsHarmony` (3.0.74): a section's `transparent_background` becomes
- *   a transparent background color, and an image's `sticky` becomes
- *   `show_bottom_space` with the opposite value.
+ *   a transparent background color, an image's `sticky` becomes
+ *   `show_bottom_space` with the opposite value, and centred text in a Text
+ *   or Search module also centres the module.
  * - `RowCustomWidthToSizing` (3.22): the custom width of a row, and the
  *   custom width of a section for its specialty row, become width and
  *   maximum width settings.
@@ -150,6 +151,10 @@ class Migrations {
 				break;
 			case 'et_pb_image':
 				self::image( $node );
+				break;
+			case 'et_pb_text':
+			case 'et_pb_search':
+				self::centred_text( $node );
 				break;
 		}
 
@@ -346,6 +351,19 @@ class Migrations {
 			if ( $node->is_on( $name ) ) {
 				$node->attrs['background_color'] = 'rgba(255,255,255,0)';
 			}
+		}
+	}
+
+	/**
+	 * Applies `OptionsHarmony` to a Text or Search module: centred text also
+	 * centres a module that has no alignment of its own.
+	 *
+	 * @param Node $node Module node.
+	 * @return void
+	 */
+	private static function centred_text( Node $node ): void {
+		if ( 'center' === $node->attr( 'text_orientation' ) && '' === $node->attr( 'module_alignment' ) && self::is_before( $node, self::OPTIONS_HARMONY ) ) {
+			$node->attrs['module_alignment'] = 'center';
 		}
 	}
 

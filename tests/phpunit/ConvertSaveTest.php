@@ -274,6 +274,55 @@ class ConvertSaveTest extends TestCase {
 	}
 
 	/**
+	 * The save hooks of WPML do not run during a conversion and a reset, and
+	 * are back with their priority afterwards. Other save hooks run.
+	 *
+	 * @return void
+	 */
+	public function test_convert_and_reset_do_not_run_wpml_save_hooks(): void {
+		require_once __DIR__ . '/stubs/wpml-example/hooks.php';
+		require_once __DIR__ . '/stubs/wpml-example/functions.php';
+
+		$id      = $this->insert_post( self::DIVI );
+		$closure = \WPML_Example_Hooks::closure();
+		$hooks   = [
+			[ 'save_post', 'wpml_example_record', 100 ],
+			[ 'save_post', $closure, PHP_INT_MAX ],
+			[ 'save_post_post', [ \WPML_Example_Hooks::class, 'record' ], 10 ],
+			[ 'wp_insert_post', 'WPML_Example_Hooks::record', 20 ],
+			[ 'wp_after_insert_post', 'wpml_example_record', 10 ],
+			[ 'set_object_terms', 'wpml_example_record', 10 ],
+		];
+		$saves   = 0;
+		$other   = function ( $post_id ) use ( &$saves, $id ): void {
+			$saves += $post_id === $id ? 1 : 0;
+		};
+
+		foreach ( $hooks as [ $hook, $callback, $priority ] ) {
+			add_action( $hook, $callback, $priority );
+		}
+
+		add_action( 'save_post', $other, 100 );
+
+		\WPML_Example_Hooks::$calls = [];
+
+		$this->assertSame( 'converted', $this->convert( [ $id ] )[ $id ] );
+		$this->assertSame( 'Restored 1 of 1 posts.', $this->reset_posts( [ $id ] ) );
+		$this->assertSame( [], \WPML_Example_Hooks::$calls );
+		$this->assertSame( 2, $saves );
+
+		foreach ( $hooks as [ $hook, $callback, $priority ] ) {
+			$this->assertSame( $priority, has_action( $hook, $callback ), $hook );
+		}
+
+		wp_update_post( [ 'ID' => $id ] );
+
+		// A save sets the terms of more than one taxonomy.
+		$this->assertGreaterThanOrEqual( count( $hooks ), count( \WPML_Example_Hooks::$calls ) );
+		$this->assertSame( [ $id ], array_values( array_unique( \WPML_Example_Hooks::$calls ) ) );
+	}
+
+	/**
 	 * Makes the query that puts back the status and dates fail. The save
 	 * query, which writes the content too, runs as usual.
 	 *
