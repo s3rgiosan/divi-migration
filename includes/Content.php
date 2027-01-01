@@ -760,6 +760,8 @@ class Content {
 	 * The save does not run the hook that schedules pings and enclosure
 	 * checks for a published post.
 	 *
+	 * The save does not run the save hooks of WPML (see WpmlHooks).
+	 *
 	 * The save keeps the terms of the post. Core gives a post with no terms
 	 * the default category, and the default term of each taxonomy that has
 	 * one. After the save, these taxonomies get back the terms they had.
@@ -805,6 +807,7 @@ class Content {
 
 		$terms         = self::default_terms_snapshot( $post );
 		$ping_priority = has_action( 'publish_post', '_publish_post_hook' );
+		$wpml_hooks    = WpmlHooks::remove( $post->post_type );
 
 		add_filter( 'wp_insert_post_data', $keep, PHP_INT_MAX, 2 );
 		add_filter( 'theme_templates', $allow_template, PHP_INT_MAX, 3 );
@@ -824,6 +827,7 @@ class Content {
 		} finally {
 			remove_filter( 'wp_insert_post_data', $keep, PHP_INT_MAX );
 			remove_filter( 'theme_templates', $allow_template, PHP_INT_MAX );
+			WpmlHooks::restore( $wpml_hooks );
 
 			if ( false !== $ping_priority ) {
 				add_action( 'publish_post', '_publish_post_hook', $ping_priority, 1 );

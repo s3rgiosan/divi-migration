@@ -3179,7 +3179,9 @@ final class RawHandler {
 	}
 
 	/**
-	 * Returns a node's HTML, written the way a browser serializes it.
+	 * Returns a node's HTML, written the way a browser serializes it. `<` and
+	 * `>` in an attribute are encoded, because `wptexturize()` ends a tag at
+	 * the first `>`.
 	 *
 	 * @param DOMNode $node Node.
 	 * @return string
@@ -3209,7 +3211,7 @@ final class RawHandler {
 		$html = '<' . $tag;
 
 		foreach ( $node->attributes as $attribute ) {
-			$html .= ' ' . $attribute->name . '="' . str_replace( [ '&', "\u{00a0}", '"' ], [ '&amp;', '&nbsp;', '&quot;' ], $attribute->value ) . '"';
+			$html .= ' ' . $attribute->name . '="' . str_replace( [ '&', "\u{00a0}", '"', '<', '>' ], [ '&amp;', '&nbsp;', '&quot;', '&lt;', '&gt;' ], $attribute->value ) . '"';
 		}
 
 		$html .= '>';

@@ -13,14 +13,16 @@
 
 /*
  * An image that stands alone in text or post content has 1em below it when
- * a paragraph follows. A floated image without a caption has 15px at its
- * inner side, and the next block starts 1em lower.
+ * a paragraph or another such image follows: each one is a paragraph in Divi,
+ * and only the last paragraph has no space below it. A caption box and an
+ * image alone in a div do not count. A floated image without a caption has
+ * 15px at its inner side, and the next block starts 1em lower.
  */
-:is(.is-style-text, .wp-block-post-content) > .wp-block-image:not(.alignleft, .alignright, :has(figcaption)):has(~ p) {
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:not(.alignleft, .alignright, :has(figcaption)):has(~ p, ~ :where(.wp-block-image:not(.wp-caption, [style*="margin-bottom:0"]))) {
 	margin-bottom: 1em;
 }
 
-:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(~ p) + * {
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(~ p, ~ :where(.wp-block-image:not(.wp-caption, [style*="margin-bottom:0"]))) + * {
 	margin-top: 1em;
 }
 
@@ -37,7 +39,7 @@
  * image that floats at the start of post content starts level with the quote
  * after it.
  */
-:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(~ p) + blockquote {
+:is(.is-style-text, .wp-block-post-content) > .wp-block-image:is(.alignleft, .alignright):not(:has(figcaption)):has(~ p, ~ :where(.wp-block-image:not(.wp-caption, [style*="margin-bottom:0"]))) + blockquote {
 	margin-top: calc(1em + 20px);
 }
 

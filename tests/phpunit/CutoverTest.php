@@ -650,6 +650,69 @@ class CutoverTest extends TestCase {
 	}
 
 	/**
+	 * Step 5 turns the WooCommerce store notice on again when the theme
+	 * switch turned it off, also when an earlier run activated the theme.
+	 *
+	 * @return void
+	 */
+	public function test_step_5_keeps_the_store_notice(): void {
+		$dir    = $this->log_dir();
+		$update = "'option' 'update' 'woocommerce_demo_store' 'yes'";
+		$step_5 = function ( bool $switched, string $active ) use ( $dir ): string {
+			WP_CLI::reset();
+			update_option( 'woocommerce_demo_store', 'no' );
+			delete_option( 'woocommerce_enable_store_notice_in_classic_theme' );
+
+			WP_CLI::$runner = function ( string $command ) use ( $switched, $active ): array {
+				if ( str_contains( $command, "'sidebars_widgets'" ) ) {
+					// WordPress runs the theme switch hooks in the process after the switch.
+					if ( $switched ) {
+						update_option( 'woocommerce_enable_store_notice_in_classic_theme', 'yes' );
+					}
+
+					return [ 'stdout' => '{"sidebar-1":[]}' ];
+				}
+
+				return [ 'stdout' => str_contains( $command, "'stylesheet'" ) ? $active : '' ];
+			};
+
+			$cutover = new Cutover( Config::normalize( self::MINIMAL ), [], 'admin', 1 );
+			$this->set_private( $cutover, 'log_dir', $dir );
+			( new ReflectionMethod( $cutover, 'step_5' ) )->invoke( $cutover );
+
+			return implode( "\n", WP_CLI::$commands );
+		};
+
+		try {
+			$this->assertStringContainsString( $update, $step_5( true, 'old-theme' ) );
+			$this->assertStringContainsString( 'store notice', implode( "\n", array_column( WP_CLI::$messages, 1 ) ) );
+			$this->assertStringContainsString( $update, $step_5( true, 'new-theme' ) );
+			$this->assertStringNotContainsString( $update, $step_5( false, 'old-theme' ) );
+		} finally {
+			WP_CLI::$runner = null;
+			$this->remove_directory( $dir );
+		}
+	}
+
+	/**
+	 * A dry run names the store notice change only when the notice is on.
+	 *
+	 * @return void
+	 */
+	public function test_dry_run_names_the_store_notice(): void {
+		foreach ( [ 'yes', 'no' ] as $value ) {
+			WP_CLI::reset();
+			update_option( 'woocommerce_demo_store', $value );
+
+			$cutover = new Cutover( Config::normalize( self::MINIMAL ), [ 'dry_run' => true ], 'admin', 1 );
+			( new ReflectionMethod( $cutover, 'step_5' ) )->invoke( $cutover );
+
+			$this->assertSame( 'yes' === $value, str_contains( implode( "\n", array_column( WP_CLI::$messages, 1 ) ), 'store notice' ), $value );
+			$this->assertSame( [], WP_CLI::$commands );
+		}
+	}
+
+	/**
 	 * Creates a private log directory outside the WordPress directory.
 	 *
 	 * @return string Path.
