@@ -604,8 +604,8 @@ class FullwidthHeader extends Module implements Covered {
 			);
 
 			$build = fn( string $text ) => $text_style->is_empty() && ! isset( $text_group['className'] )
-				? [ Spec::raw( wpautop( $text ), $this->text_block_attributes( $node, $text, $align, $converter ) ) ]
-				: [ Spec::block( 'core/group', $text_group, [ Spec::raw( wpautop( $text ), $this->text_block_attributes( $node, $text, $align, $converter ) ) ] ) ];
+				? [ Spec::raw( $this->paragraphs( $text ), $this->text_block_attributes( $node, $text, $align, $converter ) ) ]
+				: [ Spec::block( 'core/group', $text_group, [ Spec::raw( $this->paragraphs( $text ), $this->text_block_attributes( $node, $text, $align, $converter ) ) ] ) ];
 
 			array_push( $blocks, ...$this->variant_blocks( $variants, $build ) );
 		}

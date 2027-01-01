@@ -1555,6 +1555,21 @@ abstract class Module implements Rule {
 	}
 
 	/**
+	 * Returns a module's text with automatic paragraphs.
+	 *
+	 * `wpautop()` turns an empty paragraph at the start into a closing tag.
+	 * Divi removes the closing tags after a module's opening tag.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	protected function paragraphs( string $text ): string {
+		$html = wpautop( $text );
+
+		return preg_replace( '#^\s*(?:</p>\s*)+#i', '', $html ) ?? $html;
+	}
+
+	/**
 	 * Returns the attributes for the blocks of a module's text, with the
 	 * module's text alignment on the paragraphs and the headings. The List
 	 * block has no text alignment, so the report notes a list that Divi

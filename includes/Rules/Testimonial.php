@@ -82,7 +82,7 @@ class Testimonial extends Module implements Covered {
 					'className' => $converter->settings->class_name( 'text' ),
 					'layout'    => [ 'type' => 'default' ],
 				],
-				[ Spec::raw( wpautop( $body ), [] !== $paragraph ? [ 'core/paragraph' => $paragraph ] : [] ) ]
+				[ Spec::raw( $this->paragraphs( $body ), [] !== $paragraph ? [ 'core/paragraph' => $paragraph ] : [] ) ]
 			);
 		}
 

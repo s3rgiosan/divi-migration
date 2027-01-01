@@ -44,6 +44,18 @@ class Converter {
 	const STRAY_END_PATTERN = '#(?:(?:<p(?:\s[^>]*)?>|<br\s*/?>)\s*)+$#i';
 
 	/**
+	 * Matches the closing paragraph tags at the start of root text that
+	 * follows a module.
+	 */
+	const ROOT_START_PATTERN = '#^\s*(?:</p>\s*)+#i';
+
+	/**
+	 * Matches the opening paragraph tags at the end of root text that comes
+	 * before a module.
+	 */
+	const ROOT_END_PATTERN = '#(?:\s*<p(?:\s[^>]*)?>)+\s*$#i';
+
+	/**
 	 * Matches an inline element that holds only white space or comments.
 	 */
 	const EMPTY_INLINE_PATTERN = '#<(a|b|em|font|i|small|span|strong|u)\b[^>]*>(?:<!--.*?-->|&nbsp;|\xC2\xA0|\s)*</\1>#is';
@@ -466,6 +478,15 @@ class Converter {
 
 		foreach ( $cuts as [ , $offset, $length ] ) {
 			$text = substr_replace( $text, '', $offset, $length );
+		}
+
+		// A paragraph around modules leaves one of its tags on each side of them.
+		if ( 'root' === $node->tag && $index > 0 ) {
+			$text = preg_replace( self::ROOT_START_PATTERN, '', $text ) ?? $text;
+		}
+
+		if ( 'root' === $node->tag && $index < count( $node->children ) ) {
+			$text = preg_replace( self::ROOT_END_PATTERN, '', $text ) ?? $text;
 		}
 
 		return $this->text_specs( $node->tag, $text );

@@ -100,7 +100,7 @@ class Accordion extends Module implements Covered, Targeted {
 				title: esc_html( $item->attr( 'title' ) ),
 				// Divi opens an accordion's first item and closes the rest; a toggle keeps its own setting.
 				open: $is_toggle ? 'on' === $item->attr( 'open' ) : 0 === $index,
-				blocks: [ Spec::raw( wpautop( trim( $item->content ) ) ) ],
+				blocks: [ Spec::raw( $this->paragraphs( trim( $item->content ) ) ) ],
 			);
 		}
 

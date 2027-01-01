@@ -87,7 +87,7 @@ class Text extends Module implements Covered {
 					$converter->note( $node->tag, 'not converted: list text alignment' );
 				}
 
-				return [ Spec::raw( wpautop( $html ), $apply ) ];
+				return [ Spec::raw( $this->paragraphs( $html ), $apply ) ];
 			}
 		);
 
