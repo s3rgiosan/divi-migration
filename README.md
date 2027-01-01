@@ -284,7 +284,7 @@ add_filter(
 2. Clear the Divi static CSS cache.
 3. Check that the site plugins are installed, then activate them.
 4. Check the deploy: the new theme, the required files and the map.
-5. Activate the new theme. Stop if the sidebar widgets change, except for widgets that WordPress moves to the inactive widgets because the new theme does not have their area: the log lists them in a warning. A dry run lists the areas that hold widgets. When the switch turns off the WooCommerce store notice, the step turns it on again.
+5. Activate the new theme. Stop if the sidebar widgets change, except for widgets that WordPress moves to the inactive widgets because the new theme does not have their area: the log lists them in a warning. A dry run lists the areas that hold widgets. When the switch turns off the WooCommerce store notice, the step turns it on again. A later run leaves a notice that you turned off.
 6. Deactivate Classic Editor. A plugin that is active for the network stays active, here and in step 11, with a warning.
 7. Set the page template of the listed pages.
 8. Convert the site settings and the content: builder dry run, builder pass, classic pass.

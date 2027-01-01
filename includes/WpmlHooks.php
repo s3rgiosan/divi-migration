@@ -7,17 +7,18 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Holds back the save hooks of the WPML plugins while a post is saved.
  *
- * On each save, WPML copies featured images and media to the translations,
- * and updates the content of the translations when the process ends. A change
+ * On each save, WPML copies featured images, media and terms to the
+ * translations, and updates the content of the translations when the process ends. A change
  * of the markup needs none of this, and a reset cannot undo it.
  */
 class WpmlHooks {
 
 	/**
-	 * Hooks that run after a post is saved. The hooks with the post type in
-	 * their name come from names().
+	 * Hooks that run while a post is saved. WordPress sets the categories of
+	 * the post again on each save, which runs `set_object_terms`. The hooks
+	 * with the post type in their name come from names().
 	 */
-	const HOOKS = [ 'edit_post', 'save_post', 'wp_insert_post', 'wp_after_insert_post' ];
+	const HOOKS = [ 'set_object_terms', 'edit_post', 'save_post', 'wp_insert_post', 'wp_after_insert_post' ];
 
 	/**
 	 * Matches the path of a file in a WPML plugin folder.

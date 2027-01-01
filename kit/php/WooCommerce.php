@@ -89,7 +89,8 @@ class WooCommerce {
 	}
 
 	/**
-	 * Whether a WooCommerce page exists and holds no Cart or Checkout block.
+	 * Whether a WooCommerce page exists and holds no Cart or Checkout block,
+	 * also not in a synced pattern.
 	 *
 	 * @param string $page `cart` or `checkout`.
 	 * @return bool
@@ -98,6 +99,42 @@ class WooCommerce {
 		$id   = function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( $page ) : 0;
 		$post = $id > 0 ? get_post( $id ) : null;
 
-		return $post instanceof \WP_Post && ! has_block( "woocommerce/{$page}", $post );
+		return $post instanceof \WP_Post && ! $this->holds_block( "woocommerce/{$page}", parse_blocks( $post->post_content ) );
+	}
+
+	/**
+	 * Whether the blocks hold a block, at any depth. Synced patterns count
+	 * too.
+	 *
+	 * @param string  $name   Block name.
+	 * @param array[] $blocks Parsed blocks.
+	 * @param int[]   $seen   IDs of the synced patterns around the blocks.
+	 * @return bool
+	 */
+	private function holds_block( string $name, array $blocks, array $seen = [] ): bool {
+		foreach ( $blocks as $block ) {
+			if ( $name === $block['blockName'] ) {
+				return true;
+			}
+
+			$inner  = $block['innerBlocks'];
+			$inside = $seen;
+
+			if ( 'core/block' === $block['blockName'] ) {
+				$id      = (int) ( $block['attrs']['ref'] ?? 0 );
+				$pattern = $id > 0 && ! in_array( $id, $seen, true ) ? get_post( $id ) : null;
+
+				if ( $pattern instanceof \WP_Post && 'wp_block' === $pattern->post_type && 'publish' === $pattern->post_status ) {
+					$inner    = parse_blocks( $pattern->post_content );
+					$inside[] = $id;
+				}
+			}
+
+			if ( $this->holds_block( $name, $inner, $inside ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 }

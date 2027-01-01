@@ -695,6 +695,49 @@ class CutoverTest extends TestCase {
 	}
 
 	/**
+	 * After step 5 turned the store notice on again, the owner can turn it
+	 * off, and a later run leaves it off.
+	 *
+	 * @return void
+	 */
+	public function test_step_5_leaves_a_store_notice_that_the_owner_turned_off(): void {
+		$dir = $this->log_dir();
+
+		update_option( 'woocommerce_demo_store', 'no' );
+		update_option( 'woocommerce_enable_store_notice_in_classic_theme', 'yes' );
+
+		WP_CLI::$runner = function ( string $command ): array {
+			if ( str_contains( $command, "'option' 'update' 'woocommerce_demo_store' 'yes'" ) ) {
+				update_option( 'woocommerce_demo_store', 'yes' );
+			}
+
+			if ( str_contains( $command, "'option' 'delete' 'woocommerce_enable_store_notice_in_classic_theme'" ) ) {
+				delete_option( 'woocommerce_enable_store_notice_in_classic_theme' );
+			}
+
+			return [ 'stdout' => str_contains( $command, "'stylesheet'" ) ? 'new-theme' : '{"sidebar-1":[]}' ];
+		};
+
+		$step_5 = function () use ( $dir ): void {
+			$cutover = new Cutover( Config::normalize( self::MINIMAL ), [], 'admin', 1 );
+			$this->set_private( $cutover, 'log_dir', $dir );
+			( new ReflectionMethod( $cutover, 'step_5' ) )->invoke( $cutover );
+		};
+
+		try {
+			$step_5();
+			$this->assertSame( 'yes', get_option( 'woocommerce_demo_store' ) );
+
+			update_option( 'woocommerce_demo_store', 'no' );
+			$step_5();
+			$this->assertSame( 'no', get_option( 'woocommerce_demo_store' ) );
+		} finally {
+			WP_CLI::$runner = null;
+			$this->remove_directory( $dir );
+		}
+	}
+
+	/**
 	 * A dry run names the store notice change only when the notice is on.
 	 *
 	 * @return void

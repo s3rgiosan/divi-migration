@@ -291,6 +291,7 @@ class ConvertSaveTest extends TestCase {
 			[ 'save_post_post', [ \WPML_Example_Hooks::class, 'record' ], 10 ],
 			[ 'wp_insert_post', 'WPML_Example_Hooks::record', 20 ],
 			[ 'wp_after_insert_post', 'wpml_example_record', 10 ],
+			[ 'set_object_terms', 'wpml_example_record', 10 ],
 		];
 		$saves   = 0;
 		$other   = function ( $post_id ) use ( &$saves, $id ): void {
@@ -316,7 +317,9 @@ class ConvertSaveTest extends TestCase {
 
 		wp_update_post( [ 'ID' => $id ] );
 
-		$this->assertSame( array_fill( 0, count( $hooks ), $id ), \WPML_Example_Hooks::$calls );
+		// A save sets the terms of more than one taxonomy.
+		$this->assertGreaterThanOrEqual( count( $hooks ), count( \WPML_Example_Hooks::$calls ) );
+		$this->assertSame( [ $id ], array_values( array_unique( \WPML_Example_Hooks::$calls ) ) );
 	}
 
 	/**

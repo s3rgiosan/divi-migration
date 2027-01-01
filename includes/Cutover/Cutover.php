@@ -1161,6 +1161,9 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 	 * WooCommerce does this on `after_switch_theme`, which runs in the first
 	 * process after the switch. So call this after another WP-CLI process ran.
 	 *
+	 * The step deletes the option that records the change, so a later run does
+	 * not turn on a notice that the owner turned off.
+	 *
 	 * @return void
 	 */
 	private function keep_store_notice(): void {
@@ -1170,6 +1173,7 @@ if ( "" !== $t ) { update_option( ' . var_export( $option, true ) . ', $t ); ech
 
 		$this->log->line( 'WooCommerce turned off the store notice at the theme switch. The step turns it on again.' );
 		$this->mut( [ 'option', 'update', self::STORE_NOTICE, 'yes' ] );
+		$this->mut( [ 'option', 'delete', self::STORE_NOTICE_TURNED_OFF ] );
 	}
 
 	/**

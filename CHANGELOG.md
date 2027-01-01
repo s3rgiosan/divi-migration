@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The characters `<` and `>` in an HTML attribute stay encoded. A `>` in a `title` broke the tag on the page, because the WordPress content filters end a tag at the first `>`. Run `convert` again on content with this problem.
 - A narrow Text or Search module with centred text, saved before Divi 3.0.74, is centred in its column, as on Divi.
-- `convert`, `reset` and the site fixes do not run the save hooks of WPML. These hooks copied featured images and media to the translations, and could change the content of translations.
+- `convert`, `reset` and the site fixes do not run the save hooks of WPML. These hooks copied featured images, media and terms to the translations, and could change the content of translations.
 - Step 5 of `cutover` turns the WooCommerce store notice on again when the switch to a block theme turned it off.
 - Theme kit: images in separate paragraphs have 1em between them, also when no paragraph with text follows. A theme that already has the kit needs the new `blocks/image.css`.
 

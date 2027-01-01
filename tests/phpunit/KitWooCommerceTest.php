@@ -68,6 +68,52 @@ class KitWooCommerceTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A Cart block in a synced pattern counts as a block of the page. A
+	 * pattern that holds itself ends the search.
+	 *
+	 * @return void
+	 */
+	public function test_cart_block_in_a_synced_pattern_counts(): void {
+		$pattern = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_block',
+				'post_content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:woocommerce/cart /--></div><!-- /wp:group -->',
+			]
+		);
+		$loop    = self::factory()->post->create( [ 'post_type' => 'wp_block' ] );
+		$names   = [ 'cart', 'page-cart', 'page.php' ];
+
+		wp_update_post(
+			[
+				'ID'           => $loop,
+				'post_content' => '<!-- wp:block {"ref":' . $loop . '} /-->',
+			]
+		);
+
+		$this->pages( '<!-- wp:block {"ref":' . $pattern . '} /-->', '[woocommerce_checkout]' );
+		$this->assertSame( $names, ( new WooCommerce() )->use_page_template( $names ) );
+
+		$this->pages( '<!-- wp:block {"ref":' . $loop . '} /-->', '[woocommerce_checkout]' );
+		$this->assertSame( [ 'page.php' ], ( new WooCommerce() )->use_page_template( $names ) );
+	}
+
+	/**
+	 * A WooCommerce template that the page selects stays.
+	 *
+	 * @return void
+	 */
+	public function test_selected_template_stays(): void {
+		$this->pages( '[woocommerce_cart]', '[woocommerce_checkout]' );
+
+		$id = (int) get_option( 'woocommerce_cart_page_id' );
+
+		update_post_meta( $id, '_wp_page_template', 'page-cart' );
+		$this->go_to( get_permalink( $id ) );
+
+		$this->assertSame( [ 'page-cart', 'page.php' ], ( new WooCommerce() )->use_page_template( [ 'cart', 'page-cart', 'page.php' ] ) );
+	}
+
+	/**
 	 * A cart template that the theme has stays.
 	 *
 	 * @return void
