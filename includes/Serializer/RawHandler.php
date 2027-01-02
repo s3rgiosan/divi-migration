@@ -72,6 +72,34 @@ final class RawHandler {
 	const STRAY_PARAGRAPH = '<p><!--stray--></p>';
 
 	/**
+	 * Elements without an end tag.
+	 */
+	const VOID_ELEMENTS = [ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr' ];
+
+	/**
+	 * Inline elements whose end tag browsers ignore inside a paragraph that
+	 * started after the element.
+	 */
+	const PLAIN_INLINE = [ 'abbr', 'bdi', 'bdo', 'cite', 'del', 'dfn', 'ins', 'kbd', 'label', 'mark', 'q', 'samp', 'span', 'sub', 'sup', 'time', 'var' ];
+
+	/**
+	 * Text formats: inline elements that browsers start again in a paragraph
+	 * when they end in it and started before it.
+	 */
+	const FORMATS = [ 'a', 'b', 'big', 'code', 'em', 'font', 'i', 's', 'small', 'strike', 'strong', 'tt', 'u' ];
+
+	/**
+	 * Parts of lists and tables, which hold text or blocks.
+	 */
+	const PARTS = [ 'caption', 'dd', 'dt', 'li', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr' ];
+
+	/**
+	 * Elements that a paragraph around them does not reach into: a tag inside
+	 * them closes no paragraph outside.
+	 */
+	const PARAGRAPH_SCOPE = [ 'button', 'caption', 'object', 'table', 'td', 'th' ];
+
+	/**
 	 * Elements that close an open paragraph when they start.
 	 */
 	const BLOCK_ELEMENTS = [ 'address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'main', 'menu', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul' ];
@@ -344,7 +372,7 @@ final class RawHandler {
 			return [ ...$this->specs( $spread['before'] ), ...$caption, ...$this->specs( $spread['after'] ) ];
 		}
 
-		$body    = $this->load( $html, true );
+		$body    = $this->load( $this->late_inline_ends( $html ), true );
 		$specs   = [];
 		$pending = '';
 
@@ -353,6 +381,8 @@ final class RawHandler {
 		if ( 0 === $this->depth ) {
 			$this->inline_classes( $body );
 		}
+
+		$this->split_inline( $body );
 
 		$flush = function () use ( &$specs, &$pending ) {
 			$trimmed = trim( $pending );
@@ -389,7 +419,11 @@ final class RawHandler {
 
 			if ( ! $this->drop_empty && $node instanceof DOMElement && $this->is_blank_line( $node ) && ! $this->is_in_shortcode( $node, $pending ) ) {
 				$flush();
-				array_push( $specs, ...$this->raw( $this->outer_html( $node ) ) );
+
+				if ( ! $this->ends_loose_text( $node, $specs ) ) {
+					array_push( $specs, ...$this->raw( $this->outer_html( $node ) ) );
+				}
+
 				continue;
 			}
 
@@ -1136,7 +1170,7 @@ final class RawHandler {
 			$last = $target->lastChild;
 
 			if ( XML_TEXT_NODE === $node->nodeType ) {
-				if ( $this->is_empty_node( $node ) ) {
+				if ( $this->is_empty_node( $node ) && ! $this->is_space( $node, $last ) ) {
 					$source->removeChild( $node );
 					continue;
 				}
@@ -1185,6 +1219,28 @@ final class RawHandler {
 		}
 
 		return $this->inner_html( $target );
+	}
+
+	/**
+	 * Whether a text node with only white space is between inline content, so
+	 * it shows a space.
+	 *
+	 * @param DOMNode      $node Text node.
+	 * @param DOMNode|null $last Last element before it in the result, or null.
+	 * @return bool
+	 */
+	private function is_space( DOMNode $node, ?DOMNode $last ): bool {
+		$next = $node->nextSibling;
+
+		if ( ! $last instanceof DOMElement || 'p' !== $this->tag( $last ) || ! $next instanceof DOMElement ) {
+			return false;
+		}
+
+		$next_tag = $this->tag( $next );
+		$end      = $last->lastChild;
+		$is_break = $end instanceof DOMElement && 'br' === $this->tag( $end );
+
+		return $end instanceof DOMNode && ! $is_break && 'br' !== $next_tag && in_array( $next_tag, self::PHRASING, true );
 	}
 
 	/**
@@ -3001,6 +3057,29 @@ final class RawHandler {
 	}
 
 	/**
+	 * Whether an element is the empty paragraph from a stray `</p>` right
+	 * after loose text that became a paragraph. The paragraph of the text has
+	 * the space that the empty one has on the old site.
+	 *
+	 * @param DOMElement $node  Element.
+	 * @param array[]    $specs Specs of the HTML before the element.
+	 * @return bool
+	 */
+	private function ends_loose_text( DOMElement $node, array $specs ): bool {
+		$is_stray = self::STRAY_PARAGRAPH === $this->outer_html( $node );
+		$previous = $node->previousSibling;
+
+		while ( $previous instanceof DOMNode && $this->is_blank( $previous ) ) {
+			$previous = $previous->previousSibling;
+		}
+
+		$is_loose = $previous instanceof DOMText || ( $previous instanceof DOMElement && in_array( $this->tag( $previous ), self::PHRASING, true ) );
+		$last     = end( $specs );
+
+		return $is_stray && $is_loose && is_array( $last ) && 'core/paragraph' === ( $last['name'] ?? '' ) && ! $this->is_empty_paragraph( $last );
+	}
+
+	/**
 	 * Whether an element is between the opening and the closing tag of a
 	 * shortcode.
 	 *
@@ -3152,6 +3231,115 @@ final class RawHandler {
 	}
 
 	/**
+	 * Rewrites the end tag of an inline element that started before the
+	 * paragraph it ends in. Browsers keep the paragraph open there, so the
+	 * text after the tag stays in it. The PHP parser ends the paragraph.
+	 *
+	 * For a text format, such as `<strong>`, the format ends before the
+	 * paragraph and starts again in it, as in browsers. For another element,
+	 * the end tag moves behind the paragraph.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	private function late_inline_ends( string $html ): string {
+		if ( ! str_contains( strtolower( $html ), '<p' ) ) {
+			return $html;
+		}
+
+		$tokens = preg_split( '#(<!--.*?-->|<(?:script|style)\b.*?</(?:script|style)\s*>|</?[a-z][a-z0-9]*\b[^>]*>)#is', $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+
+		if ( ! is_array( $tokens ) ) {
+			return $html;
+		}
+
+		// The open elements, as their tags and the indexes of their start tags.
+		$open    = [];
+		$indexes = [];
+		$late    = '';
+
+		// Closes the open elements from a position on, and returns the end tags to write for it.
+		$close = function ( int $position ) use ( &$open, &$indexes, &$late ): string {
+			$closed = array_splice( $open, $position );
+			$ends   = '' !== $late && in_array( 'p', $closed, true ) ? '</p>' . $late : '';
+			$late   = '' !== $ends ? '' : $late;
+
+			array_splice( $indexes, $position );
+
+			return $ends;
+		};
+
+		foreach ( $tokens as $index => $token ) {
+			$is_tag = 1 === $index % 2 && 1 === preg_match( '#^<(/?)([a-z][a-z0-9]*)#i', $token, $matches );
+			$tag    = $is_tag ? strtolower( $matches[2] ) : '';
+
+			if ( in_array( $tag, [ '', 'script', 'style' ], true ) || ( 'hr' !== $tag && in_array( $tag, self::VOID_ELEMENTS, true ) ) ) {
+				continue;
+			}
+
+			$paragraph = self::last_index( $open, 'p' );
+
+			if ( '/' !== $matches[1] ) {
+				$is_block  = in_array( $tag, self::BLOCK_ELEMENTS, true );
+				$is_closed = $is_block && null !== $paragraph && [] === array_intersect( array_slice( $open, $paragraph ), self::PARAGRAPH_SCOPE );
+
+				$tokens[ $index ] = ( $is_closed ? $close( $paragraph ) : '' ) . $token;
+
+				if ( 'hr' !== $tag ) {
+					$open[]    = $tag;
+					$indexes[] = $index;
+				}
+
+				continue;
+			}
+
+			$start = self::last_index( $open, $tag );
+
+			if ( null === $start ) {
+				continue;
+			}
+
+			$is_format = in_array( $tag, self::FORMATS, true );
+
+			if ( null !== $paragraph && $start < $paragraph && ( $is_format || in_array( $tag, self::PLAIN_INLINE, true ) ) ) {
+				if ( $is_format ) {
+					$again = preg_replace( '/\sid\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $tokens[ $indexes[ $start ] ] );
+					$begin = $indexes[ $paragraph ];
+
+					// The formats that ended in this paragraph before this one are inside it.
+					$tokens[ $begin ] = preg_replace( '#(<p\b[^>]*>)#i', addcslashes( $token, '\\$' ) . '$1' . addcslashes( (string) $again, '\\$' ), $tokens[ $begin ], 1 ) ?? $tokens[ $begin ];
+				} else {
+					$tokens[ $index ] = '';
+					$late            .= $token;
+				}
+
+				array_splice( $open, $start, 1 );
+				array_splice( $indexes, $start, 1 );
+				continue;
+			}
+
+			$ends = $close( $start );
+
+			$tokens[ $index ] = 'p' === $tag && '' !== $ends ? $ends : $ends . $token;
+		}
+
+		return implode( '', $tokens ) . $close( 0 );
+	}
+
+	/**
+	 * Returns the index of the last item of a list with a value, or null.
+	 *
+	 * @param string[] $items Items.
+	 * @param string   $value Value.
+	 * @return int|null
+	 */
+	private static function last_index( array $items, string $value ): ?int {
+		$indexes = array_keys( $items, $value, true );
+
+		return [] === $indexes ? null : end( $indexes );
+	}
+
+	/**
 	 * Replaces an element's children with HTML.
 	 *
 	 * @param DOMElement $node Element.
@@ -3216,7 +3404,7 @@ final class RawHandler {
 
 		$html .= '>';
 
-		if ( in_array( $tag, [ 'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr' ], true ) ) {
+		if ( in_array( $tag, self::VOID_ELEMENTS, true ) ) {
 			return $html;
 		}
 
@@ -3675,6 +3863,9 @@ final class RawHandler {
 	 * left without attributes. Block elements keep theirs: their blocks
 	 * translate them as class names.
 	 *
+	 * A line break that starts the loose text of a container shows an empty
+	 * line. It keeps its span, because `normalise()` drops a bare one there.
+	 *
 	 * @param DOMElement $body Body.
 	 * @return void
 	 */
@@ -3696,13 +3887,108 @@ final class RawHandler {
 			$element_tag = $this->tag( $element );
 
 			if ( 'span' === $element_tag && 0 === $element->attributes->length ) {
-				while ( $element->firstChild ) {
-					$element->parentNode->insertBefore( $element->firstChild, $element );
+				$break = $this->leading_break( $element );
+
+				while ( $element->lastChild && $element->lastChild !== $break ) {
+					$element->parentNode->insertBefore( $element->lastChild, $element->nextSibling );
 				}
 
-				$element->parentNode->removeChild( $element );
+				if ( null === $break ) {
+					$element->parentNode->removeChild( $element );
+				}
 			}
 		}
+	}
+
+	/**
+	 * Splits each inline element at the top level of a container that is
+	 * around paragraphs: the element goes into each paragraph, and into the
+	 * text of the other blocks in it. A paragraph cannot hold another one.
+	 *
+	 * @param DOMElement $container Container.
+	 * @return void
+	 */
+	private function split_inline( DOMElement $container ): void {
+		foreach ( $this->children( $container ) as $node ) {
+			$is_inline = $node instanceof DOMElement && in_array( $this->tag( $node ), self::PHRASING, true );
+
+			if ( ! $is_inline || 0 === $node->getElementsByTagName( 'p' )->length ) {
+				continue;
+			}
+
+			$this->split_inline( $node );
+
+			$wrapper = $node->cloneNode( false );
+
+			if ( $wrapper instanceof DOMElement ) {
+				$this->wrap_text( $node, $wrapper );
+			}
+
+			while ( $node->firstChild ) {
+				$container->insertBefore( $node->firstChild, $node );
+			}
+
+			$container->removeChild( $node );
+		}
+	}
+
+	/**
+	 * Puts a copy of an inline element around each run of text and inline
+	 * elements in a container and its blocks. The ID goes on the first copy.
+	 *
+	 * @param DOMElement $container Container.
+	 * @param DOMElement $wrapper   Inline element without children.
+	 * @return void
+	 */
+	private function wrap_text( DOMElement $container, DOMElement $wrapper ): void {
+		$copy = null;
+
+		foreach ( $this->children( $container ) as $node ) {
+			if ( $node instanceof DOMElement && in_array( $this->tag( $node ), [ ...self::BLOCK_ELEMENTS, ...self::PARTS ], true ) ) {
+				$copy = null;
+
+				$this->wrap_text( $node, $wrapper );
+				continue;
+			}
+
+			$is_marker = XML_COMMENT_NODE === $node->nodeType && null !== $this->comment_marker( $node );
+
+			if ( $is_marker || ( null === $copy && $this->is_blank( $node ) ) ) {
+				$copy = null;
+				continue;
+			}
+
+			if ( null === $copy ) {
+				$copy = $container->insertBefore( $wrapper->cloneNode( false ), $node );
+
+				$wrapper->removeAttribute( 'id' );
+			}
+
+			$copy->appendChild( $node );
+		}
+	}
+
+	/**
+	 * Returns the line break at the start of a `<span>` that starts the loose
+	 * text of a `<div>` or of the body, or null.
+	 *
+	 * @param DOMElement $span Span.
+	 * @return DOMElement|null
+	 */
+	private function leading_break( DOMElement $span ): ?DOMElement {
+		$first = $span->firstChild;
+
+		if ( ! $first instanceof DOMElement || 'br' !== $this->tag( $first ) || ! in_array( $this->tag( $span->parentNode ), [ 'body', 'div' ], true ) ) {
+			return null;
+		}
+
+		for ( $previous = $span->previousSibling; $previous; $previous = $previous->previousSibling ) {
+			if ( ! $this->is_blank( $previous ) ) {
+				return null;
+			}
+		}
+
+		return $first;
 	}
 
 	/**

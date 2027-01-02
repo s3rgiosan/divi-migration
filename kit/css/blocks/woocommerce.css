@@ -1,0 +1,9 @@
+/*
+ * The button links of WooCommerce's classic templates are as high as their
+ * padding and their line. WooCommerce sets this only for a theme without
+ * button styles. The low specificity lets every other rule win, also one that
+ * hides a button.
+ */
+:where(.woocommerce, .woocommerce-page) :where(a.button) {
+	display: inline-block;
+}

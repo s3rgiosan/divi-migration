@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Classic content: a line break at the start of the text in a `<div>` stays when the map drops the class of the span around it. The empty line was lost.
+- Classic content: text in a `<div>` with a `</p>` after it gives one paragraph. It also gave an empty one, so the page was too high.
+- Classic content: text after an inline element, such as a span or a link, stays on its line when the element started before the paragraph, as in `<span>…</p><p>…</span> <a>`. Browsers keep the paragraph open there.
+- Classic content: an inline element around several paragraphs of a `<div>` with a class goes into each paragraph. The Paragraph block held other paragraphs, which is not valid.
+- Classic content: the space between two inline elements in a `<div>` with a class stays. Without it, two sentences had no space between them.
+- Theme kit: a long word, such as a web address, wraps in text modules and post content. A theme that already has the kit needs the new `base/text.css`.
+- Theme kit: the button links of WooCommerce's classic templates are `inline-block`, as on Divi. In a block theme, they were too low. A theme that already has the kit needs the new `blocks/woocommerce.css` and `index.css`.
+
+Run `convert` again on classic content with one of the first five problems.
+
 ## [2.3.0] - 2027-01-01
 
 ### Added

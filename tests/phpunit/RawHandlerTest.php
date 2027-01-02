@@ -3,6 +3,7 @@
 namespace S3S\WP\DiviMigration\Tests;
 
 use S3S\WP\DiviMigration\Converter;
+use S3S\WP\DiviMigration\Serializer\Classes;
 use S3S\WP\DiviMigration\Serializer\RawHandler;
 use S3S\WP\DiviMigration\Serializer\Serializer;
 use S3S\WP\DiviMigration\Spec;
@@ -2071,6 +2072,143 @@ class RawHandlerTest extends TestCase {
 			$this->assertSame( [ 'core/shortcode' ], array_column( $inside, 'blockName' ), $empty );
 			$this->assertSame( [ 'core/shortcode', 'core/paragraph', 'core/paragraph' ], array_column( $after, 'blockName' ), $empty );
 		}
+	}
+
+	/**
+	 * A line break at the start of the text in a classed `<div>` shows an
+	 * empty line, so it stays when the span around it goes because the map
+	 * drops its class.
+	 *
+	 * @return void
+	 */
+	public function test_line_break_at_start_of_dropped_span_stays(): void {
+		$lines = $this->dropped_class_content( "<div class=\"ipsum\"><span class=\"lorem\">\nLorem\nDolor</span></div>" );
+		$outer = $this->dropped_class_content( "<div class=\"ipsum\"><span class=\"lorem\"><span class=\"lorem\">\nLorem\nDolor</span></span></div>" );
+		$paras = $this->dropped_class_content( "<div class=\"ipsum\"><span class=\"lorem\">\nLorem\n\nDolor</span></div>" );
+		$after = $this->dropped_class_content( '<div class="ipsum">Lorem<span class="lorem"><br />Dolor</span></div>' );
+		$none  = $this->dropped_class_content( '<div class="ipsum"><span class="lorem">Lorem</span></div>' );
+
+		$this->assertSame( [ '<span><br></span>Lorem<br>Dolor' ], $lines );
+		$this->assertSame( [ '<span><br></span>Lorem<br>Dolor' ], $outer );
+		$this->assertSame( [ '<span><br></span>Lorem', 'Dolor' ], $paras );
+		$this->assertSame( [ 'Lorem<br>Dolor' ], $after );
+		$this->assertSame( [ 'Lorem' ], $none );
+	}
+
+	/**
+	 * A `</p>` after loose text ends the paragraph that the text becomes, so
+	 * it adds no empty paragraph. One after a block element, or after another
+	 * one, still does.
+	 *
+	 * @return void
+	 */
+	public function test_paragraph_end_after_loose_text_adds_no_empty_paragraph(): void {
+		$text  = $this->dropped_class_content( "<div class=\"ipsum\">\n<div class=\"dolor\"><span class=\"lorem\">Lorem\nipsum\n\nDolor\n\n<strong>Sit</strong></span></div>\n</div>" );
+		$image = ( new RawHandler() )->specs( '<div class="ipsum"><img src="https://example.com/lorem.jpg"></p><p>Lorem</p></div>' )[0]['innerBlocks'];
+
+		$this->assertSame( [ 'Lorem<br>ipsum', 'Dolor', '<strong>Sit</strong>' ], $text );
+		$this->assertSame( [ 'Lorem', '', 'Ipsum' ], $this->dropped_class_content( '<div class="ipsum">Lorem</p></p><p>Ipsum</p></div>' ) );
+		$this->assertSame( [ 'Lorem', '', 'Ipsum' ], $this->dropped_class_content( '<div class="ipsum"><p>Lorem</p></p><p>Ipsum</p></div>' ) );
+		$this->assertSame( [ 'core/image', 'core/paragraph', 'core/paragraph' ], array_column( $image, 'name' ) );
+	}
+
+	/**
+	 * Browsers ignore the end tag of a span that opened before the current
+	 * paragraph, so the text after the tag stays in that paragraph.
+	 *
+	 * @return void
+	 */
+	public function test_span_end_in_later_paragraph_keeps_the_line(): void {
+		$open  = $this->markup( "<div id=\"lorem\"><span lang=\"pt\">Lorem\n\nipsum</span> <a href=\"#\">dolor</a> sit</div>\n<p>Amet</p>" );
+		$inner = $this->markup( "<div id=\"lorem\"><span lang=\"pt\"><span title=\"a\">Lorem</span>\n\n<span title=\"b\">ipsum</span></span> <a href=\"#\">dolor</a></div>" );
+		$block = $this->raw_blocks( '<div><span lang="pt"><p>Lorem</p></span> <a href="#">dolor</a></div>' );
+
+		$this->assertStringContainsString( '<p>ipsum <a href="#">dolor</a> sit</p></span></div>', $open );
+		$this->assertStringContainsString( '<p>Amet</p>', $open );
+		$this->assertStringContainsString( '<p><span title="b">ipsum</span> <a href="#">dolor</a></p></span></div>', $inner );
+		$this->assertStringContainsString( '<p>Lorem</p></span> <a href="#">dolor</a></div>', $block[0]['innerHTML'] );
+		$this->assertSame( [ 'dolor <a href="#">sit</a>' ], array_slice( $this->dropped_class_content( "<div class=\"ipsum\"><span class=\"lorem\">Lorem\n\ndolor</span> <a href=\"#\">sit</a></div>" ), 1 ) );
+	}
+
+	/**
+	 * A block element closes the paragraph before it, so a span that ends
+	 * after the block element still ends there.
+	 *
+	 * @return void
+	 */
+	public function test_span_end_after_closed_paragraph_stays(): void {
+		$list = $this->raw_blocks( '<div id="lorem"><span lang="pt"><p>Lorem<ul><li>Ipsum</li></ul></span> dolor</div>' );
+		$div  = $this->raw_blocks( '<div id="lorem"><span lang="pt"><div><p>Lorem</div></span> dolor</div>' );
+
+		$rule = $this->raw_blocks( '<div id="lorem"><span lang="pt"><p>Lorem<hr></span> dolor</div>' );
+
+		$this->assertStringContainsString( '</ul></span> dolor</div>', $list[0]['innerHTML'] );
+		$this->assertStringContainsString( '<hr></span> dolor</div>', $rule[0]['innerHTML'] );
+		$this->assertStringContainsString( '</div></span> dolor</div>', $div[0]['innerHTML'] );
+	}
+
+	/**
+	 * The white space between two inline elements of loose text stays. At the
+	 * edges of the text and next to a line break it shows nothing, so it goes.
+	 *
+	 * @return void
+	 */
+	public function test_space_between_loose_inline_elements_stays(): void {
+		$content = fn( string $html ) => $this->dropped_class_content( '<div class="ipsum">' . $html . '</div>' );
+
+		$this->assertSame( [ '<em>Lorem.</em> <em>Ipsum.</em>' ], $content( '<em>Lorem.</em> <em>Ipsum.</em>' ) );
+		$this->assertSame( [ "<em>Lorem.</em>\u{00a0}<em>Ipsum.</em>" ], str_replace( '&nbsp;', "\u{00a0}", $content( '<em>Lorem.</em>&nbsp;<em>Ipsum.</em>' ) ) );
+		$this->assertSame( [ '<em>Lorem.</em><br><em>Ipsum.</em>' ], $content( ' <em>Lorem.</em> <br /> <em>Ipsum.</em> ' ) );
+		$this->assertSame( [ '<em>Lorem.</em>', 'Ipsum.' ], $content( '<em>Lorem.</em> <p>Ipsum.</p>' ) );
+	}
+
+	/**
+	 * An inline element around several paragraphs goes into each of them, so
+	 * no paragraph holds another one. Its ID stays on the first part only.
+	 *
+	 * @return void
+	 */
+	public function test_inline_element_around_paragraphs_goes_into_each(): void {
+		$span   = $this->dropped_class_content( "<div class=\"ipsum\"><span id=\"a\" title=\"b\">Lorem\n\n<em>dolor</em></span></div>" );
+		$nested = ( new RawHandler() )->specs( '<div class="ipsum"><strong><em><p>Lorem</p><p>dolor</p></em></strong></div>' )[0]['innerBlocks'];
+		$list   = ( new RawHandler() )->specs( '<div class="ipsum"><em><p>Lorem</p><ul><li>Dolor</li></ul></em></div>' )[0]['innerBlocks'];
+
+		$this->assertSame( [ '<span id="a" title="b">Lorem</span>', '<span title="b"><em>dolor</em></span>' ], $span );
+		$this->assertSame( [ '<strong><em>Lorem</em></strong>', '<strong><em>dolor</em></strong>' ], array_column( array_column( $nested, 'attributes' ), 'content' ) );
+		$this->assertSame( [ 'core/paragraph', 'core/list' ], array_column( $list, 'name' ) );
+		$this->assertStringContainsString( '<em>Dolor</em>', wp_json_encode( $list[1], JSON_UNESCAPED_SLASHES ) );
+	}
+
+	/**
+	 * Browsers end a text format such as `<strong>` inside a later paragraph
+	 * without ending the paragraph: the format also starts in the paragraph.
+	 *
+	 * @return void
+	 */
+	public function test_format_end_in_later_paragraph_keeps_the_line(): void {
+		$strong = $this->markup( "<div id=\"lorem\"><strong>Lorem\n\ndolor</strong> sit</div>" );
+		$link   = $this->markup( "<div id=\"lorem\"><a id=\"a\" href=\"#\"><em>Lorem\n\ndolor</em></a> sit</div>" );
+
+		$this->assertStringContainsString( '<p><strong>dolor</strong> sit</p></div>', $strong );
+		$this->assertStringContainsString( '<p><a href="#"><em>dolor</em></a> sit</p></div>', $link );
+		$this->assertSame( [ '<em>Lorem</em>', '<em>dolor</em> sit' ], $this->dropped_class_content( "<div class=\"ipsum\"><em>Lorem\n\ndolor</em> sit</div>" ) );
+	}
+
+	/**
+	 * Returns the content of the paragraphs in the innermost `<div>` of
+	 * classic content, converted with a map that drops the class `lorem`.
+	 *
+	 * @param string $html Classic content.
+	 * @return string[]
+	 */
+	private function dropped_class_content( string $html ): array {
+		$specs = ( new RawHandler( classes: new Classes( [ 'lorem' => '' ] ) ) )->specs( wpautop( $html ) );
+
+		while ( 'core/group' === $specs[0]['name'] ) {
+			$specs = $specs[0]['innerBlocks'];
+		}
+
+		return array_map( fn( array $spec ) => str_replace( "\n", '', $spec['attributes']['content'] ?? '' ), $specs );
 	}
 
 	/**

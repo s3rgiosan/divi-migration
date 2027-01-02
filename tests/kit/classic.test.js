@@ -1,7 +1,7 @@
 /**
  * Tests for the classic content rules of the theme kit's `base/text.css`,
- * `blocks/image.css` and `blocks/carousel.css`, in a headless browser. Run
- * with `npm run test:kit`. The tests skip when Chromium does not start.
+ * `blocks/image.css`, `blocks/carousel.css` and `blocks/woocommerce.css`, in a
+ * headless browser. Run with `npm run test:kit`. The tests skip when Chromium does not start.
  */
 const { test, before, after } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
@@ -10,7 +10,7 @@ const path = require( 'node:path' );
 const { chromium } = require( '@playwright/test' );
 
 const read = ( file ) => fs.readFileSync( path.join( __dirname, '../../kit/css', file ), 'utf8' );
-const CSS = [ 'base/text.css', 'blocks/image.css', 'blocks/carousel.css' ].map( read ).join( '\n' );
+const CSS = [ 'base/text.css', 'blocks/image.css', 'blocks/carousel.css', 'blocks/woocommerce.css' ].map( read ).join( '\n' );
 const SOURCE = `data:image/svg+xml,${ encodeURIComponent( '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"/>' ) }`;
 const image = ( className = '' ) => `<img class="${ className }" src="${ SOURCE }" alt="" style="width:200px;height:100px">`;
 
@@ -127,4 +127,26 @@ kitTest(
 		assert.equal( 400 - dots.top - dots.height, 27 );
 	},
 	390
+);
+
+kitTest(
+	'a long word wraps in post content and in a text module',
+	`<p><a href="#">${ 'lorem'.repeat( 60 ) }</a></p><div class="is-style-text"><p>${ 'ipsum'.repeat( 60 ) }</p></div>`,
+	async ( page ) => {
+		const widths = await page.$$eval( 'p', ( elements ) => elements.map( ( element ) => [ element.scrollWidth, element.clientWidth ] ) );
+
+		widths.forEach( ( [ content, box ] ) => assert.equal( content, box ) );
+	},
+	390
+);
+
+kitTest(
+	'a shop button link has the height of its padding and its line',
+	`<div class="woocommerce"><p><a class="button" href="#" style="padding: 5px 10px">Lorem</a></p><p><a class="button hidden" href="#">Lorem</a></p></div><style>.hidden { display: none; }</style><p><a class="button" href="#">Lorem</a></p>`,
+	async ( page ) => {
+		const styles = await page.$$eval( 'a.button', ( elements ) => elements.map( ( element ) => getComputedStyle( element ).display ) );
+
+		assert.deepEqual( styles, [ 'inline-block', 'none', 'inline' ] );
+		assert.equal( ( await boxes( page, 'a.button' ) )[ 0 ].height, 40 );
+	}
 );
