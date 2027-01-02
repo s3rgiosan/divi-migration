@@ -2263,6 +2263,94 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * Elements without an end tag hold nothing, so the content after them
+	 * stays: text after a `<wbr>`, and each source, track, image and fallback
+	 * of a media element.
+	 *
+	 * @return void
+	 */
+	public function test_content_after_void_elements_stays(): void {
+		$picture = '<picture><source srcset="a.webp"><source srcset="b.webp"><img src="a.jpg" alt=""></picture>';
+		$video   = '<video controls=""><source src="a.webm"><source src="a.mp4"><track src="a.vtt">Lorem <a href="a.mp4">ipsum</a></video>';
+		$audio   = '<audio controls=""><source src="a.ogg"><source src="a.mp3">Lorem</audio>';
+
+		$this->assertSame( '<p>Lorem<wbr>ipsum</p>', trim( $this->raw_blocks( wpautop( 'Lorem<wbr>ipsum' ) )[0]['innerHTML'] ) );
+		$this->assertStringContainsString( $picture, $this->raw_blocks( wpautop( $picture ) )[0]['innerHTML'] );
+		$this->assertStringContainsString( $audio, $this->raw_blocks( wpautop( $audio ) )[0]['innerHTML'] );
+
+		foreach ( [ $video, str_replace( '<video ', '<video src="b.mp4" ', $video ) ] as $html ) {
+			$blocks = $this->raw_blocks( wpautop( $html ) );
+
+			$this->assertSame( [ 'core/html' ], array_column( $blocks, 'blockName' ) );
+			$this->assertSame( $html, trim( $blocks[0]['innerHTML'] ) );
+		}
+
+		// A fallback image stays in its element, and an image in a `<picture>` in a paragraph becomes an Image block.
+		$fallback = '<video controls=""><source src="a.mp4"><img src="a.jpg" alt=""></video>';
+
+		$this->assertSame( $fallback, trim( $this->raw_blocks( wpautop( $fallback ) )[0]['innerHTML'] ) );
+		$this->assertSame( [ 'core/image' ], array_column( $this->raw_blocks( '<p>' . $picture . '</p>' ), 'blockName' ) );
+	}
+
+	/**
+	 * An `<object>` or `<embed>` on its own becomes a Custom HTML block with
+	 * all its content, also in a `<div>` with a class.
+	 *
+	 * @return void
+	 */
+	public function test_object_and_embed_become_custom_html(): void {
+		$object = '<object width="425"><param name="movie" value="https://example.com/a"><param name="b" value="c"><embed src="https://example.com/a"></object>';
+		$old    = str_replace( [ '"https://example.com/a"><param', '"c">' ], [ '"https://example.com/a"></param><param', '"c"></param>' ], str_replace( '"></object>', '"></embed></object>', $object ) );
+
+		$cases = [
+			$object                 => $object,
+			$old                    => $object,
+			'<embed src="a.swf" />' => '<embed src="a.swf">',
+		];
+
+		foreach ( $cases as $html => $expected ) {
+			$blocks = $this->raw_blocks( wpautop( $html ) );
+			$group  = $this->raw_blocks( wpautop( '<div class="ipsum">' . $html . '</div>' ) );
+
+			$this->assertSame( [ 'core/html' ], array_column( $blocks, 'blockName' ), $html );
+			$this->assertSame( $expected, trim( $blocks[0]['innerHTML'] ) );
+			$this->assertSame( $expected, trim( $group[0]['innerBlocks'][0]['innerHTML'] ?? '' ) );
+		}
+
+		$this->assertStringContainsString( '<embed src="a.swf"> Lorem', $this->raw_blocks( '<p><embed src="a.swf"> Lorem</p>' )[0]['innerHTML'] );
+	}
+
+	/**
+	 * A text format that is open at the end of a paragraph starts again in the
+	 * next text, as in browsers, without its ID. A span does not.
+	 *
+	 * @return void
+	 */
+	public function test_text_format_goes_on_in_the_next_paragraph(): void {
+		$content = fn( string $html ) => array_map( fn( array $spec ) => $spec['attributes']['content'] ?? '', ( new RawHandler() )->specs( wpautop( $html ) ) );
+		$quote   = ( new RawHandler() )->specs( wpautop( "<blockquote><em>Lorem\n\nipsum</em> dolor</blockquote>" ) );
+		$table   = wp_json_encode( ( new RawHandler() )->specs( '<table><tr><td><strong>Lorem</td><td>ipsum</td></tr></table><p>dolor</p>' ) );
+
+		$this->assertSame( [ '<strong>Lorem</strong>', '<strong>ipsum</strong> dolor' ], $content( "<strong>Lorem\n\nipsum</strong> dolor" ) );
+		$this->assertSame( [ '<a id="a" href="#"><em>Lorem</em></a>', '<a href="#"><em>ipsum</em> dolor</a> sit' ], $content( "<a id=\"a\" href=\"#\"><em>Lorem\n\nipsum</em> dolor</a> sit" ) );
+		$this->assertSame( [ '<b>Lorem</b>', '<b>ipsum</b>', '<b>dolor</b> sit' ], $content( "<b>Lorem\n\n<h3>ipsum</h3>\n\ndolor</b> sit" ) );
+		$this->assertSame( [ '<b>Lorem <i>ipsum</i></b><i> dolor</i> sit' ], $content( '<b>Lorem <i>ipsum</b> dolor</i> sit' ) );
+		$this->assertSame( [ '<span lang="pt">Lorem</span>', 'ipsum' ], $content( "<span lang=\"pt\">Lorem\n\nipsum</span>" ) );
+		$this->assertSame( [ '<em>Lorem</em>', '<em>ipsum</em>' ], array_column( array_column( ( new RawHandler() )->specs( '<p><em>Lorem</p><p></em><em>ipsum</em></p>' ), 'attributes' ), 'content' ) );
+		$this->assertSame( [ '<em>Lorem</em>', '<em>ipsum</em> dolor' ], array_column( array_column( $quote[0]['innerBlocks'], 'attributes' ), 'content' ) );
+		$this->assertSame( 1, substr_count( $table, '<strong>' ) );
+
+		foreach ( [ 'b', 'i', 'u', 'strong', 'em' ] as $tag ) {
+			$expected = [ "<{$tag}>Lorem</{$tag}>", "<{$tag}>ipsum</{$tag}>", "<{$tag}>dolor</{$tag}> sit" ];
+
+			$this->assertSame( $expected, $this->dropped_class_content( "<div class=\"ipsum\"><{$tag}>Lorem\n\nipsum\n\ndolor</{$tag}> sit</div>" ), $tag );
+
+			// The paragraph with only the end of the format takes space on the page, so it stays.
+			$this->assertCount( 3, ( new RawHandler() )->specs( wpautop( "<div class=\"ipsum\"><{$tag}>Lorem\n\nipsum\n\n</{$tag}></div>" ) )[0]['innerBlocks'], $tag );
+		}
+	}
+
+	/**
 	 * Returns the content of the paragraphs in the innermost `<div>` of
 	 * classic content, converted with a map that drops the class `lorem`.
 	 *
