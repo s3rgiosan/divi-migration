@@ -18,6 +18,7 @@ use S3S\WP\DiviMigration\Targets\TableTarget;
 use WP_Block_Type;
 use WP_Block_Type_Registry;
 use WP_HTML_Processor;
+use WP_HTML_Tag_Processor;
 use WP_Post;
 
 // PHP's DOM classes name their properties in camel case.
@@ -3059,24 +3060,33 @@ final class RawHandler {
 	/**
 	 * Whether an element is the empty paragraph from a stray `</p>` right
 	 * after loose text that became a paragraph. The paragraph of the text has
-	 * the space that the empty one has on the old site.
+	 * the space that the empty one has on the old site. Content that shows no
+	 * text, such as a no-break space, does not count.
 	 *
 	 * @param DOMElement $node  Element.
 	 * @param array[]    $specs Specs of the HTML before the element.
 	 * @return bool
 	 */
 	private function ends_loose_text( DOMElement $node, array $specs ): bool {
-		$is_stray = self::STRAY_PARAGRAPH === $this->outer_html( $node );
-		$previous = $node->previousSibling;
+		$last = end( $specs );
 
-		while ( $previous instanceof DOMNode && $this->is_blank( $previous ) ) {
-			$previous = $previous->previousSibling;
+		if ( self::STRAY_PARAGRAPH !== $this->outer_html( $node ) || ! is_array( $last ) || 'core/paragraph' !== ( $last['name'] ?? '' ) || $this->is_empty_paragraph( $last ) ) {
+			return false;
 		}
 
-		$is_loose = $previous instanceof DOMText || ( $previous instanceof DOMElement && in_array( $this->tag( $previous ), self::PHRASING, true ) );
-		$last     = end( $specs );
+		for ( $previous = $node->previousSibling; $previous; $previous = $previous->previousSibling ) {
+			$is_text = $previous instanceof DOMElement ? in_array( $this->tag( $previous ), [ ...self::PHRASING, ...self::TEXT_ELEMENTS ], true ) : null === $this->comment_marker( $previous );
 
-		return $is_stray && $is_loose && is_array( $last ) && 'core/paragraph' === ( $last['name'] ?? '' ) && ! $this->is_empty_paragraph( $last );
+			if ( ! $is_text ) {
+				return false;
+			}
+
+			if ( XML_COMMENT_NODE !== $previous->nodeType && '' !== $this->js_trim( $previous->textContent ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -3235,9 +3245,10 @@ final class RawHandler {
 	 * paragraph it ends in. Browsers keep the paragraph open there, so the
 	 * text after the tag stays in it. The PHP parser ends the paragraph.
 	 *
-	 * For a text format, such as `<strong>`, the format ends before the
-	 * paragraph and starts again in it, as in browsers. For another element,
-	 * the end tag moves behind the paragraph.
+	 * A text format, such as `<strong>`, ends before the paragraph and starts
+	 * again in it, as in browsers, with the other inline elements in it. For an
+	 * element that is not in such a format, the end tag moves behind the
+	 * paragraph.
 	 *
 	 * @param string $html HTML.
 	 * @return string
@@ -3247,7 +3258,8 @@ final class RawHandler {
 			return $html;
 		}
 
-		$tokens = preg_split( '#(<!--.*?-->|<(?:script|style)\b.*?</(?:script|style)\s*>|</?[a-z][a-z0-9]*\b[^>]*>)#is', $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+		// A `>` in a quoted attribute value does not end the tag.
+		$tokens = preg_split( '#(<!--.*?-->|<(?:script|style)\b.*?</(?:script|style)\s*>|</?[a-z](?:[^>=]++|=\s*"[^"]*"|=\s*\'[^\']*\'|=)*+>)#is', $html, -1, PREG_SPLIT_DELIM_CAPTURE );
 
 		if ( ! is_array( $tokens ) ) {
 			return $html;
@@ -3256,13 +3268,19 @@ final class RawHandler {
 		// The open elements, as their tags and the indexes of their start tags.
 		$open    = [];
 		$indexes = [];
-		$late    = '';
+
+		// End tags to write behind the paragraph, by the index of their start tag.
+		$late = [];
+
+		// The tags to write before and after a token.
+		$before = [];
+		$after  = [];
 
 		// Closes the open elements from a position on, and returns the end tags to write for it.
 		$close = function ( int $position ) use ( &$open, &$indexes, &$late ): string {
 			$closed = array_splice( $open, $position );
-			$ends   = '' !== $late && in_array( 'p', $closed, true ) ? '</p>' . $late : '';
-			$late   = '' !== $ends ? '' : $late;
+			$ends   = [] !== $late && in_array( 'p', $closed, true ) ? '</p>' . implode( '', $late ) : '';
+			$late   = '' !== $ends ? [] : $late;
 
 			array_splice( $indexes, $position );
 
@@ -3270,7 +3288,7 @@ final class RawHandler {
 		};
 
 		foreach ( $tokens as $index => $token ) {
-			$is_tag = 1 === $index % 2 && 1 === preg_match( '#^<(/?)([a-z][a-z0-9]*)#i', $token, $matches );
+			$is_tag = 1 === $index % 2 && 1 === preg_match( '#^<(/?)([a-z][^\s/>]*)#i', $token, $matches );
 			$tag    = $is_tag ? strtolower( $matches[2] ) : '';
 
 			if ( in_array( $tag, [ '', 'script', 'style' ], true ) || ( 'hr' !== $tag && in_array( $tag, self::VOID_ELEMENTS, true ) ) ) {
@@ -3283,7 +3301,7 @@ final class RawHandler {
 				$is_block  = in_array( $tag, self::BLOCK_ELEMENTS, true );
 				$is_closed = $is_block && null !== $paragraph && [] === array_intersect( array_slice( $open, $paragraph ), self::PARAGRAPH_SCOPE );
 
-				$tokens[ $index ] = ( $is_closed ? $close( $paragraph ) : '' ) . $token;
+				$before[ $index ] = $is_closed ? $close( $paragraph ) : '';
 
 				if ( 'hr' !== $tag ) {
 					$open[]    = $tag;
@@ -3299,22 +3317,65 @@ final class RawHandler {
 				continue;
 			}
 
-			$is_format = in_array( $tag, self::FORMATS, true );
+			$is_late = null !== $paragraph && $start < $paragraph;
 
-			if ( null !== $paragraph && $start < $paragraph && ( $is_format || in_array( $tag, self::PLAIN_INLINE, true ) ) ) {
-				if ( $is_format ) {
-					$again = preg_replace( '/\sid\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $tokens[ $indexes[ $start ] ] );
-					$begin = $indexes[ $paragraph ];
-
-					// The formats that ended in this paragraph before this one are inside it.
-					$tokens[ $begin ] = preg_replace( '#(<p\b[^>]*>)#i', addcslashes( $token, '\\$' ) . '$1' . addcslashes( (string) $again, '\\$' ), $tokens[ $begin ], 1 ) ?? $tokens[ $begin ];
-				} else {
-					$tokens[ $index ] = '';
-					$late            .= $token;
-				}
+			if ( $is_late && in_array( $tag, self::PLAIN_INLINE, true ) ) {
+				$late[ $indexes[ $start ] ] = $token;
+				$tokens[ $index ]           = '';
 
 				array_splice( $open, $start, 1 );
 				array_splice( $indexes, $start, 1 );
+				continue;
+			}
+
+			if ( $is_late && in_array( $tag, self::FORMATS, true ) ) {
+				$first = $indexes[ $start ];
+				$begin = $indexes[ $paragraph ];
+
+				// The inline elements in the format, before the paragraph: still open, and with a late end tag.
+				$is_inner = fn( int $at ) => $at > $first && $at < $begin;
+				$is_plain = fn( int $position ) => $position > $start && $position < $paragraph && in_array( $open[ $position ], self::PLAIN_INLINE, true );
+				$kept     = array_filter( array_keys( $open ), $is_plain );
+				$outer    = array_map( fn( int $position ) => $indexes[ $position ], $kept );
+				$ended    = array_filter( array_keys( $late ), $is_inner );
+
+				sort( $ended );
+
+				$moved = [ ...$outer, $first, ...$ended ];
+				$text  = implode( '', array_diff_key( array_slice( $tokens, $first, $begin - $first, true ), array_flip( $moved ) ) ) . $before[ $begin ];
+				$again = array_map( fn( int $at ) => $tokens[ $at ], $moved );
+
+				if ( '' === trim( $text ) ) {
+					// The format has no text before the paragraph, so it moves into it.
+					foreach ( $moved as $at ) {
+						$tokens[ $at ] = '';
+					}
+				} else {
+					$inner = [ ...$outer, ...$ended ];
+
+					rsort( $inner );
+
+					$before[ $begin ] .= implode( '', array_map( fn( int $at ) => '</' . strtolower( substr( $tokens[ $at ], 1, strcspn( $tokens[ $at ], " \t\r\n/>", 1 ) ) ) . '>', $inner ) ) . $token;
+
+					$again = array_map( fn( string $start_tag ) => $this->without_id( $start_tag ), $again );
+				}
+
+				// The formats that ended in this paragraph before this one are inside it.
+				$after[ $begin ] = implode( '', $again ) . ( $after[ $begin ] ?? '' );
+
+				$late = array_diff_key( $late, array_flip( $ended ) );
+
+				// The elements that are still open are in the paragraph now.
+				foreach ( array_reverse( $kept ) as $position ) {
+					array_splice( $open, $paragraph + 1, 0, [ $open[ $position ] ] );
+					array_splice( $indexes, $paragraph + 1, 0, [ $begin ] );
+				}
+
+				foreach ( [ ...array_reverse( $kept ), $start ] as $position ) {
+					array_splice( $open, $position, 1 );
+					array_splice( $indexes, $position, 1 );
+				}
+
 				continue;
 			}
 
@@ -3323,7 +3384,27 @@ final class RawHandler {
 			$tokens[ $index ] = 'p' === $tag && '' !== $ends ? $ends : $ends . $token;
 		}
 
+		foreach ( $tokens as $index => $token ) {
+			$tokens[ $index ] = ( $before[ $index ] ?? '' ) . $token . ( $after[ $index ] ?? '' );
+		}
+
 		return implode( '', $tokens ) . $close( 0 );
+	}
+
+	/**
+	 * Returns a start tag without its ID.
+	 *
+	 * @param string $tag Start tag.
+	 * @return string
+	 */
+	private function without_id( string $tag ): string {
+		$processor = new WP_HTML_Tag_Processor( $tag );
+
+		if ( $processor->next_tag() ) {
+			$processor->remove_attribute( 'id' );
+		}
+
+		return $processor->get_updated_html();
 	}
 
 	/**
@@ -3903,16 +3984,15 @@ final class RawHandler {
 	/**
 	 * Splits each inline element at the top level of a container that is
 	 * around paragraphs: the element goes into each paragraph, and into the
-	 * text of the other blocks in it. A paragraph cannot hold another one.
+	 * text of the other blocks in it. A paragraph cannot hold another one. The
+	 * paragraphs in a media element are its fallback, so it stays whole.
 	 *
 	 * @param DOMElement $container Container.
 	 * @return void
 	 */
 	private function split_inline( DOMElement $container ): void {
 		foreach ( $this->children( $container ) as $node ) {
-			$is_inline = $node instanceof DOMElement && in_array( $this->tag( $node ), self::PHRASING, true );
-
-			if ( ! $is_inline || 0 === $node->getElementsByTagName( 'p' )->length ) {
+			if ( ! $node instanceof DOMElement || ! $this->is_inline_text( $node ) || 0 === $node->getElementsByTagName( 'p' )->length ) {
 				continue;
 			}
 
@@ -3944,7 +4024,9 @@ final class RawHandler {
 		$copy = null;
 
 		foreach ( $this->children( $container ) as $node ) {
-			if ( $node instanceof DOMElement && in_array( $this->tag( $node ), [ ...self::BLOCK_ELEMENTS, ...self::PARTS ], true ) ) {
+			$is_block = $node instanceof DOMElement && in_array( $this->tag( $node ), [ ...self::BLOCK_ELEMENTS, ...self::PARTS, 'center' ], true );
+
+			if ( $is_block ) {
 				$copy = null;
 
 				$this->wrap_text( $node, $wrapper );
@@ -3966,6 +4048,17 @@ final class RawHandler {
 
 			$copy->appendChild( $node );
 		}
+	}
+
+	/**
+	 * Whether an element is inline and holds text, and not a media element
+	 * with its fallback.
+	 *
+	 * @param DOMElement $node Element.
+	 * @return bool
+	 */
+	private function is_inline_text( DOMElement $node ): bool {
+		return in_array( $this->tag( $node ), array_diff( [ ...self::PHRASING, ...self::TEXT_ELEMENTS ], self::MEDIA_ELEMENTS ), true );
 	}
 
 	/**

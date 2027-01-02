@@ -133,20 +133,25 @@ kitTest(
 	'a long word wraps in post content and in a text module',
 	`<p><a href="#">${ 'lorem'.repeat( 60 ) }</a></p><div class="is-style-text"><p>${ 'ipsum'.repeat( 60 ) }</p></div>`,
 	async ( page ) => {
-		const widths = await page.$$eval( 'p', ( elements ) => elements.map( ( element ) => [ element.scrollWidth, element.clientWidth ] ) );
+		const overflow = ( selector ) => page.$eval( selector, ( element ) => element.scrollWidth - element.clientWidth );
 
-		widths.forEach( ( [ content, box ] ) => assert.equal( content, box ) );
+		assert.equal( await overflow( 'p' ), 0 );
+
+		// The text module wraps its words also outside post content.
+		await page.$eval( '.wp-block-post-content', ( element ) => element.classList.remove( 'wp-block-post-content' ) );
+
+		assert.equal( await overflow( '.is-style-text p' ), 0 );
 	},
 	390
 );
 
 kitTest(
 	'a shop button link has the height of its padding and its line',
-	`<div class="woocommerce"><p><a class="button" href="#" style="padding: 5px 10px">Lorem</a></p><p><a class="button hidden" href="#">Lorem</a></p></div><style>.hidden { display: none; }</style><p><a class="button" href="#">Lorem</a></p>`,
+	`<div class="woocommerce"><p><a class="button" href="#" style="padding: 5px 10px">Lorem</a></p><p><a class="button hidden" href="#">Lorem</a></p></div><div class="woocommerce-page"><a class="button" href="#">Lorem</a></div><style>.hidden { display: none; }</style><p><a class="button" href="#">Lorem</a></p>`,
 	async ( page ) => {
 		const styles = await page.$$eval( 'a.button', ( elements ) => elements.map( ( element ) => getComputedStyle( element ).display ) );
 
-		assert.deepEqual( styles, [ 'inline-block', 'none', 'inline' ] );
+		assert.deepEqual( styles, [ 'inline-block', 'none', 'inline-block', 'inline' ] );
 		assert.equal( ( await boxes( page, 'a.button' ) )[ 0 ].height, 40 );
 	}
 );

@@ -2195,6 +2195,74 @@ class RawHandlerTest extends TestCase {
 	}
 
 	/**
+	 * A `>` or an ` id=` in an attribute value is text: the start tag that a
+	 * later paragraph gets keeps its attributes, and no text is lost.
+	 *
+	 * @return void
+	 */
+	public function test_format_in_later_paragraph_keeps_attribute_values(): void {
+		$link = $this->dropped_class_content( "<div class=\"ipsum\"><a href=\"#\" title=\"Lorem > ipsum\">Lorem\n\ndolor</a> sit</div>" );
+		$id   = $this->dropped_class_content( "<div class=\"ipsum\"><a id=\"a\" title='Lorem id=5' href=\"#\">Lorem\n\ndolor</a> sit</div>" );
+		$both = $this->dropped_class_content( "<div class=\"ipsum\"><strong><span style=\"font-size:12px\">Lorem\n\ndolor</span></strong> sit</div>" );
+		$para = $this->raw_blocks( '<div><strong>Lorem<p title="a>b">ipsum</strong> dolor</p></div>' );
+
+		$this->assertSame( [ '<a href="#" title="Lorem &gt; ipsum">Lorem</a>', '<a href="#" title="Lorem &gt; ipsum">dolor</a> sit' ], $link );
+		$this->assertSame( [ '<a id="a" title="Lorem id=5" href="#">Lorem</a>', '<a title="Lorem id=5" href="#">dolor</a> sit' ], $id );
+		$this->assertSame( [ '<strong><span style="font-size:12px">Lorem</span></strong>', '<strong><span style="font-size:12px">dolor</span></strong> sit' ], $both );
+		$this->assertSame( [ '<em><cite>Lorem</cite></em>', '<cite><em>dolor</em> sit</cite>' ], $this->dropped_class_content( "<div class=\"ipsum\"><em><cite>Lorem\n\ndolor</em> sit</cite></div>" ) );
+		$this->assertStringContainsString( '<strong>Lorem</strong><p title="a&gt;b"><strong>ipsum</strong> dolor</p>', $para[0]['innerHTML'] );
+	}
+
+	/**
+	 * A format with no text before the paragraph moves into the paragraph
+	 * with its ID, so links to the ID work.
+	 *
+	 * @return void
+	 */
+	public function test_format_right_before_paragraph_keeps_its_id(): void {
+		$specs = ( new RawHandler() )->specs( '<div class="ipsum"><a id="lorem" href="#"> <em><p>Lorem</em></a> ipsum</p></div>' );
+
+		$this->assertSame( [ '<a id="lorem" href="#"><em>Lorem</em></a> ipsum' ], array_column( array_column( $specs[0]['innerBlocks'], 'attributes' ), 'content' ) );
+	}
+
+	/**
+	 * Every inline text element around paragraphs goes into each of them. The
+	 * paragraphs in a media element are its fallback, so it stays whole.
+	 *
+	 * @return void
+	 */
+	public function test_split_covers_text_elements_and_skips_media(): void {
+		foreach ( [ 'font', 'cite', 'label', 'big' ] as $tag ) {
+			$content = $this->dropped_class_content( "<div class=\"ipsum\"><em><{$tag}>Lorem\n\ndolor</{$tag}></em></div>" );
+
+			$this->assertSame( [ "<em><{$tag}>Lorem</{$tag}></em>", "<em><{$tag}>dolor</{$tag}></em>" ], $content, $tag );
+		}
+
+		$center = ( new RawHandler() )->specs( '<div class="ipsum"><em><center><p>Lorem</p></center></em></div>' )[0]['innerBlocks'];
+		$video  = wp_json_encode( ( new RawHandler() )->specs( wpautop( '<div class="ipsum"><video src="a.mp4">Lorem<p>Ipsum</p></video></div>' ) ) );
+		$object = wp_json_encode( ( new RawHandler() )->specs( '<object data="a.swf"><param name="b" value="c"><p>Lorem</p></object>' ) );
+
+		$this->assertSame( '<center><p><em>Lorem</em></p></center>', $center[0]['attributes']['content'] );
+		$this->assertSame( 1, substr_count( $video, '<video' ) );
+		$this->assertStringContainsString( '<param', $object );
+	}
+
+	/**
+	 * Content that shows no text, such as a no-break space, is no loose text,
+	 * so the empty paragraph after it stays.
+	 *
+	 * @return void
+	 */
+	public function test_paragraph_end_without_loose_text_keeps_the_empty_paragraph(): void {
+		$content = fn( string $html ) => array_map( fn( array $spec ) => str_replace( '&nbsp;', '', wp_strip_all_tags( $spec['attributes']['content'] ?? '' ) ), ( new RawHandler() )->specs( $html ) );
+
+		foreach ( [ '&nbsp;', '<br />', '<span></span>' ] as $blank ) {
+			$this->assertSame( [ 'Ipsum', '', 'Dolor' ], $content( '<p>Ipsum</p>' . $blank . '</p><p>Dolor</p>' ), $blank );
+			$this->assertSame( [ 'Ipsum', 'Dolor' ], $content( 'Ipsum' . $blank . '</p><p>Dolor</p>' ), $blank );
+		}
+	}
+
+	/**
 	 * Returns the content of the paragraphs in the innermost `<div>` of
 	 * classic content, converted with a map that drops the class `lorem`.
 	 *
