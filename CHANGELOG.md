@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] - 2027-01-02
+
 ### Fixed
 
 - Classic content: a line break at the start of the text in a `<div>` stays when the map drops the class of the span around it. The empty line was lost.
@@ -698,7 +700,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An agent skill in `skill/` guides a full Divi to block theme migration with the plugin.
 - The `s3s_divi_migration_rules`, `s3s_divi_migration_targets`, `s3s_divi_migration_settings` and `s3s_divi_migration_block_saves` filters extend the converter.
 
-[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.3.0...HEAD
+[Unreleased]: https://github.com/s3rgiosan/divi-migration/compare/2.3.1...HEAD
+[2.3.1]: https://github.com/s3rgiosan/divi-migration/compare/2.3.0...2.3.1
 [2.3.0]: https://github.com/s3rgiosan/divi-migration/compare/2.2.4...2.3.0
 [2.2.4]: https://github.com/s3rgiosan/divi-migration/compare/2.2.3...2.2.4
 [2.2.3]: https://github.com/s3rgiosan/divi-migration/compare/2.2.2...2.2.3
