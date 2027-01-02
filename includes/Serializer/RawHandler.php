@@ -61,6 +61,11 @@ final class RawHandler {
 	const MEDIA_ELEMENTS = [ 'audio', 'canvas', 'embed', 'iframe', 'img', 'object', 'picture', 'svg', 'video' ];
 
 	/**
+	 * Pattern for an element that shows something in rich text with no text.
+	 */
+	const OBJECT_PATTERN = '/<(audio|br|canvas|embed|iframe|img|input|object|picture|svg|video)\b/i';
+
+	/**
 	 * Inline elements that show nothing without text. Text pasted from Word
 	 * has `o:p` elements.
 	 */
@@ -105,6 +110,12 @@ final class RawHandler {
 	 * Text formats that the PHP parser ends when a paragraph starts in them.
 	 */
 	const ENDED_BY_PARAGRAPH = [ 'b', 'big', 'i', 's', 'small', 'strike', 'tt', 'u' ];
+
+	/**
+	 * Number of open elements from which no text format starts again. The PHP
+	 * parser drops content that is more than 255 elements deep.
+	 */
+	const MAX_REPEAT_DEPTH = 100;
 
 	/**
 	 * Parts of lists and tables, which hold text or blocks.
@@ -718,7 +729,7 @@ final class RawHandler {
 
 		// Rich text drops white space and formats around no text; non-breaking spaces and line breaks stay.
 		$blank_text = 1 === preg_match( '/^[ \t\n\r\f]*$/', wp_strip_all_tags( $content ) );
-		$has_object = 1 === preg_match( '/<(img|br|iframe|video|audio|svg|input)\b/i', $content );
+		$has_object = 1 === preg_match( self::OBJECT_PATTERN, $content );
 		$empty      = $blank_text && ! $has_object;
 		$attributes = array_merge(
 			[
@@ -1079,6 +1090,14 @@ final class RawHandler {
 	 * @return void
 	 */
 	private function wrap_image( DOMElement $image ): void {
+		$picture = $image->parentNode instanceof DOMElement && 'picture' === $this->tag( $image->parentNode ) ? $image->parentNode : null;
+		$holder  = null !== $picture ? $this->closest( $picture, [ 'p', 'div' ] ) : null;
+
+		// An Image block has no place for the sources of a `<picture>`.
+		if ( $holder instanceof DOMElement && '' === $this->js_trim( $holder->textContent ) ) {
+			$picture->parentNode->replaceChild( $image, $picture );
+		}
+
 		$node   = $image;
 		$parent = $image->parentNode;
 
@@ -2825,7 +2844,8 @@ final class RawHandler {
 	}
 
 	/**
-	 * Whether a paragraph holds only a video element with a source URL.
+	 * Whether a paragraph holds only a video element with a source URL and
+	 * without content.
 	 *
 	 * @param DOMElement $node Paragraph.
 	 * @return bool
@@ -2833,7 +2853,14 @@ final class RawHandler {
 	private function is_video( DOMElement $node ): bool {
 		$video = $this->lone_element( $node, [ 'video' ] );
 
-		return $video instanceof DOMElement && '' !== $video->getAttribute( 'src' ) && 0 === $this->element_count( $video ) && '' === trim( $video->textContent );
+		if ( ! $video instanceof DOMElement || '' === $video->getAttribute( 'src' ) ) {
+			return false;
+		}
+
+		// `wpautop()` writes a line break for a new line in the element.
+		$breaks = $video->getElementsByTagName( 'br' )->length;
+
+		return $video->getElementsByTagName( '*' )->length === $breaks && '' === trim( $video->textContent );
 	}
 
 	/**
@@ -3018,7 +3045,7 @@ final class RawHandler {
 		}
 
 		$html       = (string) ( $spec['attributes']['content'] ?? '' );
-		$has_object = 1 === preg_match( '/<img|<iframe|<br/i', $html );
+		$has_object = 1 === preg_match( self::OBJECT_PATTERN, $html );
 		$text       = preg_replace( '/[\s\x{00a0}]|&nbsp;/u', '', wp_strip_all_tags( $html ) );
 
 		return ! $has_object && '' === $text;
@@ -3292,6 +3319,10 @@ final class RawHandler {
 	 * paragraphs are bold. The PHP parser ends the format with the element, and
 	 * it ends some formats where a paragraph starts in them.
 	 *
+	 * A format without an end tag, such as `<strong>…<strong>`, ends with its
+	 * element. Blocks, markers such as `<!--more-->` and text that starts with
+	 * a shortcode stay outside the format, so they can become blocks.
+	 *
 	 * @param string $html HTML.
 	 * @return string
 	 */
@@ -3302,44 +3333,77 @@ final class RawHandler {
 			return $html;
 		}
 
-		// The open elements, and the formats to start again, as their tags, their start tags, the
-		// number of table cells and other elements around them that a format does not leave, and
-		// whether the format started around paragraphs.
+		$with_end = $this->formats_with_end( $tokens );
+
+		if ( [] === $with_end ) {
+			return $html;
+		}
+
+		// The open elements, and the formats to start again. For each: its tag, its start tag, the
+		// number of table cells and other elements around it that a format does not leave, whether it
+		// is a format with an end tag, whether it started again, and whether it is around paragraphs.
 		$open    = [];
 		$formats = [];
 		$scope   = 0;
 
-		$push = function ( string $tag, string $start, bool $is_outer = false ) use ( &$open, &$scope ): void {
-			$open[] = [
-				'tag'      => $tag,
-				'start'    => $start,
-				'scope'    => $scope,
-				'is_outer' => $is_outer,
-			];
+		// No format starts again while this number of elements is open.
+		$hold = null;
 
-			$scope += in_array( $tag, self::PARAGRAPH_SCOPE, true ) ? 1 : 0;
+		// Whether a marker ended a format in the paragraph, so the next text has it again.
+		$is_marked = false;
+
+		$set_hold = function () use ( &$open, &$hold ): void {
+			$hold = null !== $hold && count( $open ) >= $hold ? $hold : count( $open );
+		};
+
+		$push = function ( array $item ) use ( &$open, &$scope ): void {
+			$item['scope'] = $scope;
+			$open[]        = $item;
+			$scope        += in_array( $item['tag'], self::PARAGRAPH_SCOPE, true ) ? 1 : 0;
 		};
 
 		// Closes the open elements from a position on. The formats in the first one start again later.
 		$close = function ( int $position ) use ( &$open, &$formats, &$scope ): void {
 			$closed = array_splice( $open, $position );
 			$scope  = $closed[0]['scope'];
-			$inner  = array_filter( array_slice( $closed, 1 ), fn( array $item ) => in_array( $item['tag'], self::FORMATS, true ) );
+			$inner  = array_filter( array_slice( $closed, 1 ), fn( array $item ) => $item['has_end'] );
 
 			$formats = array_values( array_filter( [ ...$formats, ...$inner ], fn( array $item ) => $item['scope'] <= $scope ) );
 		};
 
+		// Ends the innermost formats that pass a test, to start them again later, and returns their end tags.
+		$interrupt = function ( callable $test, bool $is_outer = false ) use ( &$open, &$formats ): string {
+			$ends = '';
+
+			while ( [] !== $open && end( $open )['has_end'] && $test( end( $open ) ) ) {
+				$item             = array_pop( $open );
+				$item['is_outer'] = $is_outer || $item['is_outer'];
+				$ends            .= '</' . $item['tag'] . '>';
+
+				array_unshift( $formats, $item );
+			}
+
+			return $ends;
+		};
+
 		// Returns the start tags of the formats to start again, and opens them.
-		$repeat = function () use ( &$formats, &$scope, $push ): string {
+		$repeat = function () use ( &$open, &$formats, &$scope, &$hold, $push ): string {
+			$hold = null !== $hold && count( $open ) >= $hold ? $hold : null;
+
+			if ( null !== $hold || count( $open ) + count( $formats ) > self::MAX_REPEAT_DEPTH ) {
+				return '';
+			}
+
 			$again   = array_filter( $formats, fn( array $item ) => $item['scope'] === $scope );
 			$formats = array_values( array_diff_key( $formats, $again ) );
 			$starts  = '';
 
 			foreach ( $again as $item ) {
-				$start   = $this->without_id( $item['start'] );
-				$starts .= $start;
+				$item['start']    = $this->without_id( $item['start'] );
+				$item['is_again'] = true;
+				$starts          .= $item['start'];
 
-				$push( $item['tag'], $start, $item['is_outer'] );
+				$push( $item );
 			}
 
 			return $starts;
@@ -3349,11 +3413,30 @@ final class RawHandler {
 			$is_tag = 1 === $index % 2 && 1 === preg_match( '#^<(/?)([a-z][^\s/>]*)#i', $token, $matches );
 			$tag    = $is_tag ? strtolower( $matches[2] ) : '';
 
-			if ( ! $is_tag ) {
-				$text         = 0 === $index % 2 ? $this->js_trim( str_replace( '&nbsp;', ' ', $token ) ) : '';
-				$is_shortcode = 1 === preg_match( '/^\[[^\[\]]*\]$/', $text );
+			if ( 0 === $index % 2 ) {
+				$text = $this->js_trim( str_replace( '&nbsp;', ' ', $token ) );
 
-				$tokens[ $index ] = ( '' !== $text && ! $is_shortcode ? $repeat() : '' ) . $token;
+				// The start of a shortcode, or the end of one that started in another paragraph.
+				if ( ! $is_marked && 1 === preg_match( '#^\[[a-z]|\[/[a-z]#i', $text ) ) {
+					$set_hold();
+				}
+
+				$is_marked = $is_marked && '' === $text;
+
+				$tokens[ $index ] = ( '' !== $text ? $repeat() : '' ) . $token;
+				continue;
+			}
+
+			if ( ! $is_tag ) {
+				$is_marker = 1 === preg_match( '/^<!--\s*(?:more\b|nextpage|noteaser)/', $token );
+
+				if ( $is_marker ) {
+					$ends             = $interrupt( fn() => true );
+					$is_marked        = '' !== $ends;
+					$hold             = $is_marked ? null : $hold;
+					$tokens[ $index ] = $ends . $token;
+				}
+
 				continue;
 			}
 
@@ -3364,29 +3447,28 @@ final class RawHandler {
 
 			$tags      = array_column( $open, 'tag' );
 			$paragraph = self::last_index( $tags, 'p' );
+			$is_start  = '/' !== $matches[1];
 			$is_format = in_array( $tag, self::FORMATS, true );
+			$is_block  = in_array( $tag, self::BLOCK_ELEMENTS, true );
 
-			// A `</p>` without a paragraph is an empty paragraph.
-			if ( 'p' === $tag && null === $paragraph ) {
-				$ends = '';
+			if ( $is_start && $is_block ) {
+				$hold      = null;
+				$is_marked = false;
 
-				while ( [] !== $open && in_array( end( $open )['tag'], self::ENDED_BY_PARAGRAPH, true ) ) {
-					$item             = array_pop( $open );
-					$item['is_outer'] = true;
-					$ends            .= '</' . $item['tag'] . '>';
-
-					array_unshift( $formats, $item );
+				if ( null !== $paragraph && [] === array_intersect( array_slice( $tags, $paragraph ), self::PARAGRAPH_SCOPE ) ) {
+					$close( $paragraph );
 				}
 
-				$tokens[ $index ] = $ends . $token;
+				$tokens[ $index ] = $interrupt( fn( array $item ) => $item['is_again'] ) . $token;
 			}
 
-			if ( '/' !== $matches[1] ) {
-				if ( in_array( $tag, self::BLOCK_ELEMENTS, true ) ) {
-					if ( null !== $paragraph && [] === array_intersect( array_slice( $tags, $paragraph ), self::PARAGRAPH_SCOPE ) ) {
-						$close( $paragraph );
-					}
-				} elseif ( $is_format || in_array( $tag, self::PLAIN_INLINE, true ) ) {
+			// A `</p>` without a paragraph is an empty paragraph.
+			if ( 'p' === $tag && ( $is_start || null === $paragraph ) ) {
+				$tokens[ $index ] = $interrupt( fn( array $item ) => in_array( $item['tag'], self::ENDED_BY_PARAGRAPH, true ), true ) . $tokens[ $index ];
+			}
+
+			if ( $is_start ) {
+				if ( $is_format || in_array( $tag, self::PLAIN_INLINE, true ) ) {
 					// A link ends the link before it.
 					$formats = 'a' === $tag ? array_values( array_filter( $formats, fn( array $item ) => 'a' !== $item['tag'] ) ) : $formats;
 
@@ -3394,7 +3476,20 @@ final class RawHandler {
 				}
 
 				if ( 'hr' !== $tag ) {
-					$push( $tag, $token );
+					$push(
+						[
+							'tag'      => $tag,
+							'start'    => $token,
+							'has_end'  => isset( $with_end[ $index ] ),
+							'is_again' => false,
+							'is_outer' => false,
+						]
+					);
+				}
+
+				// The text of these elements holds no HTML format.
+				if ( in_array( $tag, [ 'math', 'select', 'svg', 'textarea' ], true ) ) {
+					$set_hold();
 				}
 
 				continue;
@@ -3415,11 +3510,11 @@ final class RawHandler {
 				continue;
 			}
 
-			$is_inline = $is_format || in_array( $tag, self::PLAIN_INLINE, true );
-
 			if ( null === $start ) {
 				continue;
 			}
+
+			$is_inline = $is_format || in_array( $tag, self::PLAIN_INLINE, true );
 
 			if ( ! $is_inline || [] === array_intersect( array_slice( $tags, $start ), [ ...self::BLOCK_ELEMENTS, ...self::PARTS ] ) ) {
 				$close( $start );
@@ -3430,6 +3525,44 @@ final class RawHandler {
 		}
 
 		return implode( '', $tokens );
+	}
+
+	/**
+	 * Returns the text formats that have an end tag, as the indexes of their
+	 * start tags. A format does not end outside its table cell.
+	 *
+	 * @param string[] $tokens Parts of the HTML: text at the even indexes, tags at the odd ones.
+	 * @return array<int, bool>
+	 */
+	private function formats_with_end( array $tokens ): array {
+		$found  = [];
+		$scopes = [ [] ];
+
+		foreach ( $tokens as $index => $token ) {
+			if ( 0 === $index % 2 || 1 !== preg_match( '#^<(/?)([a-z][^\s/>]*)#i', $token, $matches ) ) {
+				continue;
+			}
+
+			$tag    = strtolower( $matches[2] );
+			$is_end = '/' === $matches[1];
+			$last   = count( $scopes ) - 1;
+
+			if ( in_array( $tag, self::PARAGRAPH_SCOPE, true ) ) {
+				if ( ! $is_end ) {
+					$scopes[] = [];
+				} elseif ( $last > 0 ) {
+					array_pop( $scopes );
+				}
+			} elseif ( in_array( $tag, self::FORMATS, true ) ) {
+				if ( ! $is_end ) {
+					$scopes[ $last ][ $tag ][] = $index;
+				} elseif ( [] !== ( $scopes[ $last ][ $tag ] ?? [] ) ) {
+					$found[ array_pop( $scopes[ $last ][ $tag ] ) ] = true;
+				}
+			}
+		}
+
+		return $found;
 	}
 
 	/**
@@ -3583,7 +3716,8 @@ final class RawHandler {
 	}
 
 	/**
-	 * Returns a start tag without its ID.
+	 * Returns a start tag without its ID and name, which a link uses as an
+	 * anchor.
 	 *
 	 * @param string $tag Start tag.
 	 * @return string
@@ -3593,6 +3727,7 @@ final class RawHandler {
 
 		if ( $processor->next_tag() ) {
 			$processor->remove_attribute( 'id' );
+			$processor->remove_attribute( 'name' );
 		}
 
 		return $processor->get_updated_html();
