@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Classic content: bold, a link or another text format around several paragraphs stays on each of them. Only the first paragraph kept it. Run `convert` again on content with this problem or one of the four below.
+- Classic content: a More tag or a page break in a text format becomes its block. It was lost.
+- Classic content: an `<object>` or `<embed>`, such as an old video embed, stays. It was lost. On its own, it becomes a Custom HTML block with its fallback content.
+- Classic content: a video keeps all its sources, its tracks and its fallback content. On its own, a video with any of these becomes a Custom HTML block, because the Video block has no place for them.
+- Classic content: the text after a `<wbr>` and the image of a `<picture>` stay. They were lost.
+
 ## [2.3.1] - 2027-01-02
 
 ### Fixed
