@@ -20,6 +20,11 @@
 	padding-bottom: 1em;
 }
 
+/* A word that is wider than its box, such as a web address, wraps. */
+:where(.is-style-text, .wp-block-post-content) {
+	overflow-wrap: break-word;
+}
+
 /*
  * Lists have 23px below them, also the last list, and 26px lines. Bullet
  * lists are indented 1em. Numbered lists have no indent and the numbers
